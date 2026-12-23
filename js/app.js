@@ -55,4 +55,3 @@ onChange(() => {
 });
 
 render({ animate: true });
-if (!get().profile && !location.hash) today.maybeOnboard?.();

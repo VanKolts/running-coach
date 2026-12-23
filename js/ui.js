@@ -70,7 +70,7 @@ export const list = (...rows) => h('div', { class: 'list' }, ...rows);
 
 // ---- sheets (bottom sheets / dialogs) ----
 const stack = [];
-export function sheet(title, build, { onClose, wide } = {}) {
+export function sheet(title, build, { onClose, wide, closeLabel = 'Done', tall = false } = {}) {
   const close = () => {
     const i = stack.indexOf(api);
     if (i >= 0) stack.splice(i, 1);
@@ -84,8 +84,8 @@ export function sheet(title, build, { onClose, wide } = {}) {
   const onKey = e => { if (e.key === 'Escape' && stack[stack.length - 1] === api) close(); };
   const prevFocus = document.activeElement;
   const body = h('div', { class: 'sheet-body' });
-  const head = h('div', { class: 'sheet-head' }, h('h2', {}, title), h('button', { class: 'btn plain', type: 'button', onclick: () => close() }, 'Done'));
-  const sh = h('div', { class: 'sheet', role: 'dialog', 'aria-modal': 'true', 'aria-label': title }, h('div', { class: 'grab' }), head, body);
+  const head = h('div', { class: 'sheet-head' }, h('h2', {}, title), h('button', { class: 'btn plain', type: 'button', onclick: () => close() }, closeLabel));
+  const sh = h('div', { class: 'sheet' + (tall ? ' tall' : ''), role: 'dialog', 'aria-modal': 'true', 'aria-label': title }, h('div', { class: 'grab' }), head, body);
   const ov = h('div', { class: 'overlay' + (stack.length ? ' stack2' : ''), onclick: e => { if (e.target === ov) close(); } }, sh);
   const api = { close, body, el: sh, setTitle: t => { head.firstChild.textContent = t; } };
   stack.push(api);
@@ -93,6 +93,8 @@ export function sheet(title, build, { onClose, wide } = {}) {
   document.addEventListener('keydown', onKey);
   const fill = () => { body.replaceChildren(); append(body, [build(api)]); };
   api.refresh = fill;
+  // For multi-step sheets: back to the top, with the new step sliding in.
+  api.step = (dir = 1) => { fill(); sh.scrollTo({ top: 0 }); if (!reduceMotion()) body.animate([{ opacity: 0, transform: `translateX(${dir * 18}px)` }, { opacity: 1, transform: 'none' }], { duration: 240, easing: 'cubic-bezier(.2,.8,.2,1)' }); };
   fill();
   requestAnimationFrame(() => ov.classList.add('open'));
   setTimeout(() => (sh.querySelector('input,select,textarea') || head.querySelector('button')).focus({ preventScroll: true, focusVisible: false }), 50);
@@ -145,7 +147,8 @@ export function chips(options, selected, onchange, { multi = true } = {}) {
 export function inputRow(label, input, meta) {
   const id = 'f' + Math.random().toString(36).slice(2, 8);
   input.id = id;
-  return h('div', { class: 'row' }, h('label', { class: 'main', for: id }, h('div', { class: 'title' }, label), meta ? h('div', { class: 'meta' }, meta) : null), input);
+  // Label and input share the first line; the hint runs full width underneath.
+  return h('div', { class: 'row field' }, h('label', { class: 'title', for: id }, label), input, meta ? h('div', { class: 'meta hint' }, meta) : null);
 }
 export const input = (attrs) => h('input', attrs);
 
@@ -164,7 +167,10 @@ export function countUp(el, to, fmt = x => String(Math.round(x)), ms = 600) {
 // Fade/slide a freshly rendered view in.
 export function enter(el) {
   if (reduceMotion()) return;
-  el.animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: 220, easing: 'cubic-bezier(.2,.8,.2,1)' });
+  // Each block rises in a beat after the one above it.
+  [...el.children].slice(0, 8).forEach((c, i) => c.animate(
+    [{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }],
+    { duration: 320, delay: i * 40, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'backwards' }));
 }
 
 // ---- charts (SVG, drawn with an animation) ----
@@ -208,7 +214,7 @@ export function barChart(data, { height = 150, fmt = v => String(Math.round(v)),
 
 // Lines: series [{points: [{x (number), y}], color, dash, width, fillBand: [{x, lo, hi}]}]
 // opts: xFmt, yFmt, invert (lower is better, e.g. race times), yMin, yMax, markers [{x, y, label}]
-export function lineChart(series, { height = 170, xFmt = String, yFmt = String, invert = false, yMin, yMax, markers = [], xTicks = 4, label } = {}) {
+export function lineChart(series, { height = 170, xFmt = String, yFmt = String, invert = false, yMin, yMax, markers = [], xTicks = 4, label, yNice } = {}) {
   const W = chartW(), H = Math.round(height * W / 340 * 0.8 + height * 0.2), L = 44, R = 8, T = 10, B = 22;
   const all = series.flatMap(se => [...se.points.map(p => p.y), ...(se.band || []).flatMap(b => [b.lo, b.hi])]).concat(markers.map(m => m.y)).filter(v => v != null && isFinite(v));
   const xs = series.flatMap(se => se.points.map(p => p.x)).concat(markers.map(m => m.x));
@@ -220,8 +226,11 @@ export function lineChart(series, { height = 170, xFmt = String, yFmt = String, 
   const X = x => L + (W - L - R) * (x - x0) / (x1 - x0);
   const Y = y => invert ? T + (H - T - B) * (y - y0) / (y1 - y0) : H - B - (H - T - B) * (y - y0) / (y1 - y0);
   const svg = s('svg', { viewBox: `0 0 ${W} ${H}`, class: 'chart', role: 'img', 'aria-label': label || 'line chart' });
-  for (let i = 0; i <= 3; i++) {
-    const v = y0 + (y1 - y0) * i / 3, y = Y(v);
+  // Grid lines on round values (1-2-5 steps, or the steps given), not on arbitrary quarters.
+  const steps = yNice || [1, 2, 5].flatMap(m => [-2, -1, 0, 1, 2, 3, 4].map(e => m * 10 ** e)).sort((a, b) => a - b);
+  const step = steps.find(st => (y1 - y0) / st <= 4.5) || (y1 - y0) / 3;
+  for (let v = Math.ceil(y0 / step - 1e-9) * step; v <= y1 + 1e-9; v += step) {
+    const y = Y(v);
     svg.append(s('line', { x1: L, x2: W - R, y1: y, y2: y, stroke: 'var(--sep)', 'stroke-width': 0.6 }));
     const t = s('text', { x: L - 4, y: y + 3.5, 'text-anchor': 'end' }); t.textContent = yFmt(v); svg.append(t);
   }

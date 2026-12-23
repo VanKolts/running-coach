@@ -78,6 +78,7 @@ export function importJSON(text) {
   for (const list of ['runs', 'metrics', 'checkins', 'niggles', 'shoes']) {
     for (const item of state[list]) if (!item.id) item.id = uuid();
   }
+  if (state.profile) state.profile.lastBackup = new Date().toISOString().slice(0, 10);
   save();
   return state;
 }

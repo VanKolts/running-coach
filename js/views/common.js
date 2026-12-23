@@ -167,7 +167,7 @@ export function openRun(id) {
       }
       if (hrPts.length > 5) kids.push(section('Heart rate over the run', h('div', { class: 'card' }, lineChart([{ points: hrPts }], { xFmt: v => Math.round(v) + "'", yFmt: v => Math.round(v), label: 'heart rate over time' }))));
       const sm = speed.filter(p => p.y > 120 && p.y < 900);
-      if (sm.length > 5) kids.push(section('Pace over the run', h('div', { class: 'card' }, lineChart([{ points: sm, color: 'var(--z4)' }], { invert: true, xFmt: v => Math.round(v) + "'", yFmt: v => fmtTime(v), label: 'pace over time' }))));
+      if (sm.length > 5) kids.push(section('Pace over the run', h('div', { class: 'card' }, lineChart([{ points: sm, color: 'var(--z4)' }], { invert: true, xFmt: v => Math.round(v) + "'", yFmt: v => fmtTime(v), yNice: [5, 10, 15, 30, 60, 120], label: 'pace over time' }))));
     }
 
     if (r.splits?.length) {
@@ -297,7 +297,7 @@ export function afterNewRun(x, run) {
 }
 
 // ---------- imports ----------
-export function importSheet() {
+export function importSheet({ then } = {}) {
   sheet('Import runs', s => {
     const status = h('div', { class: 'small muted', style: { margin: '8px 4px' } });
     const bar = h('div', { class: 'progress', style: { display: 'none' } }, h('div'));
@@ -312,6 +312,7 @@ export function importSheet() {
         update(x => { added = addRuns(res.runs); m = addMetrics(res.metrics); linked = linkAll(x, added); for (const r of added) afterNewRun(x, r); });
         status.textContent = `Added ${added.length} new run${added.length === 1 ? '' : 's'} (of ${res.runs.length} found), ${m} health values${linked ? `, ticked ${linked} planned session${linked === 1 ? '' : 's'}` : ''}.`;
         toast(`Imported ${added.length} runs`);
+        if (then && added.length) { s.close(); then(); }
       } catch (e) { console.error(e); status.textContent = 'Import failed: ' + e.message; }
     };
     const doGpx = async files => {

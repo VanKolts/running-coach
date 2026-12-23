@@ -11,11 +11,16 @@ Plain HTML, CSS and JavaScript modules: no build step, no server, no account. Ev
 **Plan:** plans for Couch to 5K, a comeback after a break, a base-building block, a busy-season maintenance block, 5K, 10K, 10 miles, half marathon, marathon and 50K. Every plan:
 
 - keeps about 80% of running time easy (Stöggl & Sperlich 2015; Silva Oliveira 2024)
-- never makes a single run more than 10% longer than your longest in the last 30 days (Frandsen et al., BJSM 2025)
-- has a lighter week every fourth week, at most two hard sessions a week, never back to back
-- tapers for about two weeks with volume cut by roughly half and intensity kept (Bosquet et al. 2007)
-- uses run/walk for new runners, and time trials every four weeks that update your paces
+- **long run:** climbs evenly from your longest recent run to the goal's peak, reached the week before the taper; no single run is more than 10% longer than your longest in the last 30 days (Frandsen et al., BJSM 2025)
+- **easy runs:** start at your normal run length and go up 5 minutes after each lighter week, but only if the week stays within 20% of your last full week (Nielsen et al. 2014)
+- **every fourth week is lighter**; 5K time trials sit in those weeks, about monthly, so you're fresh for a fair test
+- **sessions go from general to specific:** half and marathon plans start with intervals and move to tempo and race-pace long runs (every other week); 5K plans start with tempo and move to intervals and fast reps
+- regular runners on 5+ days a week get two hard days, at least two days apart; everyone else gets one, and never two back to back
+- tapers cut volume by about 40–60% and keep the speed and the number of runs (Bosquet et al. 2007)
+- uses run/walk for new runners; Couch to 5K uses only gentle fartleks
 - can include two short strength sessions a week, with starting dumbbell weights from your body weight and your dumbbell steps, and no hops if you have no soft ground
+
+Every week says what changes in it and why, and every run says why it is that long.
 
 Tick sessions off, move them within the week, rebuild from this week after missed runs, or print the plan (with your running history on top) to PDF.
 

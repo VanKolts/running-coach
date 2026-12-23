@@ -21,12 +21,13 @@ export function render(root) {
 
   if (!st.profile) {
     root.append(h('div', { class: 'hero' },
-      h('div', { class: 'kicker' }, 'Welcome'),
-      h('h3', {}, 'A running coach that works from your data'),
-      h('div', { class: 'why' }, 'Answer a few questions and get a plan built on the research: mostly easy running, long runs that grow safely, paces from your own times. Then import your Apple Watch runs and tick sessions off.'),
+      h('div', { class: 'kicker' }, 'Run Coach'),
+      h('h3', { class: 'display' }, 'Training plans built from your own runs'),
+      h('div', { class: 'why' }, 'Five quick questions give you a plan: mostly easy running, a long run that grows safely, and paces from your own times. Every run in it says why it is that long.'),
       h('div', { class: 'actions' },
-        h('button', { class: 'btn', type: 'button', onclick: startOnboarding }, 'Get started'),
-        h('button', { class: 'btn secondary', type: 'button', onclick: importSheet }, 'Load a backup'))));
+        h('button', { class: 'btn', type: 'button', onclick: () => startOnboarding() }, 'Make my plan'),
+        h('button', { class: 'btn secondary', type: 'button', onclick: () => importSheet({ then: () => startOnboarding() }) }, 'Import Apple Watch runs first'))),
+      h('p', { class: 'foot small muted', style: { textAlign: 'center' } }, 'Used it before? ', h('button', { class: 'btn plain', type: 'button', onclick: () => importSheet() }, 'Load a backup')));
     return;
   }
 
@@ -46,11 +47,18 @@ export function render(root) {
       h('div', { class: 'actions' }, h('button', { class: 'btn', type: 'button', onclick: startOnboarding }, 'Make a plan'))));
   } else if (!todays.length) {
     const next = allSessions(st.plan).find(s => s.date > today && !s.noRun);
+    const before = st.plan.start > today;
+    const wkNow = weekOf(st.plan, today);
+    const runsWk = wkNow ? wkNow.sessions.filter(s => !s.noRun) : [];
+    const doneWk = runsWk.filter(s => s.done).length;
+    const inDays = next ? daysBetween(today, next.date) : null;
     root.append(h('div', { class: 'hero rest' },
-      h('div', { class: 'kicker' }, 'Rest day'),
-      h('h3', {}, 'Recovery is when you get fitter'),
-      h('div', { class: 'why', style: { color: 'var(--muted)' } }, next ? `Next: ${typeName(next)}, ${fmtDate(next.date, { day: true })}: ${next.title}.` : 'Nothing else planned.'),
-      h('div', { class: 'actions' }, h('button', { class: 'btn secondary', type: 'button', onclick: () => logRunSheet({ date: today }) }, 'Log a run anyway'))));
+      h('div', { class: 'kicker' }, before ? 'Your plan starts ' + fmtDate(st.plan.start, { day: true }) : 'Rest day'),
+      next ? h('h3', {}, h('span', { class: 'display' }, next.title)) : h('h3', {}, 'Nothing else planned'),
+      next ? h('div', { class: 'why' }, `${inDays === 1 ? 'Tomorrow' : fmtDate(next.date, { day: true })} · ${typeName(next)}` + (before ? '' : runsWk.length ? ` · ${doneWk} of ${runsWk.length} runs done this week` : '')) : null,
+      h('div', { class: 'actions' },
+        next ? h('button', { class: 'btn secondary', type: 'button', onclick: () => openSession(next.id) }, 'What it involves') : null,
+        h('button', { class: 'btn plain', type: 'button', onclick: () => logRunSheet({ date: today }) }, 'Log a run anyway'))));
   }
   for (const s of todays) {
     const info = SESSION_INFO[s.type] || {};
@@ -107,13 +115,14 @@ export function render(root) {
   const missed = allSessions(st.plan).filter(s => !s.noRun && !s.done && !s.skipped && s.date < today && daysBetween(s.date, today) <= 14);
   if (missed.length >= 3) cards.push(row({ title: `${missed.length} runs missed in 2 weeks`, meta: 'Rebuild the plan from this week so the long run restarts from what you have actually done.', onclick: () => rebuildSheet() }));
   if (st.runs.length && (!st.profile.lastBackup || daysBetween(st.profile.lastBackup, today) > 14)) cards.push(row({ title: 'Back up your data', meta: 'Everything lives in this browser only. Save a backup file now and then.', onclick: downloadBackup }));
-  if (cards.length) root.append(section('From your data', list(...cards)));
+  // At most three: the app should point things out, not pile them up.
+  if (cards.length) root.append(section('From your data', list(...cards.slice(0, 3))));
 
   // Coming up
-  const upcoming = allSessions(st.plan).filter(s => s.date > today && !s.noRun).slice(0, 4);
+  const upcoming = allSessions(st.plan).filter(s => s.date > today && !s.noRun).slice(todays.length ? 0 : 1, (todays.length ? 0 : 1) + 3);
   if (upcoming.length) root.append(section('Coming up', list(...upcoming.map(s => row({ title: s.title, meta: fmtDate(s.date, { day: true }), left: isHard(s) ? h('span', { class: 'badge hard' }, 'Q') : null, onclick: () => openSession(s.id) })))));
 
-  root.append(section('', h('div', { class: 'btn-row' },
+  root.append(section('', h('div', { class: 'btn-row equal' },
     h('button', { class: 'btn secondary', type: 'button', onclick: () => logRunSheet({ date: today }) }, icon('plus'), 'Log a run'),
     h('button', { class: 'btn secondary', type: 'button', onclick: importSheet }, icon('import'), 'Import'))));
 }

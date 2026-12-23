@@ -21,57 +21,34 @@ export function render(root) {
   }
   const P = st.plan;
   const cur = P.weeks.find(w => w.monday <= today && addDays(w.monday, 6) >= today);
-  if (cur && !open.size) open.add(cur.n);
   const runs = P.weeks.flatMap(w => w.sessions).filter(s => !s.noRun);
   const past = runs.filter(s => s.date < today);
   const done = past.filter(s => s.done).length;
 
-  // Summary
-  const stat = (k, v, u) => h('div', { class: 'stat' }, h('div', { class: 'k' }, k), h('div', { class: 'v' }, v), u ? h('div', { class: 'u' }, u) : null);
-  root.append(h('div', { class: 'stats' },
-    stat('Weeks', P.weeks.length, `${fmtDate(P.start)} – ${fmtDate(P.end)}`),
-    stat('Easy share', Math.round(P.easyShare * 100) + '%', 'of running time; aim ≥ 80%'),
-    stat('Longest run', fmtMins(P.peakLong), 'at the peak'),
-    stat('Done so far', past.length ? `${done}/${past.length}` : '–', past.length ? Math.round(100 * done / past.length) + '% of past runs' : 'nothing due yet')));
+  // Summary: where you are in the plan, in one card.
+  const curN = cur ? cur.n : (today < P.start ? 0 : P.weeks.length);
+  const B = P.build;
+  root.append(h('div', { class: 'summary' },
+    h('div', { class: 'sum-top' },
+      h('div', {}, h('div', { class: 'kicker' }, cur ? phaseName(cur) + ' phase' : today < P.start ? 'Starts ' + fmtDate(P.start, { day: true }) : 'Finished'),
+        h('div', { class: 'bib' }, h('span', {}, String(Math.max(curN, 1))), h('small', {}, `/ ${P.weeks.length} weeks`))),
+      past.length ? h('div', { class: 'sum-done' }, h('b', {}, `${done}/${past.length}`), h('span', {}, 'runs done')) : null),
+    h('div', { class: 'lanes', role: 'img', 'aria-label': `Week ${curN} of ${P.weeks.length}` }, ...P.weeks.map(w => h('i', { class: (w.n < curN ? 'past' : w.n === curN ? 'now' : '') + (w.recovery ? ' rec' : '') + (w.phase === 'taper' ? ' taper' : '') }))),
+    h('div', { class: 'sum-facts' },
+      h('span', {}, h('b', {}, fmtMins(B ? B.longStart : P.weeks[0].meta?.long || 0)), ' → ', h('b', {}, fmtMins(P.peakLong)), ' long run'),
+      h('span', {}, h('b', {}, Math.round(P.easyShare * 100) + '%'), ' easy'))));
 
-  if (P.build) root.append(buildCard(P));
-  else root.append(h('div', { class: 'infobox', style: { marginTop: '14px' } },
-    h('p', { style: { margin: '0 0 8px' } }, 'This plan was made before the app explained how it builds. Rebuild it to see why every run is the length it is. Past weeks and ticks are kept.'),
-    h('button', { class: 'btn', type: 'button', onclick: rebuildSheet }, 'Rebuild from this week')));
-
-  // Load chart: planned minutes per week, done minutes in front.
-  const data = P.weeks.map(w => {
-    const doneMins = w.sessions.filter(s => s.done && !s.noRun).reduce((a, s) => {
-      const r = s.runId ? st.runs.find(x => x.id === s.runId) : null;
-      return a + (r ? r.duration / 60 : s.mins);
-    }, 0);
-    return { label: String(w.n), value: w.monday <= today ? doneMins : 0, value2: w.mins, color: w.recovery ? 'var(--tint)' : 'var(--navy)', title: `Week ${w.n} (${phaseName(w)}): ${Math.round(w.mins)} min planned${w.monday <= today ? `, ${Math.round(doneMins)} done` : ''}` };
-  });
-  root.append(section('Weekly running time', h('div', { class: 'card' }, barChart(data, { fmt: v => Math.round(v) + ' min', label: 'planned and done minutes per week' }),
-    h('div', { class: 'legend' }, h('span', {}, h('i', { style: { background: 'var(--z1)' } }), 'planned'), h('span', {}, h('i', { style: { background: 'var(--navy)' } }), 'done')),
-    h('p', { class: 'small muted', style: { margin: '8px 0 0' } }, 'Every 4th week is lighter so your body absorbs the work. The last weeks taper: less running, same intensity.'))));
-
-  if (P.warnings?.length) root.append(h('div', { class: 'warnbox', style: { marginTop: '14px' } }, h('ul', { style: { margin: 0, paddingLeft: '18px' } }, ...P.warnings.map(w => h('li', {}, w)))));
-
-  // Paces in use
-  if (st.profile?.vdot) {
-    const p = paces(st.profile.vdot), z = hrZones(st.profile);
-    root.append(section('Your paces', list(
-      row({ title: 'Easy', meta: z ? `or heart rate ${z[1].lo}–${z[1].hi} (zone 2): heart rate wins on hills and hot days` : 'conversational', val: `${fmtPace(p.E[1], false)}–${fmtPace(p.E[0])}` }),
-      ...['T', 'I', 'R'].map(k => row({ title: PACE_NAMES[k], val: fmtPace(p[k]) })),
-      st.goal?.targetSec && GOALS[st.goal.type]?.distance ? row({ title: 'Goal race pace', val: fmtPace(st.goal.targetSec / (GOALS[st.goal.type].distance / 1000)) }) : null),
-      h('div', { class: 'foot' }, `From ${st.profile.vdotFrom || 'your best recent effort'} (VDOT ${st.profile.vdot.toFixed(1)}). Each time trial updates them.`)));
-  }
+  // This week, open, before anything else.
+  if (P.warnings?.length) root.append(h('div', { class: 'warnbox', style: { marginTop: '16px' } }, h('ul', { style: { margin: 0, paddingLeft: '18px' } }, ...P.warnings.map(w => h('li', {}, w)))));
 
   // Weeks
-  const wl = h('div', { class: 'section' }, h('h2', {}, 'Weeks'));
-  for (const w of P.weeks) {
+  const weekBlock = w => {
     const isOpen = open.has(w.n);
     const ss = w.sessions;
     const nRun = ss.filter(s => !s.noRun);
     const nDone = nRun.filter(s => s.done).length;
     const body = h('div', { class: 'list', hidden: !isOpen });
-    if (w.notes?.length) body.append(h('div', { class: 'week-notes' }, h('b', {}, w.recovery ? 'Why this week is lighter' : 'What changes this week'), h('ul', {}, ...w.notes.map(n => h('li', {}, n)))));
+    if (w.notes?.length) body.append(h('details', { class: 'week-notes' }, h('summary', {}, w.recovery ? 'Why this week is lighter' : 'Why this week looks like this'), h('ul', {}, ...w.notes.map(n => h('li', {}, n)))));
     for (const s of ss) {
       const state = s.done ? 'done' : s.skipped ? 'skipped' : s.date < today && !s.noRun ? 'missed' : '';
       const mk = s.done ? h('span', { class: 'tick on', 'aria-hidden': 'true' }, icon('check')) : h('span', { class: 'tick' + (state === 'missed' ? ' miss' : ''), 'aria-hidden': 'true' }, state === 'skipped' ? icon('minus') : state === 'missed' ? icon('x') : null);
@@ -91,9 +68,41 @@ export function render(root) {
       h('div', {}, h('b', {}, `Week ${w.n}`), h('span', { class: 'muted' }, ` · ${phaseName(w)}`),
         h('div', { class: 'small muted' }, `${fmtDate(w.monday)} · ${fmtMins(w.mins)}${w.hardMins ? `, ${Math.round(w.hardMins)} min hard` : ''}`)),
       h('div', { class: 'wk-right' }, w.monday <= today ? h('span', { class: 'small' }, `${nDone}/${nRun.length}`) : null, icon('chev', 'chev')));
-    wl.append(h('div', { class: 'week-block' }, head, body));
-  }
+    return h('div', { class: 'week-block' + (w === cur ? ' is-current' : '') }, head, body);
+  };
+  if (cur) { open.add(cur.n); root.append(section('This week', weekBlock(cur))); }
+  if (P.build) root.append(buildCard(P));
+  else root.append(h('div', { class: 'infobox', style: { marginTop: '16px' } },
+    h('p', { style: { margin: '0 0 8px' } }, 'This plan was made before the app explained how it builds. Rebuild it to see why every run is the length it is. Past weeks and ticks are kept.'),
+    h('button', { class: 'btn', type: 'button', onclick: rebuildSheet }, 'Rebuild from this week')));
+
+
+  const wl = h('div', { class: 'section' }, h('h2', {}, 'All weeks'));
+  for (const w of P.weeks) if (w !== cur) wl.append(weekBlock(w));
   root.append(wl);
+
+  // Load chart: planned minutes per week, done minutes in front.
+  const data = P.weeks.map(w => {
+    const doneMins = w.sessions.filter(s => s.done && !s.noRun).reduce((a, s) => {
+      const r = s.runId ? st.runs.find(x => x.id === s.runId) : null;
+      return a + (r ? r.duration / 60 : s.mins);
+    }, 0);
+    return { label: String(w.n), value: w.monday <= today ? doneMins : 0, value2: w.mins, color: w.recovery ? 'var(--tint)' : 'var(--navy)', title: `Week ${w.n} (${phaseName(w)}): ${Math.round(w.mins)} min planned${w.monday <= today ? `, ${Math.round(doneMins)} done` : ''}` };
+  });
+  root.append(section('Weekly running time', h('div', { class: 'card' }, barChart(data, { fmt: v => Math.round(v) + ' min', label: 'planned and done minutes per week' }),
+    h('div', { class: 'legend' }, h('span', {}, h('i', { style: { background: 'var(--z1)' } }), 'planned'), h('span', {}, h('i', { style: { background: 'var(--navy)' } }), 'done')),
+    h('p', { class: 'small muted', style: { margin: '8px 0 0' } }, 'Every 4th week is lighter so your body absorbs the work. The last weeks taper: less running, same intensity.'))));
+
+  // Paces in use
+  if (st.profile?.vdot) {
+    const p = paces(st.profile.vdot), z = hrZones(st.profile);
+    root.append(section('Your paces', list(
+      row({ title: 'Easy', meta: z ? `or heart rate ${z[1].lo}–${z[1].hi} (zone 2): heart rate wins on hills and hot days` : 'conversational', val: `${fmtPace(p.E[1], false)}–${fmtPace(p.E[0])}` }),
+      ...['T', 'I', 'R'].map(k => row({ title: PACE_NAMES[k], val: fmtPace(p[k]) })),
+      st.goal?.targetSec && GOALS[st.goal.type]?.distance ? row({ title: 'Goal race pace', val: fmtPace(st.goal.targetSec / (GOALS[st.goal.type].distance / 1000)) }) : null),
+      h('div', { class: 'foot' }, `From ${st.profile.vdotFrom || 'your best recent effort'} (VDOT ${st.profile.vdot.toFixed(1)}). Each time trial updates them.`)));
+  }
+
 
   root.append(section('Change the plan', list(
     row({ title: 'Rebuild from this week', meta: 'After missed runs, illness or a change in schedule. Past weeks are kept.', onclick: rebuildSheet }),
@@ -122,7 +131,7 @@ function buildCard(P) {
   ];
   return section('How your plan builds', h('div', { class: 'card' },
     strip, chart,
-    h('div', { class: 'legend' }, h('span', {}, h('i', { style: { background: 'var(--navy)' } }), 'long run'), h('span', {}, h('i', { style: { background: 'var(--z3)' } }), 'easy runs'), h('span', {}, 'dips = recovery weeks')),
+    h('div', { class: 'legend' }, h('span', {}, h('i', { style: { background: 'var(--navy)' } }), 'long run'), h('span', {}, h('i', { style: { background: 'var(--z3)' } }), 'easy runs'), h('span', {}, 'every 4th week is lighter')),
     list(
       ladder('Long run', B.longStart, B.longPeak, `from your longest recent run · peak in week ${B.peakWeek}${B.peakTarget && B.longPeak < B.peakTarget ? ` (the race ideally wants about ${B.peakTarget})` : ''}`),
       B.easyStart != null ? ladder('Easy runs', B.easyStart, B.easyPeak, '+5 min after each recovery week') : null,

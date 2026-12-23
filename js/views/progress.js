@@ -163,7 +163,7 @@ function predict(el, st) {
     lineChart([
       { points: real, band: bandPts, color: 'var(--navy)' },
       { points: best, color: 'var(--z4)', dash: '5 4', width: 1.6 },
-    ], { invert: true, xFmt: fmtX, yFmt: v => fmtTime(v * 60), markers: tests, label: '5K projection' }),
+    ], { invert: true, xFmt: fmtX, yFmt: v => fmtTime(v * 60), yNice: [0.5, 1, 2, 5], markers: tests, label: '5K projection' }),
     h('div', { class: 'legend' }, h('span', {}, h('i', { style: { background: 'var(--navy)' } }), 'realistic'), h('span', {}, h('i', { style: { background: 'var(--z4)' } }), 'everything right'), h('span', {}, h('i', { style: { background: 'var(--z1)' } }), 'likely range'), tests.length ? h('span', {}, '○ your tests') : null),
     h('table', { class: 't', style: { marginTop: '10px' } },
       h('thead', {}, h('tr', {}, h('th', {}, 'When'), h('th', { class: 'n' }, 'Realistic'), h('th', { class: 'n' }, 'Everything right'))),
