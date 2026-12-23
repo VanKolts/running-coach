@@ -734,3 +734,4 @@ html[data-theme=light] { color-scheme: light; }
 html[data-theme=dark] .seg button[aria-pressed=true] { background: #3a4554; color: #fff; }
 .seg[aria-label=appearance] { flex: 1; }
 .seg[aria-label=appearance] button { flex: 1; white-space: nowrap; }
+.md ol { margin: 4px 0 10px; padding-left: 22px; } .md ol li::marker { font-weight: 700; color: var(--navy); }

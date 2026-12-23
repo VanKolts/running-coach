@@ -348,7 +348,8 @@ export function md(text) {
   for (const b of blocks) {
     const lines = b.split('\n');
     if (lines.every(l => /^\s*([-*•]|\d+\.)\s+/.test(l))) {
-      const ul = h('ul');
+      // Numbered steps stay numbered; anything else is a bullet list.
+      const ul = h(/^\s*\d+\./.test(lines[0]) ? 'ol' : 'ul');
       for (const l of lines) ul.append(inline(h('li'), l.replace(/^\s*([-*•]|\d+\.)\s+/, '')));
       out.append(ul);
     } else if (/^#{1,3}\s/.test(lines[0])) {
@@ -359,7 +360,7 @@ export function md(text) {
       let para = [], ul = null;
       const flush = () => { if (para.length) { out.append(inline(h('p'), para.join(' '))); para = []; } };
       for (const l of lines) {
-        if (/^\s*([-*•]|\d+\.)\s+/.test(l)) { flush(); if (!ul) { ul = h('ul'); out.append(ul); } ul.append(inline(h('li'), l.replace(/^\s*([-*•]|\d+\.)\s+/, ''))); }
+        if (/^\s*([-*•]|\d+\.)\s+/.test(l)) { flush(); if (!ul) { ul = h(/^\s*\d+\./.test(l) ? 'ol' : 'ul'); out.append(ul); } ul.append(inline(h('li'), l.replace(/^\s*([-*•]|\d+\.)\s+/, ''))); }
         else { ul = null; para.push(l); }
       }
       flush();
