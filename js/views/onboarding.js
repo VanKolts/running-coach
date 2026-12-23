@@ -17,12 +17,21 @@ export function startOnboarding({ planOnly = false } = {}) {
     level: p.level || null,
     age: p.age || '', weight: p.weight || '',
     goal: st.goal?.type || null, date: st.goal?.date || addDays(ymd(), 7 * 16), target: st.goal?.targetSec ? fmtTime(st.goal.targetSec) : '', weeks: 12,
-    runsNow: 3, longest: old.currentLongest || 30, typical: old.typicalRun || 25,
+    runsNow: old.runsNow ?? 3, longest: old.currentLongest || 30, typical: old.typicalRun || 25, fromLog: false,
     raceDist: '5000', raceTime: '', raceDate: ymd(),
     restHR: p.restHR || '', maxHR: p.maxHR || '', maxKnown: !!p.maxHR,
     runDays: old.runDays || [2, 4, 6, 0], longDay: old.longDay ?? 0, strengthDays: old.strengthDays || [1, 5], strength: old.strength !== false,
     start: nextMonday(ymd()), softGround: p.softGround ?? true, dumbbellStep: p.dumbbellStep || 2, equipment: p.equipment || 'dumbbells',
   };
+  // Fill "your running now" from the log when there are recent runs.
+  const recent = (st.runs || []).filter(r => r.date <= ymd() && daysBetween(r.date, ymd()) <= 30 && r.duration > 0);
+  if (recent.length) {
+    const mins = recent.map(r => r.duration / 60).sort((a, b) => a - b);
+    f.longest = Math.round(mins[mins.length - 1]);
+    f.typical = Math.round(mins[Math.floor(mins.length / 2)]);
+    f.runsNow = Math.max(1, Math.round(recent.length / (30 / 7)));
+    f.fromLog = true;
+  }
   let step = planOnly && p.level ? 1 : 0;
   const steps = ['level', 'goal', 'now', 'heart', 'week'];
 
@@ -69,16 +78,35 @@ export function startOnboarding({ planOnly = false } = {}) {
         }));
     }
     if (steps[step] === 'now') {
+      // Live preview: what the plan will start with, from these answers.
+      const preview = h('div', { class: 'infobox', style: { marginTop: '12px' }, 'aria-live': 'polite' });
+      const showPreview = () => {
+        preview.replaceChildren();
+        let plan = null;
+        try { plan = generatePlan(planInput()); } catch { /* incomplete answers */ }
+        const w1 = plan?.weeks.find(w => !w.meta?.rw), B = plan?.build;
+        if (!plan || !w1) { preview.append('Fill these in to see how your plan starts.'); return; }
+        const rw = plan.weeks[0].meta?.rw;
+        preview.append(h('b', {}, 'So your plan starts like this'), h('ul', { style: { margin: '6px 0 0', paddingLeft: '18px' } },
+          rw ? h('li', {}, `Run/walk first (for ${plan.weeks.filter(w => w.meta?.rw).length} weeks), because you can't run 20 minutes non-stop yet.`) : null,
+          h('li', {}, `First long run: ${w1.meta.long} min. That's your longest run plus about 10%, the most that's safe in one step. It grows to ${B.longPeak} min by week ${B.peakWeek}.`),
+          w1.meta.easy != null ? h('li', {}, `Easy runs: ${w1.meta.easy} min, going up 5 min after each recovery week to ${B.easyPeak} min.`) : null),
+          h('p', { class: 'small', style: { margin: '6px 0 0' } }, `Based on ${f.runDays.length} run days a week: you pick the days in the last step.`));
+      };
+      const numIn = (key, attrs) => h('input', { type: 'number', inputmode: 'numeric', value: f[key], ...attrs, oninput: e => { f[key] = +e.target.value; showPreview(); } });
+      showPreview();
       return h('div', {}, dots,
-        section('In the last month', h('div', { class: 'list' },
-          inputRow('Runs a week', h('input', { type: 'number', min: 0, max: 14, value: f.runsNow, oninput: e => { f.runsNow = +e.target.value; } })),
-          inputRow('Longest run', h('input', { type: 'number', min: 0, max: 300, value: f.longest, oninput: e => { f.longest = +e.target.value; } }), 'minutes, in the last 30 days'),
-          inputRow('Typical run', h('input', { type: 'number', min: 0, max: 200, value: f.typical, oninput: e => { f.typical = +e.target.value; } }), 'minutes'))),
+        f.fromLog ? h('p', { class: 'small muted', style: { margin: '0 0 8px' } }, 'Filled in from the runs in your log. Change anything that looks wrong.') : null,
+        section('Your running in the last month', h('div', { class: 'list' },
+          inputRow('Runs a week', numIn('runsNow', { min: 0, max: 14 }), 'On average. 0 is fine if you have had a break.'),
+          inputRow('Longest run', numIn('longest', { min: 0, max: 300 }), 'Minutes, your single longest run in the last 30 days (Fitness app → Workouts). The first long run starts just above it.'),
+          inputRow('A normal run', numIn('typical', { min: 0, max: 200 }), 'Minutes, how long most of your runs last. Easy runs start near this.'))),
+        preview,
         section('A recent all-out run (optional, gives your paces)', h('div', { class: 'list' },
           inputRow('Distance', h('select', { onchange: e => { f.raceDist = e.target.value; } }, ...RACE_DIST.map(([v, t]) => h('option', { value: v, selected: v === f.raceDist }, t)))),
           inputRow('Time', h('input', { type: 'text', value: f.raceTime, placeholder: 'e.g. 24:50', oninput: e => { f.raceTime = e.target.value; } })),
           inputRow('Date', h('input', { type: 'date', value: f.raceDate, max: ymd(), onchange: e => { f.raceDate = e.target.value; } })))),
-        h('p', { class: 'foot small muted' }, 'No recent time? Leave it blank: sessions will use effort and heart rate, and the first time trial sets your paces.'),
+        h('p', { class: 'foot small muted' }, 'This sets the pace of every session (easy, tempo, intervals). No recent time? Leave it blank: sessions will use effort and heart rate, and the first time trial sets your paces.'),
         err, nav(() => f.raceTime && !parseTime(f.raceTime) ? 'Time should look like 24:50.' : null));
     }
     if (steps[step] === 'heart') {
@@ -103,6 +131,17 @@ export function startOnboarding({ planOnly = false } = {}) {
       err, nav(() => f.runDays.length < 2 ? 'Pick at least two days.' : f.runDays.length > 7 ? null : null, 'Make my plan'));
   });
 
+  function planInput() {
+    const G = GOALS[f.goal];
+    return {
+      goal: { type: f.goal, date: G.race ? f.date : null, targetSec: parseTime(f.target) || null },
+      start: f.start, level: f.level, runDays: f.runDays, longDay: f.longDay, qualityDay: null,
+      strengthDays: f.strength ? f.strengthDays : [], strength: f.strength,
+      currentLongest: f.longest || 0, typicalRun: f.typical || 20, runsNow: Number.isFinite(f.runsNow) ? f.runsNow : null,
+      weeks: G.race ? null : f.weeks || G.weeks,
+    };
+  }
+
   function finish(s) {
     const n = v => { const x = parseFloat(v); return isFinite(x) && x > 0 ? x : null; };
     const age = n(f.age);
@@ -112,12 +151,7 @@ export function startOnboarding({ planOnly = false } = {}) {
     const vdot = raceSec ? vdotFromRace(+f.raceDist, raceSec) : get().profile?.vdot || null;
     const G = GOALS[f.goal];
     let plan;
-    const input = {
-      goal: { type: f.goal, date: G.race ? f.date : null, targetSec: parseTime(f.target) || null },
-      start: f.start, level: f.level, runDays: f.runDays, longDay: f.longDay, qualityDay: null,
-      strengthDays: f.strength ? f.strengthDays : [], strength: f.strength,
-      currentLongest: f.longest || 0, typicalRun: f.typical || 20, weeks: G.race ? null : f.weeks || G.weeks,
-    };
+    const input = planInput();
     try { plan = generatePlan(input); } catch (e) { toast(e.message); return; }
     update(x => {
       x.profile = {

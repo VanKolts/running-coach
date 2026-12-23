@@ -1,6 +1,6 @@
 import { get, update } from '../store.js';
 import { h, icon, row, section, list, sheet, toast } from '../ui.js';
-import { sessionsOn, weekOf, allSessions, GOALS, SESSION_INFO, rebuildFrom } from '../plan.js';
+import { sessionsOn, weekOf, allSessions, GOALS, SESSION_INFO, rebuildFrom, phaseName } from '../plan.js';
 import { readiness, hrZones } from '../science.js';
 import { zoneCheck, easyTooHard, runCountAdvice, raceGoals, projection } from '../analysis.js';
 import { openSession, partText, logRunSheet, checkinSheet, importSheet, typeName, isHard, downloadBackup } from './common.js';
@@ -59,6 +59,7 @@ export function render(root) {
       h('h3', {}, s.title),
       s.noRun ? h('div', { class: 'why' }, s.parts[0]?.label) : h('ul', { class: 'parts' }, ...s.parts.map(p => { const [l, r] = partText(p, st); return h('li', {}, h('span', {}, l), h('span', {}, r)); })),
       info.feel && !s.noRun ? h('div', { class: 'why' }, info.feel) : null,
+      s.why && !s.noRun && !s.done ? h('div', { class: 'why small-why' }, s.why) : null,
       rd.level !== 'green' && isHard(s) && !s.done ? h('div', { class: 'why' }, h('b', {}, 'Readiness is ' + rd.level + ': '), 'swap this for an easy run of the same length, or rest.') : null,
       h('div', { class: 'actions' },
         !s.done && !s.noRun ? h('button', { class: 'btn', type: 'button', onclick: () => logRunSheet({ date: today, sessionId: s.id, kind: s.type === 'tt' ? 'time trial' : s.type === 'race' ? 'race' : 'run' }) }, 'Log run') : null,
@@ -82,7 +83,7 @@ export function render(root) {
         h('div', { class: 'mk', style: { color: s0 && !s0.done && date < today && !s0.skipped ? 'var(--bad)' : 'var(--navy)' } }, mk)));
     }
     const runs = wk.sessions.filter(s => !s.noRun);
-    root.append(section(`This week · week ${wk.n} of ${st.plan.weeks.length}, ${wk.phase}${wk.recovery ? ' (recovery week)' : ''}`, strip,
+    root.append(section(`This week · week ${wk.n} of ${st.plan.weeks.length}, ${phaseName(wk)}`, strip,
       h('div', { class: 'foot' }, `${runs.filter(s => s.done).length} of ${runs.length} runs done · ○ easy, ● quality, ✓ done, ✗ missed`)));
   }
 

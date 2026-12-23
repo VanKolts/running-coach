@@ -215,7 +215,7 @@ export function lineChart(series, { height = 170, xFmt = String, yFmt = String, 
   if (!all.length || !xs.length) return h('div', { class: 'empty' }, 'Not enough data yet.');
   let y0 = yMin ?? Math.min(...all), y1 = yMax ?? Math.max(...all);
   if (y0 === y1) { y0 -= 1; y1 += 1; }
-  const padY = (y1 - y0) * 0.08; y0 -= padY; y1 += padY;
+  const padY = (y1 - y0) * 0.08; if (yMin == null) y0 -= padY; if (yMax == null) y1 += padY;
   const x0 = Math.min(...xs), x1 = Math.max(...xs) === x0 ? x0 + 1 : Math.max(...xs);
   const X = x => L + (W - L - R) * (x - x0) / (x1 - x0);
   const Y = y => invert ? T + (H - T - B) * (y - y0) / (y1 - y0) : H - B - (H - T - B) * (y - y0) / (y1 - y0);

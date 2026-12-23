@@ -4,7 +4,7 @@
 import { get, update, addRuns, addMetrics, latestMetric, importJSON, exportJSON } from '../store.js';
 import { h, icon, row, section, list, sheet, toast, seg, chips, inputRow, zoneBar, lineChart, confirmSheet, countUp, md } from '../ui.js';
 import { paces, hrZones, zoneOf, zoneSeconds, vdotFromRace, predictTime, spikeFor, spikeLabel, efficiencyFactor, decoupling, PACE_NAMES } from '../science.js';
-import { SESSION_INFO, GOALS, findSession, sessionsOn, autoLink, HARD_TYPES } from '../plan.js';
+import { SESSION_INFO, GOALS, findSession, sessionsOn, autoLink, HARD_TYPES, phaseName } from '../plan.js';
 import { pacingAnalysis, compareRuns, bestComparable, projection } from '../analysis.js';
 import { importAppleHealth, importGpxFile } from '../importers.js';
 import { STRENGTH } from '../learn.js';
@@ -88,11 +88,12 @@ export function openSession(id) {
     const act = fn => () => { update(fn); s.refresh(); };
     return h('div', {},
       h('div', { class: 'hero' + (se.done ? ' done' : '') },
-        h('div', { class: 'kicker' }, `${fmtDate(se.date, { day: true })} · week ${week.n}, ${week.phase}${week.recovery ? ' (recovery)' : ''} · ${status}`),
+        h('div', { class: 'kicker' }, `${fmtDate(se.date, { day: true })} · week ${week.n}, ${phaseName(week)} · ${status}`),
         h('h3', {}, se.title),
         se.noRun ? null : h('ul', { class: 'parts' }, ...se.parts.map(p => { const [l, r] = partText(p, st); return h('li', {}, h('span', {}, l), h('span', {}, r)); })),
         info.feel ? h('div', { class: 'why' }, info.feel) : null),
       se.type === 'strength' ? strengthBlock(se, st) : null,
+      se.why ? section('Why this length', h('div', { class: 'card' }, h('p', { style: { margin: 0 } }, se.why))) : null,
       section('Why it is in your plan', h('div', { class: 'card' },
         h('p', { style: { margin: '0 0 8px' } }, info.why || ''),
         info.zone ? h('p', { class: 'small', style: { margin: '0 0 4px' } }, h('b', {}, 'Target: '), info.zone + (z && /Zone (\d)/.test(info.zone) ? ` (${(() => { const n = +info.zone.match(/Zone (\d)/)[1]; return `${z[n - 1].lo}–${z[n - 1].hi} bpm`; })()})` : '') + (info.rpe ? ` · effort ${info.rpe}` : '')) : null,

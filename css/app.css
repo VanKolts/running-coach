@@ -249,3 +249,23 @@ table.t td.n, table.t th.n { text-align: right; }
   .print-only td { border-top: 0.5pt solid #bbb; padding: 1.5mm 2mm; vertical-align: top; }
   .print-only td:first-child { width: 6mm; } .print-only td:nth-child(2) { width: 16mm; white-space: nowrap; }
 }
+
+/* Plan: how it builds */
+.phase-strip { display: flex; gap: 4px; margin: 2px 0 12px; }
+.phase-strip .ph { display: flex; flex-direction: column; min-width: 0; flex-basis: 0; }
+.phase-strip .ph-bar { height: 10px; border-radius: 5px; background: var(--z2); }
+.phase-strip .ph-runwalk .ph-bar, .phase-strip .ph-base .ph-bar { background: var(--z1); }
+.phase-strip .ph-build .ph-bar { background: var(--z3); }
+.phase-strip .ph-specific .ph-bar { background: var(--z4); }
+.phase-strip .ph-taper .ph-bar { background: var(--z2); }
+.phase-strip .ph-lab { font-size: 13px; font-weight: 600; margin-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.phase-strip .ph-wk { font-size: 12px; color: var(--muted); white-space: nowrap; }
+.card .list { margin-top: 10px; }
+details.rules { margin-top: 12px; border-top: 1px solid var(--sep); padding-top: 10px; }
+details.rules summary { cursor: pointer; font-weight: 600; color: var(--tint); min-height: 44px; display: flex; align-items: center; }
+details.rules p { margin: 8px 0; font-size: 15px; line-height: 1.45; }
+.week-notes { padding: 12px 16px; background: var(--fill); font-size: 15px; line-height: 1.45; }
+.week-notes ul { margin: 6px 0 0; padding-left: 18px; }
+.week-notes li + li { margin-top: 4px; }
+.hero .why.small-why { font-size: 14px; color: #c3d2e8; }
+@media print { .print-notes { font-size: 11px; margin: 2px 0 6px; } }

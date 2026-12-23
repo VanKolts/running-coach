@@ -211,6 +211,22 @@ function checkPlan(name, plan, { raceDate, level, runDays, longDay, strengthDays
     if (!l) continue;
     for (const s of w.sessions.filter(x => x.type === 'easy' || x.type === 'easy_strides')) assert(s.parts[0].mins <= l.mins, `${name}: week ${w.n} easy run ${s.parts[0].mins} > long ${l.mins}`);
   }
+  // easy runs: 5-minute steps, never more than +5 between full weeks, a step only
+  // when the week stays within 20% of the last full week; every week and run explained
+  let lastLoaded = null;
+  for (const w of W) {
+    const m = w.meta;
+    assert(Array.isArray(w.notes), `${name}: week ${w.n} has no notes`);
+    if (m.easy != null) assert(m.easy % 5 === 0, `${name}: week ${w.n} easy ${m.easy} not a multiple of 5`);
+    const loaded = !m.rw && !w.recovery && w.phase !== 'taper';
+    if (loaded && m.easy != null && lastLoaded?.meta.easy != null) {
+      assert(m.easy - lastLoaded.meta.easy <= 5 && m.easy >= lastLoaded.meta.easy, `${name}: week ${w.n} easy ${lastLoaded.meta.easy} -> ${m.easy}`);
+      if (m.easyStep === 'up') assert(w.mins <= lastLoaded.mins * 1.2 + 0.5, `${name}: week ${w.n} easy step made the week ${w.mins} > 120% of ${lastLoaded.mins}`);
+    }
+    if (loaded) lastLoaded = w;
+    for (const s of w.sessions) if (['long', 'long_rp', 'easy', 'easy_strides'].includes(s.type)) assert(s.why, `${name}: week ${w.n} ${s.title} has no reason`);
+  }
+  assert(plan.build && plan.build.phases.length, `${name}: no build summary`);
   const peak = Math.max(...W.map(w => longMins(w) || 0));
   console.log(`    ${name}: ${W.length} weeks, peak long run ${plan.peakLong} min (max long-day session ${peak}), easy share ${(plan.easyShare * 100).toFixed(0)}%${plan.warnings.length ? ', warnings: ' + plan.warnings.length : ''}`);
 }
@@ -229,6 +245,11 @@ for (const [key, c] of Object.entries(PLANS)) {
     if (c.short) assert(plan.warnings.some(w => /short plan/.test(w)), 'expected a short-plan warning');
   });
 }
+test('plan: fewer runs now than plan days starts easy runs shorter', () => {
+  const a = P.generatePlan({ ...PLANS.half.input, runsNow: 2 }), b = P.generatePlan(PLANS.half.input);
+  assert(a.weeks[0].meta.easy < b.weeks[0].meta.easy, `runsNow 2 gave ${a.weeks[0].meta.easy}, unset gave ${b.weeks[0].meta.easy}`);
+  assert(a.weeks[0].notes.some(n => /2 times a week/.test(n)), 'expected the first-week note to say why');
+});
 test('plan: deterministic apart from ids, and rejects bad input', () => {
   const strip = p => JSON.stringify(p.weeks.map(w => w.sessions.map(({ id, ...s }) => s)));
   eq(strip(P.generatePlan(PLANS.half.input)), strip(P.generatePlan(PLANS.half.input)));
