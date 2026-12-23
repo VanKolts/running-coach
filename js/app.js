@@ -43,6 +43,21 @@ export function render({ animate = false } = {}) {
   if (animate) enter(root);
   window.scrollTo(0, y);
   lastName = name;
+  watchTitle();
+}
+
+// iOS-style collapsing title: a small bar fades in once the large title scrolls off.
+const topbar = h('div', { class: 'topbar', 'aria-hidden': 'true' }, h('span'));
+document.body.append(topbar);
+let titleObs = null;
+function watchTitle() {
+  titleObs?.disconnect();
+  topbar.classList.remove('show');
+  const h1 = root.querySelector('.nav h1');
+  if (!h1) return;
+  topbar.firstChild.textContent = h1.textContent;
+  titleObs = new IntersectionObserver(([e]) => topbar.classList.toggle('show', !e.isIntersecting && e.boundingClientRect.top < 0), { rootMargin: '-8px 0px 0px 0px' });
+  titleObs.observe(h1);
 }
 
 window.addEventListener('hashchange', () => { closeAllSheets(); render({ animate: true }); });

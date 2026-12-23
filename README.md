@@ -24,6 +24,8 @@ Every week says what changes in it and why, and every run says why it is that lo
 
 Tick sessions off, move them within the week, rebuild from this week after missed runs, or print the plan (with your running history on top) to PDF.
 
+**At a glance:** this week as a running-track ring of minutes done, the next runs as swipeable cards with each session's shape (warm-up, reps, cool-down), a year-long consistency map, trends against the previous 12 weeks, this month against last month, and milestones as race bibs (total km, longest run, distances, 5K bests, weeks in a row, plan sessions done).
+
 **Log:** every run with splits, time in each zone, heart-rate and pace graphs, the route, and what the numbers say:
 
 - pacing analysis from the splits (where you surged and paid for it, how much even pacing would have saved, a pacing plan for next time)

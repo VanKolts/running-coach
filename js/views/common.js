@@ -214,7 +214,7 @@ export function openRun(id) {
   });
 }
 
-function routeSvg(route) {
+export function routeSvg(route, { thumb = false } = {}) {
   const lats = route.map(p => p[0]), lons = route.map(p => p[1]);
   const la0 = Math.min(...lats), la1 = Math.max(...lats), lo0 = Math.min(...lons), lo1 = Math.max(...lons);
   const k = Math.cos((la0 + la1) / 2 * Math.PI / 180);
@@ -224,8 +224,14 @@ function routeSvg(route) {
   const d = route.map((p, i) => `${i ? 'L' : 'M'}${(10 + (p[1] - lo0) * k * S).toFixed(1)},${(10 + (la1 - p[0]) * S).toFixed(1)}`).join('');
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.setAttribute('viewBox', `0 0 ${W.toFixed(0)} ${H.toFixed(0)}`); svg.setAttribute('class', 'chart'); svg.setAttribute('role', 'img'); svg.setAttribute('aria-label', 'route shape');
+  if (thumb) { svg.setAttribute('class', ''); svg.setAttribute('aria-hidden', 'true'); svg.innerHTML = `<path d="${d}" fill="none" stroke="var(--navy)" stroke-width="${(Math.max(W, H) / 16).toFixed(1)}" stroke-linejoin="round" stroke-linecap="round"/>`; return svg; }
   svg.style.maxHeight = '260px';
-  svg.innerHTML = `<path d="${d}" fill="none" stroke="var(--navy)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>`;
+  const first = route[0], last = route[route.length - 1];
+  const pt = p => [(10 + (p[1] - lo0) * k * S).toFixed(1), (10 + (la1 - p[0]) * S).toFixed(1)];
+  const [sx, sy] = pt(first), [ex, ey] = pt(last);
+  svg.innerHTML = `<path d="${d}" fill="none" stroke="var(--z1)" stroke-width="9" stroke-linejoin="round" stroke-linecap="round"/><path class="route-line" d="${d}" fill="none" stroke="var(--navy)" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${sx}" cy="${sy}" r="6" fill="var(--good)" stroke="#fff" stroke-width="2.5"/><circle cx="${ex}" cy="${ey}" r="6" fill="var(--accent)" stroke="#fff" stroke-width="2.5"/>`;
+  const line = svg.querySelector('.route-line');
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) requestAnimationFrame(() => { const L = line.getTotalLength(); line.style.strokeDasharray = L; line.animate([{ strokeDashoffset: L }, { strokeDashoffset: 0 }], { duration: 1400, easing: 'cubic-bezier(.3,.7,.2,1)' }).finished.then(() => { line.style.strokeDasharray = ''; }).catch(() => {}); });
   return svg;
 }
 

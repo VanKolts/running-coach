@@ -4,6 +4,7 @@ import { hrZones, intensitySplit, efficiencyFactor, predictTime, vdotFromRace } 
 import { projection, potential, byDate, raceGoals, zoneCheck, LEVELS, SCENARIOS } from '../analysis.js';
 import { GOALS } from '../plan.js';
 import { openRun } from './common.js';
+import { scroller, milestones, bib, consistencyMap, weekStreak, trends, trendTile } from './widgets.js';
 import { ymd, fmtDate, fmtTime, fmtPace, fmtKm, mondayOf, addDays, daysBetween, parseTime, parseYmd, MONTHS, mean, uuid } from '../util.js';
 
 let tab = 'training';
@@ -31,6 +32,40 @@ function training(el, st) {
   const today = ymd();
   if (!st.runs.length) { el.append(h('div', { class: 'empty' }, 'Log or import runs to see your training.')); return; }
   const z = hrZones(st.profile);
+
+  // Consistency: a year of run days, and weeks in a row.
+  const streak = weekStreak(st.runs, today);
+  const yearRuns = st.runs.filter(r => daysBetween(r.date, today) < 364 && r.date <= today);
+  el.append(section('Consistency', h('div', { class: 'cmap-card' },
+    h('div', { class: 'cmap-head' },
+      streak.current ? h('div', { class: 'big-num' }, h('b', {}, String(streak.current)), h('span', {}, streak.current === 1 ? ' week' : ' weeks'), h('div', { class: 'small muted' }, 'in a row with 2+ runs'))
+        : h('div', { class: 'big-num' }, h('b', {}, 'New'), h('span', {}, ' streak'), h('div', { class: 'small muted' }, 'starts with 2 runs this week')),
+      h('div', { class: 'big-num' }, h('b', {}, String(yearRuns.length)), h('span', {}, ' runs'), h('div', { class: 'small muted' }, 'in the last year'))),
+    consistencyMap(st.runs, { today }),
+    h('div', { class: 'cmap-key', 'aria-hidden': 'true' }, 'less ', ...['', 'l1', 'l2', 'l3', 'l4'].map(c => h('i', { class: 'cmap-keyi ' + c, style: { background: { '': 'var(--fill)', l1: 'var(--z1)', l2: 'var(--z2)', l3: 'var(--z3)', l4: 'var(--navy)' }[c] } })), ' more')),
+    h('div', { class: 'foot' }, `${streak.best >= 2 ? `Your best: ${streak.best} weeks in a row. ` : ''}Steady weeks build the aerobic base better than the odd big one.`)));
+
+  // Trends: the last 4 weeks against the 12 before.
+  const tr = trends(st.runs, today);
+  if (tr) el.append(section('Trends', scroller(tr.map(trendTile), { label: 'Trends, last 4 weeks against the 12 before', dots: false }), h('div', { class: 'foot' }, 'Last 4 weeks, with the 12 weeks before them for comparison.')));
+
+  // This month against last month, distance added up day by day.
+  const mStart = today.slice(0, 8) + '01';
+  const pmD = parseYmd(mStart); pmD.setMonth(pmD.getMonth() - 1);
+  const pmStart = ymd(pmD);
+  const cum = (from, toDay) => { const pts = []; let tot = 0; for (let d = 1; d <= toDay; d++) { const date = addDays(from, d - 1); if (date.slice(0, 7) !== from.slice(0, 7)) break; tot += st.runs.filter(r => r.date === date).reduce((a, r) => a + (r.distance || 0), 0) / 1000; pts.push({ x: d, y: tot }); } return pts; };
+  const thisM = cum(mStart, parseYmd(today).getDate()), lastM = cum(pmStart, 31);
+  if (lastM.length && (thisM[thisM.length - 1]?.y || lastM[lastM.length - 1].y)) {
+    const a = thisM[thisM.length - 1]?.y || 0, b = lastM[Math.min(lastM.length, thisM.length) - 1]?.y || 0;
+    el.append(section('This month', h('div', { class: 'card' },
+      h('div', { class: 'big-num' }, h('b', {}, a.toFixed(1)), h('span', {}, ' km'), h('div', { class: 'small muted' }, b ? `${a >= b ? (a - b).toFixed(1) + ' km ahead of' : (b - a).toFixed(1) + ' km behind'} last month by this date` : 'Nothing logged last month')),
+      lastM[lastM.length - 1].y > 0 && thisM.length > 1 ? lineChart([{ points: lastM, color: 'var(--z2)', dash: '4 4', width: 1.8 }, { points: thisM, color: 'var(--accent)', width: 2.6 }], { xFmt: v => String(Math.round(v)), yFmt: v => Math.round(v) + ' km', yMin: 0, label: 'distance this month against last month' }) : null,
+      lastM[lastM.length - 1].y > 0 && thisM.length > 1 ? h('div', { class: 'legend' }, h('span', {}, h('i', { style: { background: 'var(--accent)' } }), MONTHS[parseYmd(mStart).getMonth()]), h('span', {}, h('i', { style: { background: 'var(--z2)' } }), MONTHS[pmD.getMonth()])) : null)));
+  }
+
+  // Milestones, as race bibs.
+  el.append(section('Milestones', scroller(milestones(st).map(bib), { label: 'Milestones, swipe for more' })));
+
   // Weekly distance, last 16 weeks
   const m0 = mondayOf(today);
   const weeks = [];

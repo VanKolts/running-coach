@@ -5,6 +5,7 @@ import { readiness, hrZones } from '../science.js';
 import { zoneCheck, easyTooHard, runCountAdvice, raceGoals, projection } from '../analysis.js';
 import { openSession, partText, logRunSheet, checkinSheet, importSheet, typeName, isHard, downloadBackup } from './common.js';
 import { startOnboarding } from './onboarding.js';
+import { scroller, sessionCard, trackRing, kindOf, stageBar } from './widgets.js';
 import { ymd, fmtDate, addDays, daysBetween, DAY_NAMES, fmtTime, parseYmd } from '../util.js';
 
 export function maybeOnboard() { if (!get().profile) startOnboarding(); }
@@ -65,6 +66,7 @@ export function render(root) {
     const hero = h('div', { class: 'hero' + (s.done ? ' done' : ''), style: { marginBottom: '10px' } },
       h('div', { class: 'kicker' }, s.done ? 'Done' : s.skipped ? 'Skipped' : (isHard(s) ? 'Today · quality session' : 'Today')),
       h('h3', {}, s.title),
+      s.noRun ? null : stageBar(s),
       s.noRun ? h('div', { class: 'why' }, s.parts[0]?.label) : h('ul', { class: 'parts' }, ...s.parts.map(p => { const [l, r] = partText(p, st); return h('li', {}, h('span', {}, l), h('span', {}, r)); })),
       info.feel && !s.noRun ? h('div', { class: 'why' }, info.feel) : null,
       s.why && !s.noRun && !s.done ? h('div', { class: 'why small-why' }, s.why) : null,
@@ -85,14 +87,25 @@ export function render(root) {
       const ss = wk.sessions.filter(s => s.date === date && !s.noRun);
       const s0 = ss[0];
       const mk = !s0 ? '' : s0.done ? icon('check') : s0.skipped ? icon('minus') : date < today ? icon('x') : isHard(s0) ? icon('dot') : icon('ring');
-      strip.append(h('button', { class: 'day' + (date === today ? ' today' : ''), type: 'button', 'aria-label': `${fmtDate(date, { day: true })}: ${s0 ? s0.title + (s0.done ? ', done' : '') : 'rest'}`, onclick: () => s0 ? openSession(s0.id) : null },
+      strip.append(h('button', { class: 'day' + (date === today ? ' today' : '') + (s0 ? ' k-' + kindOf(s0) : '') + (s0?.done ? ' is-done' : ''), type: 'button', 'aria-label': `${fmtDate(date, { day: true })}: ${s0 ? s0.title + (s0.done ? ', done' : '') : 'rest'}`, onclick: () => s0 ? openSession(s0.id) : null },
         h('div', { class: 'dn' }, DAY_NAMES[parseYmd(date).getDay()].slice(0, 1)),
         h('div', { class: 'dd' }, parseYmd(date).getDate()),
-        h('div', { class: 'mk', style: { color: s0 && !s0.done && date < today && !s0.skipped ? 'var(--bad)' : 'var(--navy)' } }, mk)));
+        h('div', { class: 'mk' + (s0 && !s0.done && date < today && !s0.skipped ? ' miss' : '') }, mk)));
     }
     const runs = wk.sessions.filter(s => !s.noRun);
-    root.append(section(`This week · week ${wk.n} of ${st.plan.weeks.length}, ${phaseName(wk)}`, strip,
-      h('div', { class: 'foot' }, `${runs.filter(s => s.done).length} of ${runs.length} runs done · ○ easy, ● quality, ✓ done, ✗ missed`)));
+    // Minutes done: the logged run's time where there is one, else the planned time.
+    const doneMins = runs.filter(s => s.done).reduce((a, s) => { const r = s.runId && st.runs.find(x => x.id === s.runId); return a + (r ? r.duration / 60 : s.mins); }, 0);
+    const longS = runs.find(s => s.type === 'long' || s.type === 'long_rp');
+    const qual = runs.filter(s => isHard(s));
+    const card = h('div', { class: 'week-card' },
+      h('div', { class: 'wc-top' }, trackRing(doneMins, wk.mins),
+        h('dl', { class: 'wc-facts' },
+          h('div', {}, h('dt', {}, 'Runs'), h('dd', {}, h('b', {}, String(runs.filter(s => s.done).length)), ` / ${runs.length}`)),
+          longS ? h('div', {}, h('dt', {}, 'Long run'), h('dd', {}, h('b', {}, String(longS.mins)), ' min · ' + DAY_NAMES[parseYmd(longS.date).getDay()].slice(0, 3))) : null,
+          h('div', {}, h('dt', {}, 'Quality'), h('dd', {}, qual.length ? qual.map(s => typeName(s).replace(/ \(.*\)/, '')).join(', ') : 'none, all easy')))),
+      strip,
+      h('div', { class: 'legend wc-legend' }, h('span', {}, h('i', { class: 'lg-easy' }), 'easy'), h('span', {}, h('i', { class: 'lg-long' }), 'long'), h('span', {}, h('i', { class: 'lg-quality' }), 'quality'), h('span', {}, '✓ done'), h('span', {}, '✗ missed')));
+    root.append(section(`Week ${wk.n} of ${st.plan.weeks.length} · ${phaseName(wk)}`, card));
   }
 
   // Things the data says
@@ -119,8 +132,8 @@ export function render(root) {
   if (cards.length) root.append(section('From your data', list(...cards.slice(0, 3))));
 
   // Coming up
-  const upcoming = allSessions(st.plan).filter(s => s.date > today && !s.noRun).slice(todays.length ? 0 : 1, (todays.length ? 0 : 1) + 3);
-  if (upcoming.length) root.append(section('Coming up', list(...upcoming.map(s => row({ title: s.title, meta: fmtDate(s.date, { day: true }), left: isHard(s) ? h('span', { class: 'badge hard' }, 'Q') : null, onclick: () => openSession(s.id) })))));
+  const upcoming = allSessions(st.plan).filter(s => s.date > today && !s.noRun).slice(todays.length ? 0 : 1, (todays.length ? 0 : 1) + 6);
+  if (upcoming.length) root.append(section('Coming up', scroller(upcoming.map(s => sessionCard(s, { today, onclick: () => openSession(s.id) })), { label: 'Next runs, swipe for more' })));
 
   root.append(section('', h('div', { class: 'btn-row equal' },
     h('button', { class: 'btn secondary', type: 'button', onclick: () => logRunSheet({ date: today }) }, icon('plus'), 'Log a run'),
