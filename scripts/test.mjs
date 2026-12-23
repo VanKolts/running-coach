@@ -250,6 +250,35 @@ test('plan: fewer runs now than plan days starts easy runs shorter', () => {
   assert(a.weeks[0].meta.easy < b.weeks[0].meta.easy, `runsNow 2 gave ${a.weeks[0].meta.easy}, unset gave ${b.weeks[0].meta.easy}`);
   assert(a.weeks[0].notes.some(n => /2 times a week/.test(n)), 'expected the first-week note to say why');
 });
+test('plan: structure follows the goal (funnel, time trials, second hard day, taper)', () => {
+  const half = P.generatePlan(PLANS.half.input);
+  const kinds = ph => half.weeks.filter(w => w.phase === ph).flatMap(w => w.sessions).map(s => s.type).filter(t => ['interval', 'threshold'].includes(t));
+  assert(kinds('build')[0] === 'interval', 'half build should start with intervals, got ' + kinds('build')[0]);
+  const spec = kinds('specific');
+  assert(spec.filter(t => t === 'threshold').length > spec.length / 2, 'half race phase should be mostly threshold');
+  for (const w of half.weeks) if (w.sessions.some(s => s.type === 'tt')) assert(w.recovery, `time trial in week ${w.n}, not a lighter week`);
+  const ttWeeks = half.weeks.filter(w => w.sessions.some(s => s.type === 'tt')).map(w => w.n);
+  assert(ttWeeks.length >= 3, 'expected about monthly time trials, got weeks ' + ttWeeks);
+  // taper: Bosquet 2007, about 40-60% less over the taper
+  const peakMins = Math.max(...half.weeks.filter(w => w.phase !== 'taper').map(w => w.mins));
+  const taper = half.weeks.filter(w => w.phase === 'taper');
+  const avgCut = 1 - taper.reduce((t, w) => t + w.mins, 0) / taper.length / peakMins;
+  assert(avgCut >= 0.35 && avgCut <= 0.7, `taper cut ${Math.round(avgCut * 100)}%`);
+  // regular runner, 5 days: two hard days at least 2 days apart in a normal build week
+  const mar = P.generatePlan(PLANS.marathon.input);
+  const two = mar.weeks.find(w => w.sessions.filter(s => ['interval', 'threshold'].includes(s.type)).length === 2);
+  assert(two, 'marathon on 5 days should have weeks with two hard sessions');
+  const [d1, d2] = two.sessions.filter(s => ['interval', 'threshold'].includes(s.type)).map(s => s.date);
+  assert(U.daysBetween(d1, d2) >= 2, `hard days ${d1} and ${d2} too close`);
+  // couch to 5K: no tempo or intervals
+  const c = P.generatePlan({ goal: { type: 'c25k', date: '2027-03-20' }, start: '2026-12-21', level: 'new', runDays: [2, 4, 6], longDay: 6, currentLongest: 0, typicalRun: 0 });
+  assert(!c.weeks.some(w => w.sessions.some(s => ['interval', 'threshold', 'reps'].includes(s.type))), 'couch to 5K has tempo or intervals');
+});
+test('plan: a long run already past the goal peak is kept, and normal runs are not cut', () => {
+  const p = P.generatePlan({ goal: { type: '10k', date: '2027-03-28' }, start: '2026-12-21', level: 'regular', runDays: [2, 4, 6, 0], longDay: 0, currentLongest: 100, typicalRun: 50 });
+  assert(p.peakLong >= 100, 'peak long ' + p.peakLong);
+  assert(p.weeks[0].meta.easy >= 50, 'easy start ' + p.weeks[0].meta.easy);
+});
 test('plan: deterministic apart from ids, and rejects bad input', () => {
   const strip = p => JSON.stringify(p.weeks.map(w => w.sessions.map(({ id, ...s }) => s)));
   eq(strip(P.generatePlan(PLANS.half.input)), strip(P.generatePlan(PLANS.half.input)));

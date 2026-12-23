@@ -148,7 +148,7 @@ const niceNear = x => x < 60 ? Math.round(x) : Math.round(x / 5) * 5;
 const round5 = x => Math.round(x / 5) * 5;
 const floor5 = x => Math.floor(x / 5 + 1e-9) * 5;
 export const PHASE_LABEL = { base: 'Base', build: 'Build', specific: 'Race', taper: 'Taper' };
-export const phaseName = w => (w.meta?.rw ? 'Run/walk' : PHASE_LABEL[w.phase] || w.phase) + (w.recovery ? ', recovery' : '');
+export const phaseName = w => (w.meta?.rw ? 'Run/walk' : w.meta?.hold ? 'Hold' : PHASE_LABEL[w.phase] || w.phase) + (w.recovery ? ', recovery' : '');
 
 export function generatePlan(input) {
   const goal = input.goal, G = GOALS[goal.type];
@@ -169,14 +169,31 @@ export function generatePlan(input) {
   if (runDays.length < 2) throw new Error('Pick at least two run days.');
   const longDay = runDays.includes(input.longDay) ? input.longDay : runDays[runDays.length - 1];
   let qualityDay = runDays.includes(input.qualityDay) && input.qualityDay !== longDay ? input.qualityDay : null;
+  const dist = (a, b) => Math.min(Math.abs(dowOffset(a) - dowOffset(b)), 7 - Math.abs(dowOffset(a) - dowOffset(b)));
+  // Regular runners on 5+ days get two hard days: pick the pair that keeps the most rest
+  // between them and the long run (at least 2 days apart).
+  let secondDay = null;
+  if (runDays.length >= 5 && (input.level === 'regular') && !G.forceNew) {
+    let best = null;
+    for (const a of runDays) for (const b of runDays) {
+      if (a === longDay || b === longDay || dowOffset(a) >= dowOffset(b)) continue;
+      if (qualityDay != null && a !== qualityDay && b !== qualityDay) continue;
+      const g = Math.min(dist(a, longDay), dist(b, longDay), dist(a, b));
+      if (g >= 2 && (!best || g > best.g)) best = { a, b, g };
+    }
+    if (best) {
+      if (qualityDay == null || qualityDay === best.a) { qualityDay = best.a; secondDay = best.b; }
+      else { secondDay = best.a; }
+    }
+  }
   if (qualityDay == null) {
     // Furthest run day from the long run, so the two hard days aren't back to back.
     const gap = d => Math.min(Math.abs(dowOffset(d) - dowOffset(longDay)), 7 - Math.abs(dowOffset(d) - dowOffset(longDay)));
     qualityDay = runDays.filter(d => d !== longDay).sort((a, b) => gap(b) - gap(a))[0];
   }
   // Time trial goes on the run day before the long run (but not the quality day).
-  const beforeLong = [...runDays].reverse().find(d => dowOffset(d) < dowOffset(longDay) && d !== qualityDay)
-    ?? runDays.find(d => d !== longDay && d !== qualityDay);
+  const beforeLong = [...runDays].reverse().find(d => dowOffset(d) < dowOffset(longDay) && d !== qualityDay && d !== secondDay)
+    ?? runDays.find(d => d !== longDay && d !== qualityDay && d !== secondDay);
   const strengthDays = (input.strengthDays || []).filter(d => !runDays.includes(d));
 
   // Phases. Taper weeks include the race week.
@@ -200,10 +217,14 @@ export function generatePlan(input) {
   const isLoaded = w => !maintain && !isRW(w) && !isRecovery(w) && phaseOf(w) !== 'taper';
   const loadedFrom = w => { let n = 0; for (let i = w; i < train; i++) if (isLoaded(i)) n++; return Math.max(1, n); };
 
-  const peak = G.peakLong[level];
+  // A runner whose long run is already past the goal's usual peak keeps it (up to 25% more).
+  const peak = Math.max(G.peakLong[level], Math.min(input.currentLongest || 0, Math.round(G.peakLong[level] * 1.25)));
   const startLong = input.currentLongest || 20;
-  const easyCap = level === 'new' ? Math.min(35, G.easyCap) : G.easyCap;
   const typical = clamp(Math.round(input.typicalRun || 25), 15, 200);
+  // Never cut a runner's normal run to fit the goal's usual cap.
+  const easyCap = Math.max(level === 'new' ? Math.min(35, G.easyCap) : G.easyCap, Math.min(60, floor5(typical)));
+  // Taper (Bosquet 2007): about 40-60% less running over the taper, same speed, same number of runs.
+  const TAPER_EASY = { 1: [0.6], 2: [0.65, 0.5], 3: [0.75, 0.6, 0.5] };
   const longs = [];               // long-run minutes per week, for the 4-week cap
   let lastBuildLong = startLong;  // last long run that wasn't a recovery, taper or run/walk week
   let easy = null;                // current easy-run length, set in the first continuous week
@@ -212,6 +233,8 @@ export function generatePlan(input) {
   let stepDue = false;            // an easy-run step is waiting
   const counts = { interval: 0, threshold: 0, reps: 0, fartlek: 0, long_rp: 0 };
   const lastHard = {};            // hard minutes of the last session of each kind
+  let rpWeek = 0;                 // loaded race-phase weeks so far, for every-other-week race pace
+  const phaseCount = {};          // hard sessions so far in each phase, for the funnel cycle
   const rpLadder = G.rp === 'marathon'
     ? [[1, 20], [1, 30], [2, 15], [1, 40], [1, 45], [2, 20], [1, 50], [1, 30]]
     : [[1, 10], [1, 15], [2, 10], [1, 20], [1, 25], [2, 15], [1, 15]];
@@ -225,7 +248,7 @@ export function generatePlan(input) {
     const rw = isRW(w);
     const raceWeek = w === nWeeks - 1 && G.race;
     const taperIdx = phase === 'taper' ? w - train : -1; // 0..taper-1
-    const meta = { phase, recovery, rw, phaseStart: w === 0 || phaseOf(w - 1) !== phase || (rw !== isRW(w - 1)) };
+    const meta = { phase, recovery, rw, hold: maintain, phaseStart: w === 0 || phaseOf(w - 1) !== phase || (rw !== isRW(w - 1)) };
 
     // ---- long run ----
     const prev4 = longs.slice(-4);
@@ -238,7 +261,7 @@ export function generatePlan(input) {
       L = r * (n + 1) * 0.8;
       lastBuildLong = Math.max(lastBuildLong, L);
     } else if (phase === 'taper') {
-      const fr = taper === 3 ? [0.75, 0.55, 0.4][taperIdx] : taper === 2 ? [0.65, 0.4][taperIdx] : 0.5;
+      const fr = taper === 3 ? [0.7, 0.5, 0.35][taperIdx] : taper === 2 ? [0.6, 0.35][taperIdx] : 0.5;
       L = Math.max(15, niceNear(peakLongReached * fr));
       meta.longWhy = `Taper: about ${Math.round(fr * 100)}% of your longest run (${peakLongReached} min), so your legs arrive at the race fresh.`;
     } else if (recovery) {
@@ -287,34 +310,47 @@ export function generatePlan(input) {
         stepDue = true;
       }
       if (recovery) easyMin = Math.max(20, round5(easy * 0.8));
-      else if (phase === 'taper') easyMin = Math.max(20, round5(easy * 0.7));
+      else if (phase === 'taper') easyMin = Math.max(15, round5(easy * TAPER_EASY[taper][taperIdx]));
       else easyMin = easy;
       easyMin = Math.min(easyMin, Math.max(20, niceDown(longMin)));
     }
 
     // ---- which hard session ----
-    let qKind = null;
-    if (!rw && !recovery && phase !== 'base' && phase !== 'taper') {
-      if (phase === 'build' && counts.fartlek === 0 && !maintain) qKind = 'fartlek';
-      else {
-        const cycle = level === 'new' ? ['threshold', 'interval']
-          : (goal.type === '5k' || goal.type === 'c25k') ? (phase === 'specific' ? ['interval', 'reps', 'threshold'] : ['interval', 'threshold'])
-          : !G.race ? ['threshold', 'interval', 'fartlek'] : ['threshold', 'interval'];
-        const done = counts.interval + counts.threshold + counts.reps + (!G.race ? Math.max(0, counts.fartlek - 1) : 0);
-        qKind = cycle[done % cycle.length];
-      }
-    }
-    const recoveryHills = recovery && !rw && level !== 'new' && phase !== 'base' && w >= 6 && !weeks.some(x => x.sessions.some(s => s.type === 'hills'));
+    // General to specific ("funnel"): the build phase works on the side the race needs
+    // less, the race phase on what the race needs most. Half and marathon: intervals
+    // first, then threshold. 5K: threshold first, then intervals and speed.
+    const FUNNEL = {
+      '5k':       { build: ['threshold', 'interval'], specific: ['interval', 'reps', 'interval', 'threshold'] },
+      'c25k':     { build: ['fartlek'], specific: ['fartlek'] }, // finishing a first 5K needs no tempo or intervals
+      '10k':      { build: ['interval', 'threshold'], specific: ['threshold', 'interval'] },
+      '10mile':   { build: ['interval', 'threshold'], specific: ['threshold', 'threshold', 'interval'] },
+      'half':     { build: ['interval', 'threshold'], specific: ['threshold', 'threshold', 'interval'] },
+      'marathon': { build: ['interval', 'threshold'], specific: ['threshold'] },
+      '50k':      { build: ['interval', 'threshold'], specific: ['threshold'] },
+    };
+    const cycleFor = ph => goal.type === 'c25k' ? FUNNEL.c25k.build : level === 'new' ? ['threshold', 'interval']
+      : FUNNEL[goal.type]?.[ph === 'specific' ? 'specific' : 'build'] || ['threshold', 'interval', 'fartlek'];
     const lastWeek = w === nWeeks - 1;
+    // 5K time trials sit in the lighter weeks, when you're fresh enough for a fair test,
+    // about once a month, never in the last 4 weeks before a race.
     const ttWeek = !rw && level !== 'new' && !maintain && (
       (goal.type === 'return' && lastWeek) ||
-      (goal.type !== 'return' && (phase === 'build' || phase === 'specific') && !recovery && w % 4 === 1 && w > 2 && w < train - 2));
+      (goal.type !== 'return' && recovery && w >= 3 && (phase !== 'base' || level === 'regular') && (!G.race || w < nWeeks - 4)));
+    let qKind = null;
+    // No hard session in the first week of non-stop running after run/walk.
+    if (!rw && !recovery && phase !== 'base' && phase !== 'taper' && !(w > 0 && isRW(w - 1))) {
+      if (phase === 'build' && counts.fartlek === 0 && !maintain) qKind = 'fartlek';
+      else {
+        const cycle = cycleFor(phase);
+        qKind = cycle[(phaseCount[phase] = (phaseCount[phase] ?? -1) + 1) % cycle.length];
+      }
+    }
 
     // Sessions that don't depend on the easy length are made once, so counters move once.
-    let longSession = null, qualitySession = null;
+    let longSession = null, qualitySession = null, quality2 = null;
     if (!rw && !raceWeek) {
-      // No race-pace segment in a time-trial week: that would make three hard sessions.
-      const rp = phase === 'specific' && !recovery && G.rp && w >= train - 9 && !ttWeek;
+      // Race pace in every other long run of the race phase, so most weeks keep one hard day.
+      const rp = phase === 'specific' && !recovery && G.rp && w >= train - 9 && (rpWeek++ % 2 === 0);
       if (rp) { const [reps, mins] = rpLadder[Math.min(counts.long_rp, rpLadder.length - 1)]; counts.long_rp++; longSession = longRacePace(longMin, { reps, mins }); meta.rp = reps * mins; }
       else longSession = longRun(longMin);
     }
@@ -323,14 +359,21 @@ export function generatePlan(input) {
         qualitySession = quality(qKind, counts[qKind]); counts[qKind]++;
         meta.quality = { kind: qKind, title: qualitySession.title, hard: qualitySession.hardMins, prev: lastHard[qKind] ?? null };
         lastHard[qKind] = qualitySession.hardMins;
+        // Regular runners on 5+ days get a second, different session, unless the long
+        // run already has race pace in it (that would make three hard days).
+        if (secondDay != null && level === 'regular' && qKind !== 'fartlek' && !meta.rp) {
+          const k2 = qKind === 'interval' ? 'threshold' : 'interval';
+          quality2 = quality(k2, counts[k2]); counts[k2]++;
+          meta.quality2 = quality2.title;
+        }
       } else if (phase === 'taper') {
-        qualitySession = quality('threshold', Math.max(0, counts.threshold - 2)); qualitySession.title += ' (taper: shorter)';
-      } else if (recoveryHills) qualitySession = quality('hills', 0);
+        qualitySession = quality('threshold', Math.max(0, counts.threshold - 3)); qualitySession.title += ' (taper: shorter)';
+      }
     }
 
     const makeSessions = eMin => {
       const out = [];
-      let strides = !rw && w >= 1 && (phase === 'base' || w % 2 === 0);
+      let strides = !rw && !ttWeek && w >= 1 && (phase === 'base' || w % 2 === 0);
       for (const d of runDays) {
         const date = addDays(monday, dowOffset(d));
         let s;
@@ -339,12 +382,17 @@ export function generatePlan(input) {
           if (date > raceDate) s = { ...easyRun(20, false), type: 'recovery', title: 'Recovery 20 min' };
           else if (daysBetween(date, raceDate) === 1) s = shakeout();
           else if (d === qualityDay && level !== 'new') s = raceWeekPrimer();
-          else s = { ...easyRun(Math.max(15, round5(eMin * 0.8)), false), why: 'Race week: short and easy, so you start the race fresh.' };
+          else s = { ...easyRun(eMin, false), why: 'Race week: short and easy, so you start the race fresh.' };
         } else if (rw) {
           const [r, wk, n] = RUNWALK[Math.min(rwStart + w, RUNWALK.length - 1)];
           s = runWalk(r, wk, d === longDay ? n + 1 : n);
+        } else if (d === longDay && ttWeek && goal.type !== 'return') {
+          // Time-trial week: no long run. On 3 run days that day is a rest day.
+          if (runDays.length <= 3) continue;
+          s = { ...easyRun(eMin, false), why: 'Time-trial week: a short easy run instead of the long run, so the lighter week stays light.' };
         } else if (d === longDay) s = { ...longSession };
         else if (d === qualityDay && qualitySession) s = { ...qualitySession };
+        else if (d === secondDay && quality2) s = { ...quality2 };
         else if (d === beforeLong && ttWeek) s = timeTrial();
         else { s = easyRun(eMin, strides); strides = false; }
         out.push({ id: uuid(), date, done: false, skipped: false, runId: null, ...s });
@@ -368,6 +416,7 @@ export function generatePlan(input) {
     } else sessions = makeSessions(easyMin);
     meta.easy = rw ? null : easyMin;
     meta.tt = ttWeek;
+    if (ttWeek && goal.type !== 'return') meta.long = null; // no long run in a time-trial week
 
     // A race on a non-run day still goes in.
     if (raceWeek && !sessions.some(s => s.date === raceDate)) {
@@ -394,6 +443,10 @@ export function generatePlan(input) {
   if (G.race && peakLongReached < peak * 0.9) {
     warnings.push(`Your long run only reaches ${peakLongReached} min before the taper (the target for this race is about ${peak} min), because it grows by at most 10% at a time. A later race, or a time goal you'd be happy to run conservatively, fits better.`);
   }
+  const bigWeek = weeks.filter(w => w.phase !== 'taper').reduce((a, w) => w.mins > a.mins ? w : a, { mins: 0 });
+  if (bigWeek.meta && bigWeek.meta.long / bigWeek.mins > 0.5 && G.distance >= 21000) {
+    warnings.push(`In your biggest week the long run is ${Math.round(100 * bigWeek.meta.long / bigWeek.mins)}% of your running. With ${runDays.length} run days the long run carries too much of the load; an extra easy day makes it safer.`);
+  }
   const total = weeks.reduce((t, w) => t + w.mins, 0), hard = weeks.reduce((t, w) => t + w.hardMins, 0);
   const plan = {
     id: uuid(), version: 2, createdAt: new Date().toISOString(), start: first, raceDate: G.race ? raceDate : null, end: addDays(first, nWeeks * 7 - 1),
@@ -418,9 +471,9 @@ function explainPlan(plan, { G, level, easyCap, startLong, typical, easyNote, pe
   }
   const PHASE_WHY = {
     runwalk: 'Run/walk: the running bits get longer and the walks fewer each week. Your heart and lungs adapt faster than your bones and tendons, so the walks protect them while they catch up.',
-    base: 'Base: easy running and strides only. It builds your aerobic engine and gets your legs used to more running before any hard sessions.',
-    build: G.race ? 'Build: one hard session a week is added (tempo or intervals), starting with a gentle fartlek. Everything else stays easy.' : 'Build: one harder session a week, the rest easy.',
-    specific: `Race: the sessions get closer to what the race asks of you${G.rp ? ', and some long runs finish at goal race pace' : ''}. Time trials check you're on track.`,
+    base: 'Base: easy running and strides (plus a time trial in the lighter week). It builds your aerobic engine and gets your legs used to more running before the hard sessions start.',
+    build: G.race ? `Build: a hard session each week, starting with a gentle fartlek. ${G.distance >= 16000 ? 'Mostly intervals here, which raise your top-end fitness; the race phase then switches to tempo work closer to race pace.' : G.distance <= 5000 ? 'Mostly tempo here, which builds the aerobic strength that faster 5K sessions need later.' : 'Intervals and tempo in turn.'} Everything else stays easy.` : 'Build: one harder session a week, the rest easy.',
+    specific: `Race: the sessions get closer to what the race asks of you: ${G.distance >= 16000 ? 'mostly tempo (threshold) running' : G.distance <= 5000 ? 'intervals and fast reps at and above 5K pace' : 'tempo and intervals near 10K pace'}${G.rp ? ', and some long runs finish at goal race pace' : ''}.`,
     taper: 'Taper: less running but some speed kept, so fatigue clears and you race fresh. Studies find this gives the best race (Bosquet et al. 2007).',
   };
   plan.build = {
@@ -438,7 +491,9 @@ function explainPlan(plan, { G, level, easyCap, startLong, typical, easyNote, pe
       const rwS = w.sessions.find(s => s.type === 'runwalk');
       if (rwS) notes.push(`This week: ${rwS.title.replace('Run/walk ', '')}. The long-day session has one extra round.`);
     } else if (w.recovery) {
-      notes.push(`Recovery week: the long run drops to ${m.long} min and easy runs to ${m.easy} min, with no hard session. Your body adapts during the easier week, so the next block can start higher.`);
+      notes.push(m.long == null
+        ? `Lighter week: no long run and easy runs drop to ${m.easy} min. Your body adapts during the easier week, so the next block can start higher.`
+        : `Lighter week: the long run drops to ${m.long} min and easy runs to ${m.easy} min, with no hard session. Your body adapts during the easier week, so the next block can start higher.`);
     } else if (w.phase === 'taper') {
       notes.push(`About ${Math.round(100 * (1 - w.mins / peakMins))}% less running than your biggest week.`);
     } else if (m.longCap != null) {
@@ -473,7 +528,10 @@ function explainPlan(plan, { G, level, easyCap, startLong, typical, easyNote, pe
         ? `First hard session: a fartlek. "Hard" means strong, not a sprint: it's a gentle start to faster running.`
         : `Hard session: ${q.title}, ${q.hard} min of hard running${q.prev != null ? (q.hard > q.prev ? `, up from ${q.prev} last time` : q.hard === q.prev ? ', the same as last time but in a different shape' : '') : ''}.`);
     }
-    if (m.tt) notes.push('Time trial this week: it shows your progress and updates the paces in every session after it.');
+    if (m.quality2) notes.push(`Second hard session: ${m.quality2}. With ${plan.input.runDays.length} run days there's room for two while keeping about 80% of the running easy.`);
+    if (m.tt) notes.push(w.recovery
+      ? '5K time trial in the lighter week, when your legs are fresh enough for a fair test. It shows your progress and updates the paces in every session after it.'
+      : 'Time trial this week: it shows your progress and updates the paces in every session after it.');
     w.notes = notes.filter(Boolean);
     if (!m.rw && m.easy != null) prevEasy = m.easy;
 
