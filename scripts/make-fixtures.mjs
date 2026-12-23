@@ -54,7 +54,7 @@ const M_PER_DEG = 111194.93; // matches the importer's haversine radius (6371 km
 const DEVICE = 'device="&lt;&lt;HKDevice: 0x1&gt;, name:Apple Watch, manufacturer:Apple Inc., model:Watch, hardware:Watch7,1, software:11.0&gt;"';
 
 // A loop of the given length (m) starting at (lat0, lon0); position after s metres.
-function loopPoint(s, length, lat0 = 51.5274, lon0 = -0.0336) {
+function loopPoint(s, length, lat0 = 51.5073, lon0 = -0.1657) {
   const R = length / (2 * Math.PI), th = s / R;
   const lat = lat0 + (R * (1 - Math.cos(th))) / M_PER_DEG;
   const lon = lon0 + (R * Math.sin(th)) / (M_PER_DEG * Math.cos((lat0 + R / M_PER_DEG) * Math.PI / 180));
@@ -165,7 +165,7 @@ writeFileSync(join(OUT, 'export.xml'), xml);
   const LEN = 10000, T = Date.parse('2026-12-12T09:00:00Z');
   let g = '<?xml version="1.0" encoding="UTF-8"?>\n<gpx creator="Garmin Connect" version="1.1" xmlns="http://www.topografix.com/GPX/1/1" xmlns:gpxtpx="http://www.garmin.com/xmlschemas/TrackPointExtension/v1" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">\n <metadata><time>2026-12-12T09:00:00Z</time></metadata>\n <trk>\n  <name>Saturday run</name>\n  <type>running</type>\n  <trkseg>\n';
   for (let t = 0; t <= 3600; t += 5) {
-    const s = LEN * t / 3600 + 20 * Math.sin(2 * Math.PI * t / 600), p = loopPoint(s, LEN, 51.54, -0.02);
+    const s = LEN * t / 3600 + 20 * Math.sin(2 * Math.PI * t / 600), p = loopPoint(s, LEN, 51.5313, -0.1570);
     const hr = Math.round(140 + 25 * t / 3600 + 2 * Math.sin(t / 50));
     g += `   <trkpt lat="${p.lat.toFixed(7)}" lon="${p.lon.toFixed(7)}">\n    <ele>${(25 + 5 * Math.sin(2 * Math.PI * s / LEN)).toFixed(1)}</ele>\n    <time>${iso(T + t * 1000)}</time>\n    <extensions>\n     <gpxtpx:TrackPointExtension>\n      <gpxtpx:hr>${hr}</gpxtpx:hr>\n     </gpxtpx:TrackPointExtension>\n    </extensions>\n   </trkpt>\n`;
   }
