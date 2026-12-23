@@ -224,3 +224,81 @@ export function trendTile(t) {
     h('div', { class: 'ht-v' }, h('b', {}, t.fmt(t.a)), t.unit ? h('small', {}, t.unit) : null),
     h('div', { class: 'ht-sub' }, h('span', { class: 'arrow ' + (better == null ? 'flat' : better ? 'up' : 'down') }, arrow), ` from ${t.fmt(t.b)}`));
 }
+
+// ---- a shareable image of a run (1080 × 1350, portrait for stories and feeds) ----
+export async function runCardBlob(r, { zone } = {}) {
+  const W = 1080, H = 1350, c = document.createElement('canvas');
+  c.width = W; c.height = H;
+  const g = c.getContext('2d');
+  const NUM = '"DIN Alternate", "DIN Condensed", "Avenir Next Condensed", "Roboto Condensed", "Arial Narrow", sans-serif';
+  const SANS = '-apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif';
+  g.fillStyle = '#0b2545'; g.fillRect(0, 0, W, H);
+  // Track lanes in the corner, the app's motif.
+  g.strokeStyle = 'rgba(255,255,255,0.06)'; g.lineWidth = 3;
+  for (let i = 0; i < 9; i++) { g.beginPath(); g.arc(W + 40, H + 40, 260 + i * 46, Math.PI, Math.PI * 1.5); g.stroke(); }
+  const pad = 88;
+  g.fillStyle = '#f0612e'; g.beginPath(); g.arc(pad + 9, pad + 14, 9, 0, Math.PI * 2); g.fill();
+  g.fillStyle = '#c9d6ea'; g.font = `600 34px ${SANS}`; g.textBaseline = 'middle';
+  const d = parseYmd(r.date);
+  const kind = r.kind && r.kind !== 'run' ? r.kind[0].toUpperCase() + r.kind.slice(1) : 'Run';
+  g.fillText(`${kind} · ${DAY_NAMES[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`, pad + 32, pad + 15);
+  // Route, if there is one.
+  const yNums = H - pad - 110, yBig = yNums - 150;
+  let top = pad + 110;
+  if (r.route?.length > 5) {
+    const lats = r.route.map(p => p[0]), lons = r.route.map(p => p[1]);
+    const la0 = Math.min(...lats), la1 = Math.max(...lats), lo0 = Math.min(...lons), lo1 = Math.max(...lons);
+    const k = Math.cos((la0 + la1) / 2 * Math.PI / 180);
+    const bw = W - pad * 2, bh = yBig - 260 - top;
+    const S = Math.min(bw / ((lo1 - lo0) * k || 1e-4), bh / ((la1 - la0) || 1e-4));
+    const ox = pad + (bw - (lo1 - lo0) * k * S) / 2, oy = top + (bh - (la1 - la0) * S) / 2;
+    const P = p => [ox + (p[1] - lo0) * k * S, oy + (la1 - p[0]) * S];
+    g.lineJoin = g.lineCap = 'round';
+    g.strokeStyle = 'rgba(255,255,255,0.12)'; g.lineWidth = 26; g.beginPath(); r.route.forEach((p, i) => { const [x, y] = P(p); i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.stroke();
+    g.strokeStyle = '#ffffff'; g.lineWidth = 9; g.stroke();
+    const [sx, sy] = P(r.route[0]), [ex, ey] = P(r.route[r.route.length - 1]);
+    g.fillStyle = '#5fd39a'; g.beginPath(); g.arc(sx, sy, 16, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#f0612e'; g.beginPath(); g.arc(ex, ey, 16, 0, Math.PI * 2); g.fill();
+  } else {
+    // No GPS: a 400 m track, lanes and all.
+    const cx = W / 2, cy = top + (yBig - 260 - top) / 2, len = 300;
+    for (let i = 0; i < 6; i++) {
+      const rr = 110 + i * 22;
+      g.strokeStyle = i === 0 ? '#ffffff' : 'rgba(255,255,255,' + (0.22 - i * 0.03) + ')'; g.lineWidth = i === 0 ? 9 : 3;
+      g.beginPath(); g.moveTo(cx - len / 2, cy + rr); g.lineTo(cx + len / 2, cy + rr); g.arc(cx + len / 2, cy, rr, Math.PI / 2, -Math.PI / 2, true);
+      g.lineTo(cx - len / 2, cy - rr); g.arc(cx - len / 2, cy, rr, -Math.PI / 2, Math.PI / 2, true); g.stroke();
+    }
+    g.fillStyle = '#f0612e'; g.fillRect(cx + 40, cy + 104, 6, 132);
+  }
+  // Headline distance.
+  g.textBaseline = 'alphabetic'; g.fillStyle = '#ffffff';
+  const big = r.distance ? (r.distance / 1000).toFixed(2) : fmtTime(r.duration);
+  g.font = `700 260px ${NUM}`; g.fillText(big, pad - 8, yBig);
+  const bigW = g.measureText(big).width;
+  if (r.distance) { g.font = `600 64px ${SANS}`; g.fillStyle = '#c9d6ea'; g.fillText('km', pad + bigW + 14, yBig); }
+  // Three numbers.
+  const y = yNums;
+  g.strokeStyle = 'rgba(255,255,255,0.18)'; g.lineWidth = 2; g.beginPath(); g.moveTo(pad, y - 90); g.lineTo(W - pad, y - 90); g.stroke();
+  const pace = r.distance ? r.duration / (r.distance / 1000) : null;
+  const cols = [r.distance ? [fmtTime(r.duration), 'time'] : null, pace ? [fmtTime(pace), 'per km'] : null, r.avgHR ? [String(r.avgHR), zone ? `bpm · zone ${zone}` : 'bpm'] : null].filter(Boolean);
+  cols.forEach(([v, l], i) => {
+    const x = pad + i * ((W - pad * 2) / 3);
+    g.fillStyle = '#ffffff'; g.font = `700 84px ${NUM}`; g.fillText(v, x, y);
+    g.fillStyle = '#c9d6ea'; g.font = `500 32px ${SANS}`; g.fillText(l, x, y + 48);
+  });
+  g.fillStyle = 'rgba(255,255,255,0.55)'; g.font = `600 30px ${SANS}`; g.fillText('Run Coach', pad, H - pad + 30);
+  return new Promise(res => c.toBlob(res, 'image/png'));
+}
+
+export async function shareRun(r, opts) {
+  const blob = await runCardBlob(r, opts);
+  const name = `run-${r.date}.png`;
+  const file = new File([blob], name, { type: 'image/png' });
+  if (navigator.canShare?.({ files: [file] })) {
+    try { await navigator.share({ files: [file] }); return 'shared'; } catch (e) { if (e.name === 'AbortError') return 'cancelled'; }
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  return 'saved';
+}

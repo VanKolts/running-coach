@@ -29,6 +29,7 @@ function append(el, kids) {
 
 // Inline SVG icons (simple strokes). Trusted markup.
 const P = {
+  share: '<path d="M12 3.5v11M8 7.5l4-4 4 4"/><path d="M7 11H5.5v9h13v-9H17"/>',
   today: '<circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/>',
   plan: '<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 9.5h17M8 3v4M16 3v4M7.5 13h2M11 13h2M14.5 13h2M7.5 16.5h2M11 16.5h2"/>',
   log: '<path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r="1.1"/><circle cx="4" cy="12" r="1.1"/><circle cx="4" cy="18" r="1.1"/>',
@@ -261,7 +262,7 @@ export function lineChart(series, { height = 170, xFmt = String, yFmt = String, 
     }
   }
   for (const m of markers) {
-    const c = s('circle', { cx: X(m.x), cy: Y(m.y), r: 4.5, fill: '#fff', stroke: m.color || 'var(--navy)', 'stroke-width': 2 });
+    const c = s('circle', { cx: X(m.x), cy: Y(m.y), r: 4.5, fill: 'var(--card)', stroke: m.color || 'var(--navy)', 'stroke-width': 2 });
     if (m.label) { const t = s('title'); t.textContent = m.label; c.append(t); }
     svg.append(c);
   }

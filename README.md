@@ -26,6 +26,10 @@ Tick sessions off, move them within the week, rebuild from this week after misse
 
 **At a glance:** this week as a running-track ring of minutes done, the next runs as swipeable cards with each session's shape (warm-up, reps, cool-down), a year-long consistency map, trends against the previous 12 weeks, this month against last month, and milestones as race bibs (total km, longest run, distances, 5K bests, weeks in a row, plan sessions done).
 
+**Run page:** the distance big, time, pace and heart rate under it, the route drawn in with start and finish, splits coloured by pace, and a **Share** button that makes a portrait image of the run (route, or a running track if there's no GPS) for messages and stories.
+
+**Everywhere:** dark mode that follows the phone, and it works offline once opened (the app is cached; new versions still load first whenever there's signal).
+
 **Log:** every run with splits, time in each zone, heart-rate and pace graphs, the route, and what the numbers say:
 
 - pacing analysis from the splits (where you surged and paid for it, how much even pacing would have saved, a pacing plan for next time)

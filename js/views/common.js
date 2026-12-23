@@ -3,6 +3,7 @@
 
 import { get, update, addRuns, addMetrics, latestMetric, importJSON, exportJSON } from '../store.js';
 import { h, icon, row, section, list, sheet, toast, seg, chips, inputRow, zoneBar, lineChart, confirmSheet, countUp, md } from '../ui.js';
+import { stageBar, shareRun } from './widgets.js';
 import { paces, hrZones, zoneOf, zoneSeconds, vdotFromRace, predictTime, spikeFor, spikeLabel, efficiencyFactor, decoupling, PACE_NAMES } from '../science.js';
 import { SESSION_INFO, GOALS, findSession, sessionsOn, autoLink, HARD_TYPES, phaseName } from '../plan.js';
 import { pacingAnalysis, compareRuns, bestComparable, projection } from '../analysis.js';
@@ -90,6 +91,7 @@ export function openSession(id) {
       h('div', { class: 'hero' + (se.done ? ' done' : '') },
         h('div', { class: 'kicker' }, `${fmtDate(se.date, { day: true })} · week ${week.n}, ${phaseName(week)} · ${status}`),
         h('h3', {}, se.title),
+        se.noRun ? null : stageBar(se),
         se.noRun ? null : h('ul', { class: 'parts' }, ...se.parts.map(p => { const [l, r] = partText(p, st); return h('li', {}, h('span', {}, l), h('span', {}, r)); })),
         info.feel ? h('div', { class: 'why' }, info.feel) : null),
       se.type === 'strength' ? strengthBlock(se, st) : null,
@@ -138,18 +140,23 @@ export function openRun(id) {
     const proj = isEffort ? projection(st) : null;
     const test = proj?.tests.find(t => t.run.id === r.id);
 
-    const stat = (k, val, u) => { const vEl = h('div', { class: 'v' }); vEl.textContent = val; return h('div', { class: 'stat' }, h('div', { class: 'k' }, k), vEl, u ? h('div', { class: 'u' }, u) : null); };
     const kids = [];
-    kids.push(h('div', { class: 'stats' },
-      stat('Distance', r.distance ? (r.distance / 1000).toFixed(2) : '–', 'km'),
-      stat('Time', fmtTime(r.duration)),
-      stat('Pace', fmtPace(pace, false), '/km'),
-      stat('Avg HR', r.avgHR || '–', r.avgHR && z ? `zone ${zoneOf(r.avgHR, z)}` : 'bpm'),
-      stat('Max HR', r.maxHR || '–', 'bpm'),
-      stat(r.cadence ? 'Cadence' : 'Climb', r.cadence ? r.cadence : r.elevGain != null ? r.elevGain : '–', r.cadence ? 'steps/min' : 'm')));
-    const tags = [r.kind && r.kind !== 'run' ? r.kind : null, session ? typeName(session) : null, r.rpe ? `effort ${r.rpe}/10` : null, r.indoor ? 'indoor' : null, r.source === 'apple' ? 'Apple Watch' : r.source === 'gpx' ? 'GPX' : 'manual'].filter(Boolean);
-    kids.push(h('p', { class: 'small muted', style: { margin: '10px 4px 0' } }, tags.join(' · ')));
-    if (r.notes) kids.push(h('div', { class: 'card', style: { marginTop: '10px' } }, r.notes));
+    // One headline number, three that matter, the rest in a line: not six equal boxes.
+    const tags = [r.kind && r.kind !== 'run' ? r.kind : null, session ? typeName(session) : null, r.rpe ? `effort ${r.rpe}/10` : null, r.indoor ? 'indoor' : null, r.source === 'apple' ? 'Apple Watch' : r.source === 'gpx' ? 'GPX' : r.source === 'demo' ? 'demo' : 'manual'].filter(Boolean);
+    const distEl = h('b', {}, r.distance ? '0.00' : fmtTime(r.duration));
+    if (r.distance) countUp(distEl, r.distance / 1000, x => x.toFixed(2), 700);
+    const zn = r.avgHR && z ? zoneOf(r.avgHR, z) : null;
+    const extra = [r.maxHR ? `max ${r.maxHR} bpm` : null, r.cadence ? `${r.cadence} steps/min` : null, r.elevGain != null ? `${Math.round(r.elevGain)} m climb` : null].filter(Boolean);
+    kids.push(h('div', { class: 'run-hero' + (r.route?.length > 5 ? ' with-route' : '') },
+      r.route?.length > 5 ? h('div', { class: 'rh-route' }, routeSvg(r.route)) : null,
+      h('div', { class: 'rh-tags' }, ...tags.map(t => h('span', {}, t))),
+      h('div', { class: 'rh-big' }, distEl, r.distance ? h('small', {}, 'km') : null),
+      h('div', { class: 'rh-row' },
+        r.distance ? h('div', {}, h('b', {}, fmtTime(r.duration)), h('span', {}, 'time')) : null,
+        pace ? h('div', {}, h('b', {}, fmtPace(pace, false)), h('span', {}, 'per km')) : null,
+        r.avgHR ? h('div', {}, h('b', {}, String(r.avgHR)), h('span', {}, zn ? `bpm · zone ${zn}` : 'bpm avg')) : null),
+      extra.length ? h('div', { class: 'rh-extra' }, extra.join(' · ')) : null));
+    if (r.notes) kids.push(h('blockquote', { class: 'run-note' }, r.notes));
 
     if (zs) {
       kids.push(section('Time in each heart-rate zone', h('div', { class: 'card' }, zoneBar(zs),
@@ -177,9 +184,10 @@ export function openRun(id) {
         h('thead', {}, h('tr', {}, h('th', {}, 'km'), h('th', {}, 'Pace'), h('th', {}, ''), h('th', { class: 'n' }, 'HR'))),
         h('tbody', {}, ...r.splits.map((sp, i) => {
           const sec = sp.sec / (sp.km || 1);
-          const w = mx > mn ? 30 + 70 * (mx - sec) / (mx - mn) : 100;
-          return h('tr', {}, h('td', {}, sp.km < 0.99 ? (sp.km).toFixed(2) : i + 1), h('td', {}, fmtTime(sec)),
-            h('td', { style: { width: '45%' } }, h('div', { style: { height: '8px', borderRadius: '4px', background: sec === mn ? 'var(--navy)' : 'var(--z2)', width: w + '%' } })),
+          const k = mx > mn ? (mx - sec) / (mx - mn) : 1;
+          const tone = sec === mn ? 'var(--accent)' : k > 0.66 ? 'var(--navy)' : k > 0.33 ? 'var(--z4)' : 'var(--z2)';
+          return h('tr', { class: sec === mn ? 'fastest' : '' }, h('td', {}, sp.km < 0.99 ? (sp.km).toFixed(2) : i + 1), h('td', { class: 'n' }, fmtTime(sec)),
+            h('td', { style: { width: '45%' } }, h('div', { class: 'split-bar', style: { background: tone, width: (30 + 70 * k) + '%', animationDelay: (i * 50) + 'ms' } })),
             h('td', { class: 'n' }, sp.hr || ''));
         }))))));
     }
@@ -201,10 +209,10 @@ export function openRun(id) {
     if (r.groundContact || r.vertOsc || r.strideLength || r.power) insight.push(row({ title: 'Running form', meta: [r.groundContact ? `ground contact ${r.groundContact} ms` : null, r.vertOsc ? `vertical oscillation ${r.vertOsc} cm` : null, r.strideLength ? `stride ${r.strideLength} m` : null, r.power ? `power ${r.power} W` : null].filter(Boolean).join(' · ') }));
     if (insight.length) kids.push(section('What the numbers say', list(...insight)));
     if (cr && cr.reasons.length) kids.push(section(`Compared with ${fmtDate(cmp.date, { year: true })} (${fmtKm(cmp.distance, 2)} in ${fmtTime(cmp.duration)})`, h('div', { class: 'card' }, h('ul', { style: { margin: 0, paddingLeft: '20px' } }, ...cr.reasons.map(t => h('li', {}, t))))));
-    if (r.route?.length > 5) kids.push(section('Route', h('div', { class: 'card' }, routeSvg(r.route))));
 
     kids.push(h('div', { class: 'btn-row' },
       v && Math.abs(v - (st.profile?.vdot || 0)) > 0.05 ? h('button', { class: 'btn', type: 'button', onclick: () => { update(x => { x.profile.vdot = v; x.profile.vdotFrom = `${fmtKm(r.distance)} in ${fmtTime(r.duration)} on ${fmtDate(r.date, { year: true })}`; x.profile.vdotDate = r.date; }); toast(`Paces updated: VDOT ${v.toFixed(1)}`); s.refresh(); } }, 'Use for my paces') : null,
+      h('button', { class: 'btn secondary', type: 'button', onclick: async () => { const res = await shareRun(r, { zone: zn }); if (res === 'saved') toast('Image saved'); } }, icon('share'), 'Share'),
       h('button', { class: 'btn secondary', type: 'button', onclick: () => logRunSheet({ edit: r.id }) }, 'Edit'),
       h('button', { class: 'btn danger', type: 'button', onclick: () => confirmSheet('Delete run?', 'This removes the run from your log. Planned sessions linked to it go back to not done.', 'Delete', () => {
         update(x => { x.runs = x.runs.filter(y => y.id !== r.id); for (const w of x.plan?.weeks || []) for (const se of w.sessions) if (se.runId === r.id) { se.runId = null; se.done = false; } });
@@ -229,7 +237,7 @@ export function routeSvg(route, { thumb = false } = {}) {
   const first = route[0], last = route[route.length - 1];
   const pt = p => [(10 + (p[1] - lo0) * k * S).toFixed(1), (10 + (la1 - p[0]) * S).toFixed(1)];
   const [sx, sy] = pt(first), [ex, ey] = pt(last);
-  svg.innerHTML = `<path d="${d}" fill="none" stroke="var(--z1)" stroke-width="9" stroke-linejoin="round" stroke-linecap="round"/><path class="route-line" d="${d}" fill="none" stroke="var(--navy)" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${sx}" cy="${sy}" r="6" fill="var(--good)" stroke="#fff" stroke-width="2.5"/><circle cx="${ex}" cy="${ey}" r="6" fill="var(--accent)" stroke="#fff" stroke-width="2.5"/>`;
+  svg.innerHTML = `<path d="${d}" fill="none" stroke="var(--z1)" stroke-width="9" stroke-linejoin="round" stroke-linecap="round"/><path class="route-line" d="${d}" fill="none" stroke="var(--navy)" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${sx}" cy="${sy}" r="6" fill="var(--good)" stroke="var(--card)" stroke-width="2.5"/><circle cx="${ex}" cy="${ey}" r="6" fill="var(--accent)" stroke="var(--card)" stroke-width="2.5"/>`;
   const line = svg.querySelector('.route-line');
   if (!matchMedia('(prefers-reduced-motion: reduce)').matches) requestAnimationFrame(() => { const L = line.getTotalLength(); line.style.strokeDasharray = L; line.animate([{ strokeDashoffset: L }, { strokeDashoffset: 0 }], { duration: 1400, easing: 'cubic-bezier(.3,.7,.2,1)' }).finished.then(() => { line.style.strokeDasharray = ''; }).catch(() => {}); });
   return svg;

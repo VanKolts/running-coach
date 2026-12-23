@@ -4,6 +4,7 @@ import { GOALS, SESSION_INFO, phaseName } from '../plan.js';
 import { paces, hrZones, PACE_NAMES, predictTime } from '../science.js';
 import { history, monthName } from '../analysis.js';
 import { openSession, partText, typeName, isHard } from './common.js';
+import { kindOf } from './widgets.js';
 import { startOnboarding } from './onboarding.js';
 import { rebuildSheet } from './today.js';
 import { ymd, fmtDate, fmtTime, fmtPace, fmtMins, fmtKm, DAY_NAMES, parseYmd, addDays, daysBetween } from '../util.js';
@@ -66,7 +67,8 @@ export function render(root) {
       if (!body.hidden && !matchMedia('(prefers-reduced-motion: reduce)').matches) body.animate([{ opacity: 0, transform: 'translateY(-4px)' }, { opacity: 1, transform: 'none' }], { duration: 180, easing: 'ease-out' });
     } },
       h('div', {}, h('b', {}, `Week ${w.n}`), h('span', { class: 'muted' }, ` · ${phaseName(w)}`),
-        h('div', { class: 'small muted' }, `${fmtDate(w.monday)} · ${fmtMins(w.mins)}${w.hardMins ? `, ${Math.round(w.hardMins)} min hard` : ''}`)),
+        h('div', { class: 'small muted' }, `${fmtDate(w.monday)} · ${fmtMins(w.mins)}${w.hardMins ? `, ${Math.round(w.hardMins)} min hard` : ''}`),
+        h('div', { class: 'wk-dots', 'aria-hidden': 'true' }, ...nRun.map(s => h('i', { class: 'k-' + kindOf(s) + (s.done ? ' done' : s.date < today && !s.skipped ? ' miss' : ''), style: { width: Math.max(6, Math.min(30, s.mins / 3)) + 'px' } })))),
       h('div', { class: 'wk-right' }, w.monday <= today ? h('span', { class: 'small' }, `${nDone}/${nRun.length}`) : null, icon('chev', 'chev')));
     return h('div', { class: 'week-block' + (w === cur ? ' is-current' : '') }, head, body);
   };

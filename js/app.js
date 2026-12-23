@@ -70,3 +70,8 @@ onChange(() => {
 });
 
 render({ animate: true });
+
+// Offline: cache the app so it opens without signal (network first, so updates still arrive).
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
+}

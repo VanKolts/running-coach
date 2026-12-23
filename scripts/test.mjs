@@ -420,6 +420,14 @@ test('importers.splitsFrom on synthetic samples', () => {
   eq(I.splitsFrom([{ t: 0, d: null, hr: 100 }]), []);
 });
 
+test('service worker caches every app file', async () => {
+  const fs = await import('node:fs');
+  const sw = fs.readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
+  const files = ['js', 'js/views'].flatMap(d => fs.readdirSync(new URL('../' + d, import.meta.url)).filter(f => f.endsWith('.js')).map(f => `./${d}/${f}`));
+  const missing = files.filter(f => !sw.includes(`'${f}'`));
+  if (missing.length) throw new Error('missing from sw.js SHELL: ' + missing.join(', '));
+});
+
 // ---------- run ----------
 let pass = 0, fail = 0;
 const failures = [];
