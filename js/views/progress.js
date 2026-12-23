@@ -1,9 +1,9 @@
 import { get, update, metricSeries } from '../store.js';
-import { h, row, section, list, seg, barChart, lineChart, zoneBar, toast, sheet, inputRow } from '../ui.js';
+import { h, row, section, list, seg, barChart, lineChart, zoneBar, toast, sheet, inputRow, emptyState } from '../ui.js';
 import { hrZones, intensitySplit, efficiencyFactor, predictTime, vdotFromRace } from '../science.js';
 import { projection, potential, byDate, raceGoals, zoneCheck, LEVELS, SCENARIOS } from '../analysis.js';
 import { GOALS } from '../plan.js';
-import { openRun } from './common.js';
+import { openRun, importSheet, logRunSheet } from './common.js';
 import { scroller, milestones, bib, consistencyMap, weekStreak, trends, trendTile } from './widgets.js';
 import { ymd, fmtDate, fmtTime, fmtPace, fmtKm, mondayOf, addDays, daysBetween, parseTime, parseYmd, MONTHS, mean, uuid } from '../util.js';
 
@@ -30,7 +30,7 @@ export function render(root, params) {
 // ---------- Training ----------
 function training(el, st) {
   const today = ymd();
-  if (!st.runs.length) { el.append(h('div', { class: 'empty' }, 'Log or import runs to see your training.')); return; }
+  if (!st.runs.length) { el.append(emptyState({ title: 'Your training shows up here', text: 'A year of run days, trends, this month against last, and milestones. They fill in as you log or import runs.', actions: [['Import Apple Watch runs', () => importSheet()], ['Log a run', () => logRunSheet()]] })); return; }
   const z = hrZones(st.profile);
 
   // Consistency: a year of run days, and weeks in a row.
@@ -138,7 +138,7 @@ function shoesSection(el, st) {
 function health(el, st) {
   const today = ymd();
   const any = ['rhr', 'hrv', 'vo2', 'sleep', 'weight'].some(k => metricSeries(k).length);
-  if (!any) el.append(h('div', { class: 'empty' }, 'Import your Apple Health export to see resting heart rate, HRV, VO₂max and sleep. Readiness uses resting heart rate.'));
+  if (!any) el.append(emptyState({ title: 'No health data yet', text: 'Resting heart rate, HRV, VO₂max and sleep come from your Apple Health export. Readiness on Today uses resting heart rate.', actions: [['Import from Apple Health', () => importSheet()]] }));
   const chart = (kind, title, unit, note, days = 120, dp = 0) => {
     const s = metricSeries(kind).filter(m => daysBetween(m.date, today) <= days);
     if (s.length < 3) return;
@@ -167,7 +167,7 @@ function health(el, st) {
 function predict(el, st) {
   const pr = projection(st, { weeks: 130 });
   if (!pr) {
-    el.append(h('div', { class: 'empty' }, 'Log a race or time trial (or enter a recent time in Settings) to see predictions.'));
+    el.append(emptyState({ title: 'Predictions need one hard effort', text: 'A race or 5K time trial gives your fitness score, race times and the 2½-year projection.', actions: [['Log a race or time trial', () => logRunSheet({ kind: 'time trial' })], ['Enter a recent time', () => { location.hash = '#settings'; }, true]] }));
     return;
   }
   const b = pr.baseline;
@@ -270,7 +270,7 @@ function zones(el, st) {
       title: h('span', {}, h('span', { class: `zpill z${i + 1}`, style: { marginRight: '8px' } }, `Z${i + 1}`), ['Recovery', 'Easy', 'Steady', 'Threshold', 'Hard'][i]),
       val: `${x.lo}–${x.hi}` }))),
       h('div', { class: 'foot' }, 'Zone 2 is where most of your running should be. Heart-rate reserve (Karvonen) zones account for your resting heart rate, so they fit fitter and younger runners better than % of max.')));
-  } else el.append(h('div', { class: 'empty' }, 'Add your resting and maximum heart rate in Settings to get zones.'));
+  } else el.append(emptyState({ title: 'Zones need two numbers', text: 'Your resting and maximum heart rate. Resting is in Apple Health; maximum is the highest you have seen in a hard effort.', actions: [['Add them in Settings', () => { location.hash = '#settings'; }]] }));
 
   const zc = zoneCheck(st);
   if (zc) {

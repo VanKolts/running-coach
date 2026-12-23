@@ -1,9 +1,9 @@
 import { get, update } from '../store.js';
-import { h, icon, row, section, list, toast, barChart, lineChart, confirmSheet } from '../ui.js';
+import { h, icon, row, section, list, toast, barChart, lineChart, confirmSheet, emptyState } from '../ui.js';
 import { GOALS, SESSION_INFO, phaseName } from '../plan.js';
 import { paces, hrZones, PACE_NAMES, predictTime } from '../science.js';
 import { history, monthName } from '../analysis.js';
-import { openSession, partText, typeName, isHard } from './common.js';
+import { openSession, partText, typeName, isHard, markSession } from './common.js';
 import { kindOf } from './widgets.js';
 import { startOnboarding } from './onboarding.js';
 import { rebuildSheet } from './today.js';
@@ -17,7 +17,7 @@ export function render(root) {
   root.append(h('div', { class: 'nav' }, h('div', {}, h('h1', {}, 'Plan'), st.plan ? h('div', { class: 'sub' }, planTitle(st)) : null),
     st.plan ? h('div', { class: 'nav-actions' }, h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Print or save as PDF', onclick: () => printPlan(st) }, icon('copy'))) : null));
   if (!st.plan) {
-    root.append(h('div', { class: 'empty' }, h('p', {}, 'No plan yet.'), h('button', { class: 'btn', type: 'button', onclick: () => startOnboarding() }, 'Make a plan')));
+    root.append(emptyState({ title: 'No plan yet', text: 'Five questions about your running and your goal. Every run in the plan then says why it is that long.', actions: [['Make my plan', () => startOnboarding()]] }));
     return;
   }
   const P = st.plan;
@@ -55,8 +55,7 @@ export function render(root) {
       const mk = s.done ? h('span', { class: 'tick on', 'aria-hidden': 'true' }, icon('check')) : h('span', { class: 'tick' + (state === 'missed' ? ' miss' : ''), 'aria-hidden': 'true' }, state === 'skipped' ? icon('minus') : state === 'missed' ? icon('x') : null);
       const toggle = h('button', { class: 'tick-btn', type: 'button', 'aria-label': s.done ? `Untick ${s.title}` : `Tick off ${s.title}`, 'aria-pressed': String(!!s.done), onclick: e => {
         e.stopPropagation();
-        update(() => { s.done = !s.done; if (s.done) s.skipped = false; });
-        if (s.done && !st.runs.some(r => r.date === s.date) && !s.noRun) toast('Ticked. Log the run too for the data.');
+        markSession(s.id, s.done ? { done: false } : { done: true, skipped: false });
       } }, mk);
       body.append(row({ title: s.title, meta: `${DAY_NAMES[parseYmd(s.date).getDay()]} ${parseYmd(s.date).getDate()} · ${typeName(s)}${state ? ' · ' + state : ''}`, left: toggle, right: isHard(s) ? h('span', { class: 'badge hard' }, 'Q') : null, onclick: () => openSession(s.id), cls: s.date === today ? 'is-today' : '' }));
     }

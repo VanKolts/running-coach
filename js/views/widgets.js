@@ -76,7 +76,7 @@ export function sessionCard(s, { today = ymd(), onclick } = {}) {
 }
 
 // ---- weekly track ring: minutes done round a 400 m track ----
-export function trackRing(done, planned, { size = 148 } = {}) {
+export function trackRing(done, planned, { size = 148, complete = false } = {}) {
   const W = size, H = Math.round(size * 0.72), sw = 9;
   const x0 = sw, x1 = W - sw, y0 = sw, y1 = H - sw, r = (y1 - y0) / 2;
   // Start on the home straight, like a finish line, and run anticlockwise.
@@ -85,7 +85,7 @@ export function trackRing(done, planned, { size = 148 } = {}) {
     return `M${(a + b) / 2},${bo} H${a} A${rr},${rr} 0 0 1 ${a},${t} H${b} A${rr},${rr} 0 0 1 ${b},${bo} Z`;
   };
   const k = planned > 0 ? Math.min(1, done / planned) : 0;
-  const el = svg('svg', { viewBox: `0 0 ${W} ${H}`, class: 'track-ring', role: 'img', 'aria-label': `${Math.round(done)} of ${Math.round(planned)} minutes this week` });
+  const el = svg('svg', { viewBox: `0 0 ${W} ${H}`, class: 'track-ring' + (complete ? ' complete' : ''), role: 'img', 'aria-label': `${Math.round(done)} of ${Math.round(planned)} minutes this week` });
   el.append(svg('path', { d: path(0), class: 'tr-base', 'stroke-width': sw, fill: 'none' }));
   el.append(svg('path', { d: path(sw * 1.25), class: 'tr-lane', fill: 'none' }));
   const prog = svg('path', { d: path(0), class: 'tr-prog', 'stroke-width': sw, fill: 'none', pathLength: 100, 'stroke-dasharray': `${k * 100} 100`, 'stroke-linecap': 'round' });

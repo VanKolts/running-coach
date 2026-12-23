@@ -28,7 +28,7 @@ Tick sessions off, move them within the week, rebuild from this week after misse
 
 **Run page:** the distance big, time, pace and heart rate under it, the route drawn in with start and finish, splits coloured by pace, and a **Share** button that makes a portrait image of the run (route, or a running track if there's no GPS) for messages and stories.
 
-**Everywhere:** dark mode that follows the phone, and it works offline once opened (the app is cached; new versions still load first whenever there's signal).
+**Everywhere:** dark mode that follows the phone (or set Light or Dark in Settings), Undo instead of "are you sure?" for ticking, skipping and deleting, sheets you can drag down to close, and it works offline once opened (the app is cached; new versions still load first whenever there's signal).
 
 **Log:** every run with splits, time in each zone, heart-rate and pace graphs, the route, and what the numbers say:
 

@@ -74,6 +74,24 @@ function strengthBlock(session, st) {
     section('Rules', h('div', { class: 'card' }, h('ul', { style: { margin: 0, paddingLeft: '20px' } }, ...(STRENGTH.rules || []).map(r => h('li', {}, r))))));
 }
 
+// ---------- ticking sessions, with undo ----------
+// Reversible actions get an Undo, not a confirm step. The message says where the
+// week stands, which is the feedback that matters (not points or confetti).
+export function markSession(id, patch) {
+  const f0 = findSession(get().plan, id);
+  if (!f0) return;
+  const before = { done: !!f0.session.done, skipped: !!f0.session.skipped };
+  update(() => Object.assign(f0.session, patch));
+  const f = findSession(get().plan, id);
+  const runs = f.week.sessions.filter(x => !x.noRun);
+  const n = runs.filter(x => x.done).length;
+  const msg = patch.done
+    ? (f.session.noRun ? 'Done' : n === runs.length ? `Week ${f.week.n} complete: all ${n} runs` : `Done · ${n} of ${runs.length} runs this week`)
+    : patch.skipped ? 'Skipped. The plan carries on as normal.' : patch.skipped === false ? 'Back in the plan' : 'Marked not done';
+  toast(msg, { action: 'Undo', onAction: () => { const g = findSession(get().plan, id); if (g) update(() => Object.assign(g.session, before)); } });
+  if (patch.done && n === runs.length && !f.session.noRun) document.dispatchEvent(new CustomEvent('week-complete', { detail: f.week.n }));
+}
+
 // ---------- the session sheet ----------
 export function openSession(id) {
   sheet('Session', s => {
@@ -103,9 +121,9 @@ export function openSession(id) {
       run ? section('Logged run', list(row({ title: `${fmtKm(run.distance, 2)} in ${fmtTime(run.duration)}`, meta: `${fmtPace(run.distance ? run.duration / (run.distance / 1000) : null)}${run.avgHR ? ` · ${run.avgHR} bpm` : ''}`, onclick: () => openRun(run.id) }))) : null,
       h('div', { class: 'btn-row' },
         !se.done && !se.noRun ? h('button', { class: 'btn', type: 'button', onclick: () => logRunSheet({ date: se.date, sessionId: se.id, kind: se.type === 'tt' ? 'time trial' : se.type === 'race' ? 'race' : 'run' }) }, icon('plus'), 'Log this run') : null,
-        !se.done ? h('button', { class: 'btn secondary', type: 'button', onclick: act(() => { se.done = true; se.skipped = false; }) }, icon('check'), 'Mark done') : h('button', { class: 'btn secondary', type: 'button', onclick: act(() => { se.done = false; if (se.runId) { const r = get().runs.find(x => x.id === se.runId); if (r) r.sessionId = null; } se.runId = null; }) }, 'Undo done'),
-        !se.done && !se.skipped ? h('button', { class: 'btn plain', type: 'button', onclick: act(() => { se.skipped = true; }) }, 'Skip') : null,
-        se.skipped ? h('button', { class: 'btn plain', type: 'button', onclick: act(() => { se.skipped = false; }) }, 'Unskip') : null),
+        !se.done ? h('button', { class: 'btn secondary', type: 'button', onclick: () => { markSession(se.id, { done: true, skipped: false }); s.refresh(); } }, icon('check'), 'Mark done') : h('button', { class: 'btn secondary', type: 'button', onclick: act(() => { se.done = false; if (se.runId) { const r = get().runs.find(x => x.id === se.runId); if (r) r.sessionId = null; } se.runId = null; }) }, 'Undo done'),
+        !se.done && !se.skipped ? h('button', { class: 'btn plain', type: 'button', onclick: () => { markSession(se.id, { skipped: true }); s.refresh(); } }, 'Skip') : null,
+        se.skipped ? h('button', { class: 'btn plain', type: 'button', onclick: () => { markSession(se.id, { skipped: false }); s.refresh(); } }, 'Unskip') : null),
       !se.done ? section('Move to another day this week', h('div', { class: 'list' }, inputRow('Date', h('input', { type: 'date', value: se.date, min: week.monday, max: addDays(week.monday, 6), onchange: e => {
         const v = e.target.value;
         if (!v || v < week.monday || v > addDays(week.monday, 6)) return;
@@ -214,10 +232,17 @@ export function openRun(id) {
       v && Math.abs(v - (st.profile?.vdot || 0)) > 0.05 ? h('button', { class: 'btn', type: 'button', onclick: () => { update(x => { x.profile.vdot = v; x.profile.vdotFrom = `${fmtKm(r.distance)} in ${fmtTime(r.duration)} on ${fmtDate(r.date, { year: true })}`; x.profile.vdotDate = r.date; }); toast(`Paces updated: VDOT ${v.toFixed(1)}`); s.refresh(); } }, 'Use for my paces') : null,
       h('button', { class: 'btn secondary', type: 'button', onclick: async () => { const res = await shareRun(r, { zone: zn }); if (res === 'saved') toast('Image saved'); } }, icon('share'), 'Share'),
       h('button', { class: 'btn secondary', type: 'button', onclick: () => logRunSheet({ edit: r.id }) }, 'Edit'),
-      h('button', { class: 'btn danger', type: 'button', onclick: () => confirmSheet('Delete run?', 'This removes the run from your log. Planned sessions linked to it go back to not done.', 'Delete', () => {
-        update(x => { x.runs = x.runs.filter(y => y.id !== r.id); for (const w of x.plan?.weeks || []) for (const se of w.sessions) if (se.runId === r.id) { se.runId = null; se.done = false; } });
-        s.close(); toast('Run deleted');
-      }, true) }, 'Delete')));
+      h('button', { class: 'btn danger', type: 'button', onclick: () => {
+        // Delete at once, with Undo: kinder than a confirm step for something reversible.
+        const snap = JSON.parse(JSON.stringify(r));
+        const linked = [];
+        update(x => { x.runs = x.runs.filter(y => y.id !== r.id); for (const w of x.plan?.weeks || []) for (const se of w.sessions) if (se.runId === r.id) { linked.push({ id: se.id, done: se.done }); se.runId = null; se.done = false; } });
+        s.close();
+        toast('Run deleted', { action: 'Undo', onAction: () => update(x => {
+          x.runs.push(snap); x.runs.sort((a, b) => (b.start || b.date).localeCompare(a.start || a.date));
+          for (const l of linked) { const g = findSession(x.plan, l.id); if (g) { g.session.runId = snap.id; g.session.done = l.done; } }
+        }) });
+      } }, 'Delete')));
     return h('div', {}, ...kids);
   });
 }

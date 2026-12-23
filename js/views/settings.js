@@ -1,8 +1,9 @@
 import { get, update, reset } from '../store.js';
-import { h, row, section, list, seg, inputRow, toast, confirmSheet } from '../ui.js';
+import { h, row, section, list, seg, inputRow, toast, confirmSheet, emptyState } from '../ui.js';
 import { hrZones, vdotFromRace, paces, estimateMaxHR } from '../science.js';
 import { listModels, pickModel } from '../ai.js';
 import { downloadBackup, importSheet } from './common.js';
+import { applyTheme } from '../theme.js';
 import { startOnboarding } from './onboarding.js';
 import { ymd, fmtDate, fmtTime, fmtPace, parseTime } from '../util.js';
 
@@ -13,8 +14,16 @@ export function render(root) {
   const p = st.profile || {};
   root.append(h('div', { class: 'nav' }, h('div', {}, h('a', { class: 'btn plain', href: '#today', style: { padding: 0, minHeight: 'auto' } }, '‹ Today'), h('h1', {}, 'Settings'))));
   if (!st.profile) {
-    root.append(h('div', { class: 'empty' }, h('button', { class: 'btn', type: 'button', onclick: () => startOnboarding() }, 'Set up your profile')));
+    root.append(emptyState({ title: 'Nothing to set yet', text: 'Settings fill in once you have answered the plan questions.', actions: [['Set up your profile', () => startOnboarding()], ['Load a backup', () => importSheet()]] }));
   }
+  // Appearance: kept on this device only, outside the data and backups.
+  const theme = localStorage.getItem('rc-theme') || 'system';
+  root.append(section('Appearance', h('div', { class: 'list' }, h('div', { class: 'row' },
+    seg([['system', 'Auto'], ['light', 'Light'], ['dark', 'Dark']], theme, v => {
+      if (v === 'system') localStorage.removeItem('rc-theme'); else localStorage.setItem('rc-theme', v);
+      applyTheme();
+    }, 'appearance')))));
+
   const set = (k, parse = v => v) => e => { const v = parse(e.target.value); update(x => { x.profile = x.profile || {}; x.profile[k] = v; }); };
   const num = v => { const n = parseFloat(v); return isFinite(n) && n > 0 ? n : null; };
 

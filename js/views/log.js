@@ -1,5 +1,5 @@
 import { get } from '../store.js';
-import { h, icon, row, section, list, seg } from '../ui.js';
+import { h, icon, row, section, list, seg, emptyState } from '../ui.js';
 import { hrZones, zoneOf, vdotFromRace } from '../science.js';
 import { history, monthName } from '../analysis.js';
 import { openRun, logRunSheet, importSheet, routeSvg } from './common.js';
@@ -18,11 +18,7 @@ export function render(root, params) {
       h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Log a run', onclick: () => logRunSheet() }, icon('plus')))));
 
   if (!st.runs.length) {
-    root.append(h('div', { class: 'empty' },
-      h('p', {}, 'No runs yet. Import your Apple Watch history to see your whole running story: every run, splits, heart rate, consistency and gaps.'),
-      h('div', { class: 'btn-row', style: { justifyContent: 'center' } },
-        h('button', { class: 'btn', type: 'button', onclick: importSheet }, 'Import from Apple Health'),
-        h('button', { class: 'btn secondary', type: 'button', onclick: () => logRunSheet() }, 'Add a run by hand'))));
+    root.append(emptyState({ title: 'No runs yet', text: 'Import your Apple Watch history to see every run with splits, heart rate and route, or add one by hand.', actions: [['Import from Apple Health', () => importSheet()], ['Add a run by hand', () => logRunSheet()]] }));
     return;
   }
 
@@ -47,7 +43,7 @@ export function render(root, params) {
   root.append(scroller(tiles, { label: 'Running highlights, swipe for more' }));
   root.append(h('ul', { class: 'facts log-facts' }, ...lines.map(l => h('li', {}, l))));
 
-  root.append(h('div', { style: { marginTop: '16px' } }, seg([['all', 'All'], ['hard', 'Hard efforts'], ['hr', 'With heart rate']], filter, v => { filter = v; shown = 60; redraw(); }, 'filter runs')));
+  root.append(h('div', { style: { marginTop: '16px' } }, seg([['all', 'All'], ['hard', 'Hard efforts'], ['hr', 'Heart rate']], filter, v => { filter = v; shown = 60; redraw(); }, 'filter runs')));
   const holder = h('div');
   root.append(holder);
   const z = hrZones(st.profile);

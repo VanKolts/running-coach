@@ -3,7 +3,7 @@ import { h, icon, row, section, list, sheet, toast } from '../ui.js';
 import { sessionsOn, weekOf, allSessions, GOALS, SESSION_INFO, rebuildFrom, phaseName } from '../plan.js';
 import { readiness, hrZones } from '../science.js';
 import { zoneCheck, easyTooHard, runCountAdvice, raceGoals, projection } from '../analysis.js';
-import { openSession, partText, logRunSheet, checkinSheet, importSheet, typeName, isHard, downloadBackup } from './common.js';
+import { openSession, partText, logRunSheet, checkinSheet, importSheet, typeName, isHard, downloadBackup, markSession } from './common.js';
 import { startOnboarding } from './onboarding.js';
 import { scroller, sessionCard, trackRing, kindOf, stageBar } from './widgets.js';
 import { ymd, fmtDate, addDays, daysBetween, DAY_NAMES, fmtTime, parseYmd } from '../util.js';
@@ -73,7 +73,7 @@ export function render(root) {
       rd.level !== 'green' && isHard(s) && !s.done ? h('div', { class: 'why' }, h('b', {}, 'Readiness is ' + rd.level + ': '), 'swap this for an easy run of the same length, or rest.') : null,
       h('div', { class: 'actions' },
         !s.done && !s.noRun ? h('button', { class: 'btn', type: 'button', onclick: () => logRunSheet({ date: today, sessionId: s.id, kind: s.type === 'tt' ? 'time trial' : s.type === 'race' ? 'race' : 'run' }) }, 'Log run') : null,
-        !s.done ? h('button', { class: 'btn secondary', type: 'button', onclick: () => { update(() => { s.done = true; s.skipped = false; }); toast('Ticked off'); } }, icon('check'), 'Done') : null,
+        !s.done ? h('button', { class: 'btn secondary', type: 'button', onclick: () => markSession(s.id, { done: true, skipped: false }) }, icon('check'), 'Done') : null,
         h('button', { class: 'btn secondary', type: 'button', onclick: () => openSession(s.id) }, 'Details')));
     root.append(hero);
   }
@@ -98,11 +98,12 @@ export function render(root) {
     const longS = runs.find(s => s.type === 'long' || s.type === 'long_rp');
     const qual = runs.filter(s => isHard(s));
     const card = h('div', { class: 'week-card' },
-      h('div', { class: 'wc-top' }, trackRing(doneMins, wk.mins),
-        h('dl', { class: 'wc-facts' },
-          h('div', {}, h('dt', {}, 'Runs'), h('dd', {}, h('b', {}, String(runs.filter(s => s.done).length)), ` / ${runs.length}`)),
-          longS ? h('div', {}, h('dt', {}, 'Long run'), h('dd', {}, h('b', {}, String(longS.mins)), ' min · ' + DAY_NAMES[parseYmd(longS.date).getDay()].slice(0, 3))) : null,
-          h('div', {}, h('dt', {}, 'Quality'), h('dd', {}, qual.length ? qual.map(s => typeName(s).replace(/ \(.*\)/, '')).join(', ') : 'none, all easy')))),
+      h('div', { class: 'wc-top' }, trackRing(doneMins, wk.mins, { complete: runs.length > 0 && runs.every(s => s.done) }),
+        // Values first, labels second (Refactoring UI): "2 of 4 runs done", not "Runs: 2/4".
+        h('div', { class: 'wc-facts' },
+          h('div', {}, h('b', {}, `${runs.filter(s => s.done).length} of ${runs.length}`), h('span', {}, 'runs done')),
+          longS ? h('div', {}, h('b', {}, `${longS.mins} min`), h('span', {}, 'long run, ' + DAY_NAMES[parseYmd(longS.date).getDay()])) : null,
+          h('div', {}, h('b', {}, qual.length ? qual.map(s => typeName(s).replace(/ \(.*\)/, '')).join(', ') : 'All easy'), h('span', {}, qual.length ? (qual.length > 1 ? 'hard sessions' : 'hard session') : 'no hard session this week')))),
       strip,
       h('div', { class: 'legend wc-legend' }, h('span', {}, h('i', { class: 'lg-easy' }), 'easy'), h('span', {}, h('i', { class: 'lg-long' }), 'long'), h('span', {}, h('i', { class: 'lg-quality' }), 'quality'), h('span', {}, '✓ done'), h('span', {}, '✗ missed')));
     root.append(section(`Week ${wk.n} of ${st.plan.weeks.length} · ${phaseName(wk)}`, card));

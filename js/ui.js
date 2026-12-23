@@ -70,27 +70,49 @@ export const section = (title, ...kids) => h('div', { class: 'section' }, title 
 export const list = (...rows) => h('div', { class: 'list' }, ...rows);
 
 // ---- sheets (bottom sheets / dialogs) ----
+// Follows iOS sheets: a grabber, a visible close button, drag down to dismiss
+// (the sheet follows the finger and springs back if not pulled far enough),
+// focus kept inside while open, and the page behind does not scroll.
 const stack = [];
+const SHEET_MS = 300;
 export function sheet(title, build, { onClose, wide, closeLabel = 'Done', tall = false } = {}) {
+  let closed = false;
   const close = () => {
+    if (closed) return;
+    closed = true;
     const i = stack.indexOf(api);
     if (i >= 0) stack.splice(i, 1);
     ov.classList.remove('open');
+    sh.style.transform = '';
     const done = () => ov.remove();
-    if (reduceMotion()) done(); else setTimeout(done, 220);
+    if (reduceMotion()) done(); else setTimeout(done, SHEET_MS);
     document.removeEventListener('keydown', onKey);
+    if (!stack.length) document.documentElement.classList.remove('sheet-open');
     onClose?.();
-    prevFocus?.focus?.();
+    prevFocus?.focus?.({ preventScroll: true });
   };
-  const onKey = e => { if (e.key === 'Escape' && stack[stack.length - 1] === api) close(); };
+  const onKey = e => {
+    if (stack[stack.length - 1] !== api) return;
+    if (e.key === 'Escape') { close(); return; }
+    if (e.key === 'Tab') {
+      // Keep focus inside the sheet.
+      const f = [...sh.querySelectorAll('button:not([disabled]), a[href], input:not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"]), summary')].filter(x => x.offsetParent !== null);
+      if (!f.length) return;
+      const first = f[0], last = f[f.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    }
+  };
   const prevFocus = document.activeElement;
   const body = h('div', { class: 'sheet-body' });
   const head = h('div', { class: 'sheet-head' }, h('h2', {}, title), h('button', { class: 'btn plain', type: 'button', onclick: () => close() }, closeLabel));
-  const sh = h('div', { class: 'sheet' + (tall ? ' tall' : ''), role: 'dialog', 'aria-modal': 'true', 'aria-label': title }, h('div', { class: 'grab' }), head, body);
+  const grab = h('div', { class: 'grab', 'aria-hidden': 'true' });
+  const sh = h('div', { class: 'sheet' + (tall ? ' tall' : ''), role: 'dialog', 'aria-modal': 'true', 'aria-label': title }, grab, head, body);
   const ov = h('div', { class: 'overlay' + (stack.length ? ' stack2' : ''), onclick: e => { if (e.target === ov) close(); } }, sh);
-  const api = { close, body, el: sh, setTitle: t => { head.firstChild.textContent = t; } };
+  const api = { close, body, el: sh, setTitle: t => { head.firstChild.textContent = t; sh.setAttribute('aria-label', t); } };
   stack.push(api);
   document.body.append(ov);
+  document.documentElement.classList.add('sheet-open');
   document.addEventListener('keydown', onKey);
   const fill = () => { body.replaceChildren(); append(body, [build(api)]); };
   api.refresh = fill;
@@ -98,11 +120,34 @@ export function sheet(title, build, { onClose, wide, closeLabel = 'Done', tall =
   api.step = (dir = 1) => { fill(); sh.scrollTo({ top: 0 }); if (!reduceMotion()) body.animate([{ opacity: 0, transform: `translateX(${dir * 18}px)` }, { opacity: 1, transform: 'none' }], { duration: 240, easing: 'cubic-bezier(.2,.8,.2,1)' }); };
   fill();
   requestAnimationFrame(() => ov.classList.add('open'));
-  setTimeout(() => (sh.querySelector('input,select,textarea') || head.querySelector('button')).focus({ preventScroll: true, focusVisible: false }), 50);
-  // swipe down on the grab handle to close
-  let y0 = null;
-  sh.querySelector('.grab').addEventListener('pointerdown', e => { y0 = e.clientY; });
-  window.addEventListener('pointerup', e => { if (y0 != null && e.clientY - y0 > 60) close(); y0 = null; }, { once: false });
+  // Focus goes into the sheet (its close button), not a field: no jump to the bottom, no keyboard popping up.
+  setTimeout(() => head.querySelector('button').focus({ preventScroll: true, focusVisible: false }), 50);
+
+  // Drag down to dismiss, from the grabber or the title bar (or anywhere when scrolled to the top).
+  let drag = null;
+  const startDrag = e => {
+    if (e.button > 0 || e.target.closest('button, a, input, select, textarea, summary')) return;
+    if (!e.target.closest('.grab, .sheet-head') && sh.scrollTop > 0) return;
+    drag = { y0: e.clientY, t0: performance.now(), dy: 0, id: e.pointerId, armed: false };
+  };
+  const moveDrag = e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    drag.dy = Math.max(0, e.clientY - drag.y0);
+    if (!drag.armed && drag.dy > 6) { drag.armed = true; sh.classList.add('dragging'); try { sh.setPointerCapture(e.pointerId); } catch {} }
+    if (drag.armed) { e.preventDefault(); sh.style.transform = `translateY(${drag.dy}px)`; }
+  };
+  const endDrag = e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const { dy, t0, armed } = drag; drag = null;
+    sh.classList.remove('dragging');
+    if (!armed) return;
+    const v = dy / Math.max(1, performance.now() - t0);
+    if (dy > sh.offsetHeight * 0.25 || v > 0.6) close(); else sh.style.transform = '';
+  };
+  sh.addEventListener('pointerdown', startDrag);
+  sh.addEventListener('pointermove', moveDrag, { passive: false });
+  sh.addEventListener('pointerup', endDrag);
+  sh.addEventListener('pointercancel', endDrag);
   return api;
 }
 export const closeAllSheets = () => [...stack].reverse().forEach(s => s.close());
@@ -114,16 +159,27 @@ export function confirmSheet(title, text, okLabel, onOk, danger = false) {
 }
 
 let toastTimer;
-export function toast(text) {
+// A short message above the tab bar. With an action (usually Undo) it stays
+// longer and offers a real button, so reversible actions need no confirm step.
+export function toast(text, { action, onAction, ms } = {}) {
   document.querySelector('.toast')?.remove();
-  const t = h('div', { class: 'toast', role: 'status' }, text);
+  const t = h('div', { class: 'toast' + (action ? ' has-action' : ''), role: 'status' }, h('span', {}, text),
+    action ? h('button', { class: 'toast-btn', type: 'button', onclick: () => { clearTimeout(toastTimer); t.remove(); onAction?.(); } }, action) : null);
   document.body.append(t);
   if (!reduceMotion()) t.animate([{ opacity: 0, transform: 'translate(-50%, 8px)' }, { opacity: 1, transform: 'translate(-50%, 0)' }], { duration: 180, easing: 'ease-out' });
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => t.remove(), 3200);
+  toastTimer = setTimeout(() => t.remove(), ms || (action ? 5000 : 3200));
 }
 
-// ---- form controls ----
+// An empty state that says why it's empty and what to do next.
+export function emptyState({ title, text, actions = [] }) {
+  return h('div', { class: 'empty-state' },
+    h('div', { class: 'es-mark', 'aria-hidden': 'true' }),
+    title ? h('h3', {}, title) : null,
+    text ? h('p', {}, text) : null,
+    actions.length ? h('div', { class: 'btn-row' }, ...actions.map(([label, fn, secondary], i) => h('button', { class: 'btn' + (secondary || i ? ' secondary' : ''), type: 'button', onclick: fn }, label))) : null);
+}
+
 export function seg(options, value, onchange, label) {
   const wrap = h('div', { class: 'seg', role: 'group', 'aria-label': label || '' });
   for (const [v, text] of options) {
