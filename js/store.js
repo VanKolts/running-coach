@@ -1,0 +1,139 @@
+// All app data lives in one object in localStorage, on this device only.
+// Backups are plain JSON files the user downloads and loads back.
+
+import { uuid } from './util.js';
+
+const KEY = 'runcoach.v1';
+const VERSION = 1;
+
+function blank() {
+  return {
+    v: VERSION,
+    profile: null,      // see onboarding.js for the fields
+    goal: null,         // { type, distance, date, targetSec }
+    plan: null,         // see plan.js
+    runs: [],           // logged runs, newest first
+    metrics: [],        // { id, date, kind: 'rhr'|'hrv'|'vo2'|'weight'|'sleep', value }
+    checkins: [],       // { id, date, sleep, legs, stress, note }
+    niggles: [],        // { id, date, where, pain, note, resolved }
+    shoes: [],          // { id, name, startKm, added, retired }
+    ai: { key: '', model: '' },
+    chat: [],           // { role: 'user'|'model', text, at }
+  };
+}
+
+let state = load();
+const listeners = new Set();
+
+function load() {
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (!raw) return blank();
+    return migrate(JSON.parse(raw));
+  } catch (e) {
+    console.error('Could not read saved data', e);
+    return blank();
+  }
+}
+
+// Fill in any field a newer version added, so old saves keep loading.
+function migrate(s) {
+  const b = blank();
+  for (const k of Object.keys(b)) if (s[k] === undefined) s[k] = b[k];
+  s.v = VERSION;
+  return s;
+}
+
+export function get() { return state; }
+
+export function save() {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(state));
+  } catch (e) {
+    alert('Your browser refused to save: storage is full. Export a backup, then remove old run details in Settings.');
+    throw e;
+  }
+  for (const fn of listeners) fn(state);
+}
+
+export function update(fn) { fn(state); save(); }
+
+export function onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); }
+
+export function reset() { state = blank(); save(); }
+
+export function exportJSON() {
+  const copy = JSON.parse(JSON.stringify(state));
+  copy.ai = { key: '', model: copy.ai?.model || '' }; // never put the API key in a backup file
+  return JSON.stringify(copy, null, 1);
+}
+
+// Replace everything with a backup file's contents. Returns the new state.
+export function importJSON(text) {
+  const s = JSON.parse(text);
+  if (typeof s !== 'object' || !s) throw new Error('That file is not a backup.');
+  const key = state.ai?.key || '';
+  state = migrate(s);
+  if (!state.ai.key) state.ai.key = key;
+  for (const list of ['runs', 'metrics', 'checkins', 'niggles', 'shoes']) {
+    for (const item of state[list]) if (!item.id) item.id = uuid();
+  }
+  save();
+  return state;
+}
+
+// ---- runs and metrics ----
+
+export function addRuns(newRuns) {
+  // Skip a run that is already logged: same start minute and distance within 2%.
+  const added = [];
+  for (const r of newRuns) {
+    const dup = state.runs.find(o => o.start && r.start && Math.abs(new Date(o.start) - new Date(r.start)) < 120000
+      && Math.abs((o.distance || 0) - (r.distance || 0)) <= 0.02 * Math.max(o.distance || 0, r.distance || 0) + 50);
+    // A hand-entered run (or one marked approximate) that the import now has for real:
+    // same day (±20 days if approximate) and distance within 5%. Keep its id, ticks and notes.
+    const manual = !dup && state.runs.find(o => (o.source === 'manual' || o.approx) && !o.samples?.length && o.distance && r.distance
+      && Math.abs(new Date(o.date) - new Date(r.date)) <= (o.approx ? 20 : 0.6) * 864e5
+      && Math.abs(o.distance - r.distance) <= 0.05 * o.distance);
+    if (manual) {
+      const keep = { id: manual.id, sessionId: manual.sessionId, rpe: manual.rpe, notes: manual.notes, kind: manual.kind };
+      for (const k of Object.keys(manual)) delete manual[k];
+      Object.assign(manual, r, keep);
+      added.push(manual);
+      continue;
+    }
+    if (dup) {
+      // Enrich a manual or summary-only run with detail from the import.
+      if (!dup.samples?.length && r.samples?.length) Object.assign(dup, { samples: r.samples, splits: r.splits, elevGain: r.elevGain ?? dup.elevGain, route: r.route });
+      continue;
+    }
+    if (!r.id) r.id = uuid();
+    state.runs.push(r);
+    added.push(r);
+  }
+  state.runs.sort((a, b) => (b.start || b.date).localeCompare(a.start || a.date));
+  return added;
+}
+
+export function addMetrics(list) {
+  // One value per kind per day: the newest import wins.
+  const byKey = new Map(state.metrics.map(m => [m.kind + '|' + m.date, m]));
+  let n = 0;
+  for (const m of list) {
+    const k = m.kind + '|' + m.date;
+    const old = byKey.get(k);
+    if (old) { if (old.value !== m.value) { old.value = m.value; n++; } }
+    else { const item = { id: uuid(), ...m }; state.metrics.push(item); byKey.set(k, item); n++; }
+  }
+  state.metrics.sort((a, b) => a.date.localeCompare(b.date));
+  return n;
+}
+
+export function metricSeries(kind) {
+  return state.metrics.filter(m => m.kind === kind);
+}
+
+export function latestMetric(kind) {
+  const s = metricSeries(kind);
+  return s.length ? s[s.length - 1] : null;
+}

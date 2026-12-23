@@ -1,0 +1,61 @@
+import { get, update } from '../store.js';
+import { h, icon, md, toast, section } from '../ui.js';
+import { ask, QUICK, promptForCopy } from '../ai.js';
+
+let busy = null; // AbortController while waiting
+
+export function render(root) {
+  const st = get();
+  root.append(h('div', { class: 'nav' }, h('div', {}, h('h1', {}, 'Coach'), h('div', { class: 'sub' }, st.ai.key ? `Gemini · ${st.ai.model || 'no model picked'}` : 'Not connected')),
+    st.chat.length ? h('div', { class: 'nav-actions' }, h('button', { class: 'btn plain', type: 'button', onclick: () => { update(x => { x.chat = []; }); } }, 'Clear')) : null));
+
+  const intro = h('div', { class: 'infobox' }, 'The coach reads your plan, runs, zones and health data, follows a built-in rulebook of training research, and quotes your numbers. It only estimates where the rules do not cover your case, and says so. It is not a doctor.');
+  if (!st.ai.key) {
+    root.append(intro, section('Connect the coach (free)', h('div', { class: 'card' }, md('1. Open **aistudio.google.com/apikey** and sign in with a Google account.\n2. Press **Create API key** and copy it.\n3. Paste it in **Settings → AI coach**.\n\nThe key stays on this device and is sent only to Google. Without a key you can still copy a ready-made prompt into any chat assistant.'),
+      h('a', { class: 'btn', href: '#settings', style: { marginTop: '10px' } }, 'Open Settings'))));
+  } else if (!st.chat.length) root.append(intro);
+
+  const msgs = h('div', { class: 'msgs', 'aria-live': 'polite' });
+  for (const m of st.chat) msgs.append(bubble(m));
+  if (busy) msgs.append(h('div', { class: 'msg model typing', 'aria-label': 'Coach is writing' }, h('span'), h('span'), h('span')));
+  root.append(msgs);
+
+  const quick = h('div', { class: 'chips', style: { margin: '12px 0' } }, ...QUICK.map(q => h('button', { class: 'chip', type: 'button', disabled: !!busy, onclick: () => send(q.text) }, q.label)));
+  root.append(quick);
+
+  const ta = h('textarea', { rows: 1, placeholder: 'Ask about your training…', 'aria-label': 'Message', oninput: () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 160) + 'px'; },
+    onkeydown: e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); go(); } } });
+  const go = () => { const t = ta.value.trim(); if (t) { ta.value = ''; send(t); } };
+  root.append(h('div', { class: 'composer' }, ta,
+    busy ? h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Stop', onclick: () => busy?.abort() }, icon('x'))
+      : h('button', { class: 'icon-btn send', type: 'button', 'aria-label': 'Send', onclick: go }, icon('send'))));
+  root.append(h('div', { class: 'btn-row', style: { marginTop: '8px' } }, h('button', { class: 'btn plain small', type: 'button', onclick: () => {
+    const q = ta.value.trim() || 'Review my training and tell me what to change.';
+    navigator.clipboard.writeText(promptForCopy(q)).then(() => toast('Prompt with your data copied. Paste it into any AI chat.'), () => toast('Copy failed'));
+  } }, icon('copy'), 'Copy as a prompt instead')));
+  if (st.chat.length) requestAnimationFrame(() => msgs.lastElementChild?.scrollIntoView({ block: 'end', behavior: 'smooth' }));
+}
+
+function bubble(m) {
+  const b = h('div', { class: 'msg ' + (m.role === 'model' ? 'model' : 'user') + (m.error ? ' error' : '') });
+  if (m.role === 'model') b.append(md(m.text)); else b.textContent = m.text;
+  return b;
+}
+
+async function send(text) {
+  if (busy) return;
+  const st = get();
+  if (!st.ai.key) { toast('Add a Gemini key in Settings, or use "Copy as a prompt".'); return; }
+  update(x => { x.chat = x.chat.filter(m => !m.error); x.chat.push({ role: 'user', text, at: new Date().toISOString() }); });
+  busy = new AbortController();
+  update(() => {}); // redraw with the typing dots
+  try {
+    const reply = await ask(get().chat.map(m => ({ role: m.role, text: m.text })), { signal: busy.signal });
+    busy = null;
+    update(x => { x.chat.push({ role: 'model', text: reply, at: new Date().toISOString() }); x.chat = x.chat.slice(-60); });
+  } catch (e) {
+    const aborted = e.name === 'AbortError';
+    busy = null;
+    update(x => { x.chat.push({ role: 'model', text: aborted ? 'Stopped.' : e.message, error: true, at: new Date().toISOString() }); });
+  }
+}

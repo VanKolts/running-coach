@@ -1,0 +1,139 @@
+import { get, update } from '../store.js';
+import { h, icon, row, section, list, sheet, toast } from '../ui.js';
+import { sessionsOn, weekOf, allSessions, GOALS, SESSION_INFO, rebuildFrom } from '../plan.js';
+import { readiness, hrZones } from '../science.js';
+import { zoneCheck, easyTooHard, runCountAdvice, raceGoals, projection } from '../analysis.js';
+import { openSession, partText, logRunSheet, checkinSheet, importSheet, typeName, isHard, downloadBackup } from './common.js';
+import { startOnboarding } from './onboarding.js';
+import { ymd, fmtDate, addDays, daysBetween, DAY_NAMES, fmtTime, parseYmd } from '../util.js';
+
+export function maybeOnboard() { if (!get().profile) startOnboarding(); }
+
+export function render(root) {
+  const st = get();
+  const today = ymd();
+  const d = parseYmd(today);
+  root.append(h('div', { class: 'nav' },
+    h('div', {}, h('h1', {}, 'Today'), h('div', { class: 'sub' }, `${DAY_NAMES[d.getDay()]} ${fmtDate(today, { year: true })}`)),
+    h('div', { class: 'nav-actions' },
+      h('a', { class: 'icon-btn', href: '#learn', 'aria-label': 'Learn' }, icon('book')),
+      h('a', { class: 'icon-btn', href: '#settings', 'aria-label': 'Settings' }, icon('gear')))));
+
+  if (!st.profile) {
+    root.append(h('div', { class: 'hero' },
+      h('div', { class: 'kicker' }, 'Welcome'),
+      h('h3', {}, 'A running coach that works from your data'),
+      h('div', { class: 'why' }, 'Answer a few questions and get a plan built on the research: mostly easy running, long runs that grow safely, paces from your own times. Then import your Apple Watch runs and tick sessions off.'),
+      h('div', { class: 'actions' },
+        h('button', { class: 'btn', type: 'button', onclick: startOnboarding }, 'Get started'),
+        h('button', { class: 'btn secondary', type: 'button', onclick: importSheet }, 'Load a backup'))));
+    return;
+  }
+
+  // Readiness and check-in
+  const rd = readiness(st, today);
+  const checked = st.checkins.some(c => c.date === today);
+  const lvl = { green: ['good', 'Ready to train'], amber: ['warn', 'Take care'], red: ['bad', 'Back off today'] }[rd.level];
+  root.append(h('div', { style: { display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap', marginBottom: '12px' } },
+    h('span', { class: 'pill ' + lvl[0] }, h('span', { class: 'dot' }), lvl[1]),
+    rd.reasons.length ? h('span', { class: 'small muted' }, rd.reasons.join(' · ')) : null,
+    h('button', { class: 'btn plain', type: 'button', onclick: checkinSheet, style: { marginLeft: 'auto' } }, checked ? 'Edit check-in' : 'Daily check-in')));
+
+  // Today's sessions
+  const todays = sessionsOn(st.plan, today);
+  if (!st.plan) {
+    root.append(h('div', { class: 'hero rest' }, h('div', { class: 'kicker' }, 'No plan yet'), h('h3', {}, 'Make your plan'),
+      h('div', { class: 'actions' }, h('button', { class: 'btn', type: 'button', onclick: startOnboarding }, 'Make a plan'))));
+  } else if (!todays.length) {
+    const next = allSessions(st.plan).find(s => s.date > today && !s.noRun);
+    root.append(h('div', { class: 'hero rest' },
+      h('div', { class: 'kicker' }, 'Rest day'),
+      h('h3', {}, 'Recovery is when you get fitter'),
+      h('div', { class: 'why', style: { color: 'var(--muted)' } }, next ? `Next: ${typeName(next)}, ${fmtDate(next.date, { day: true })}: ${next.title}.` : 'Nothing else planned.'),
+      h('div', { class: 'actions' }, h('button', { class: 'btn secondary', type: 'button', onclick: () => logRunSheet({ date: today }) }, 'Log a run anyway'))));
+  }
+  for (const s of todays) {
+    const info = SESSION_INFO[s.type] || {};
+    const hero = h('div', { class: 'hero' + (s.done ? ' done' : ''), style: { marginBottom: '10px' } },
+      h('div', { class: 'kicker' }, s.done ? 'Done' : s.skipped ? 'Skipped' : (isHard(s) ? 'Today · quality session' : 'Today')),
+      h('h3', {}, s.title),
+      s.noRun ? h('div', { class: 'why' }, s.parts[0]?.label) : h('ul', { class: 'parts' }, ...s.parts.map(p => { const [l, r] = partText(p, st); return h('li', {}, h('span', {}, l), h('span', {}, r)); })),
+      info.feel && !s.noRun ? h('div', { class: 'why' }, info.feel) : null,
+      rd.level !== 'green' && isHard(s) && !s.done ? h('div', { class: 'why' }, h('b', {}, 'Readiness is ' + rd.level + ': '), 'swap this for an easy run of the same length, or rest.') : null,
+      h('div', { class: 'actions' },
+        !s.done && !s.noRun ? h('button', { class: 'btn', type: 'button', onclick: () => logRunSheet({ date: today, sessionId: s.id, kind: s.type === 'tt' ? 'time trial' : s.type === 'race' ? 'race' : 'run' }) }, 'Log run') : null,
+        !s.done ? h('button', { class: 'btn secondary', type: 'button', onclick: () => { update(() => { s.done = true; s.skipped = false; }); toast('Ticked off'); } }, icon('check'), 'Done') : null,
+        h('button', { class: 'btn secondary', type: 'button', onclick: () => openSession(s.id) }, 'Details')));
+    root.append(hero);
+  }
+
+  // This week
+  const wk = weekOf(st.plan, today);
+  if (wk) {
+    const strip = h('div', { class: 'week' });
+    for (let i = 0; i < 7; i++) {
+      const date = addDays(wk.monday, i);
+      const ss = wk.sessions.filter(s => s.date === date && !s.noRun);
+      const s0 = ss[0];
+      const mk = !s0 ? '' : s0.done ? icon('check') : s0.skipped ? icon('minus') : date < today ? icon('x') : isHard(s0) ? icon('dot') : icon('ring');
+      strip.append(h('button', { class: 'day' + (date === today ? ' today' : ''), type: 'button', 'aria-label': `${fmtDate(date, { day: true })}: ${s0 ? s0.title + (s0.done ? ', done' : '') : 'rest'}`, onclick: () => s0 ? openSession(s0.id) : null },
+        h('div', { class: 'dn' }, DAY_NAMES[parseYmd(date).getDay()].slice(0, 1)),
+        h('div', { class: 'dd' }, parseYmd(date).getDate()),
+        h('div', { class: 'mk', style: { color: s0 && !s0.done && date < today && !s0.skipped ? 'var(--bad)' : 'var(--navy)' } }, mk)));
+    }
+    const runs = wk.sessions.filter(s => !s.noRun);
+    root.append(section(`This week · week ${wk.n} of ${st.plan.weeks.length}, ${wk.phase}${wk.recovery ? ' (recovery week)' : ''}`, strip,
+      h('div', { class: 'foot' }, `${runs.filter(s => s.done).length} of ${runs.length} runs done · ○ easy, ● quality, ✓ done, ✗ missed`)));
+  }
+
+  // Things the data says
+  const cards = [];
+  const g = st.goal, G = g && GOALS[g.type];
+  if (G?.race && g.date && g.date >= today) {
+    const rg = raceGoals(st, today);
+    cards.push(row({ title: `${G.label} in ${daysBetween(today, g.date)} days`, meta: rg ? `Projected ${fmtTime(rg.B)} (range ${fmtTime(rg.A)}–${fmtTime(rg.C)})${g.targetSec ? `, target ${fmtTime(g.targetSec)}` : ''}` : fmtDate(g.date, { day: true, year: true }), onclick: () => { location.hash = '#progress/predict'; } }));
+  }
+  const zc = zoneCheck(st);
+  if (zc?.needsFix && zc.issues.length) cards.push(row({ title: 'Your heart-rate zones look too low', meta: zc.issues[0] + ` Suggested max: ${zc.suggestedMax}.`, left: h('span', { class: 'badge warn' }, '!'), onclick: () => { location.hash = '#progress/zones'; } }));
+  const eh = easyTooHard(st, 28, today);
+  if (eh && eh.over / eh.total >= 0.4 && eh.total >= 3) cards.push(row({ title: 'Easy runs are too hard', meta: `${eh.over} of your last ${eh.total} easy runs averaged above zone 2 (${eh.cut} bpm). Slow down: easy runs build the base.`, left: h('span', { class: 'badge warn' }, '!') }));
+  const rc = runCountAdvice(st, today);
+  if (rc?.action === 'add') cards.push(row({ title: 'Ready for one more run a week', meta: rc.why, onclick: () => addRunDaySheet() }));
+  if (rc?.action === 'drop') cards.push(row({ title: 'Ease off this week', meta: rc.why, left: h('span', { class: 'badge warn' }, '!') }));
+  const pr = projection(st, { weeks: 26 });
+  const lastTest = pr?.tests[pr.tests.length - 1];
+  if (lastTest && daysBetween(lastTest.run.date, today) <= 21) cards.push(row({ title: `Last test: ${lastTest.status}`, meta: `Worth a ${fmtTime(lastTest.equiv)} 5K; the projection expected ${fmtTime(lastTest.expected)}.`, onclick: () => { location.hash = '#progress/predict'; } }));
+  const missed = allSessions(st.plan).filter(s => !s.noRun && !s.done && !s.skipped && s.date < today && daysBetween(s.date, today) <= 14);
+  if (missed.length >= 3) cards.push(row({ title: `${missed.length} runs missed in 2 weeks`, meta: 'Rebuild the plan from this week so the long run restarts from what you have actually done.', onclick: () => rebuildSheet() }));
+  if (st.runs.length && (!st.profile.lastBackup || daysBetween(st.profile.lastBackup, today) > 14)) cards.push(row({ title: 'Back up your data', meta: 'Everything lives in this browser only. Save a backup file now and then.', onclick: downloadBackup }));
+  if (cards.length) root.append(section('From your data', list(...cards)));
+
+  // Coming up
+  const upcoming = allSessions(st.plan).filter(s => s.date > today && !s.noRun).slice(0, 4);
+  if (upcoming.length) root.append(section('Coming up', list(...upcoming.map(s => row({ title: s.title, meta: fmtDate(s.date, { day: true }), left: isHard(s) ? h('span', { class: 'badge hard' }, 'Q') : null, onclick: () => openSession(s.id) })))));
+
+  root.append(section('', h('div', { class: 'btn-row' },
+    h('button', { class: 'btn secondary', type: 'button', onclick: () => logRunSheet({ date: today }) }, icon('plus'), 'Log a run'),
+    h('button', { class: 'btn secondary', type: 'button', onclick: importSheet }, icon('import'), 'Import'))));
+}
+
+export function rebuildSheet() {
+  sheet('Rebuild plan from this week', s => h('div', {},
+    h('p', {}, 'The plan keeps your past weeks and ticks. From this Monday it is rebuilt from what your log says you can do now: your longest run in the last 30 days and your typical run length. The race date stays the same.'),
+    h('div', { class: 'btn-row' }, h('button', { class: 'btn block', type: 'button', onclick: () => {
+      try { update(x => { x.plan = rebuildFrom(x.plan, x); }); s.close(); toast('Plan rebuilt from this week'); }
+      catch (e) { toast(e.message); }
+    } }, 'Rebuild'))));
+}
+
+export function addRunDaySheet() {
+  const st = get();
+  const days = st.plan.input.runDays;
+  const free = [1, 2, 3, 4, 5, 6, 0].filter(d => !days.includes(d) && !(st.plan.input.strengthDays || []).includes(d));
+  sheet('Add an easy run', s => h('div', {},
+    h('p', {}, 'Extra runs are short and easy. Pick a day that is not next to your long run if you can.'),
+    list(...free.map(d => row({ title: DAY_NAMES[d], onclick: () => {
+      update(x => { x.plan.input.runDays = [...days, d]; x.profile.runCountChanged = ymd(); x.plan = rebuildFrom(x.plan, x); });
+      s.close(); toast(`Added a run on ${DAY_NAMES[d]}s`);
+    } })))));
+}

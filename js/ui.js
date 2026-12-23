@@ -1,0 +1,307 @@
+// DOM helpers, sheets, toasts, icons and small SVG charts. All text goes in
+// through textContent (h() children) or esc(), never raw HTML from data.
+
+import { esc } from './util.js';
+
+export const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// h('div', {class: 'x', onclick}, child, 'text', [more]) -> Element
+export function h(tag, attrs = {}, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v == null || v === false) continue;
+    if (k === 'class') el.className = v;
+    else if (k === 'style' && typeof v === 'object') Object.assign(el.style, v);
+    else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else if (k === 'html') el.innerHTML = v; // only ever called with trusted, app-written markup
+    else if (v === true) el.setAttribute(k, '');
+    else el.setAttribute(k, v);
+  }
+  append(el, kids);
+  return el;
+}
+function append(el, kids) {
+  for (const k of kids.flat(Infinity)) {
+    if (k == null || k === false) continue;
+    el.append(k instanceof Node ? k : document.createTextNode(String(k)));
+  }
+}
+
+// Inline SVG icons (simple strokes). Trusted markup.
+const P = {
+  today: '<circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/>',
+  plan: '<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 9.5h17M8 3v4M16 3v4M7.5 13h2M11 13h2M14.5 13h2M7.5 16.5h2M11 16.5h2"/>',
+  log: '<path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r="1.1"/><circle cx="4" cy="12" r="1.1"/><circle cx="4" cy="18" r="1.1"/>',
+  progress: '<path d="M3.5 20.5h17"/><path d="M5 16l4.5-5 3.5 3 6-7.5"/><path d="M15 6.5h4v4"/>',
+  coach: '<path d="M4 5.5h16a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 20 17.5h-9l-4.5 3.5v-3.5H4A1.5 1.5 0 0 1 2.5 16V7A1.5 1.5 0 0 1 4 5.5z"/><path d="M7 10h10M7 13.5h6"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+  x: '<path d="M6 6l12 12M18 6L6 18"/>',
+  chev: '<path d="M2 2l6 6-6 6"/>',
+  import: '<path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 16v3.5A1.5 1.5 0 0 0 5.5 21h13a1.5 1.5 0 0 0 1.5-1.5V16"/>',
+  book: '<path d="M4 4.5A1.5 1.5 0 0 1 5.5 3H20v15H5.5A1.5 1.5 0 0 0 4 19.5z"/><path d="M4 19.5A1.5 1.5 0 0 0 5.5 21H20v-3"/>',
+  send: '<path d="M4 12l16-8-6 16-2.5-6.5z"/>',
+  copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5.5A1.5 1.5 0 0 0 14.5 4h-9A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16H8"/>',
+  heart: '<path d="M12 20s-7.5-4.6-7.5-10A4.5 4.5 0 0 1 12 7a4.5 4.5 0 0 1 7.5 3c0 5.4-7.5 10-7.5 10z"/>',
+  dot: '<circle cx="12" cy="12" r="4" fill="currentColor"/>',
+  ring: '<circle cx="12" cy="12" r="5"/>',
+  minus: '<path d="M7 12h10"/>',
+};
+export function icon(name, cls = '') {
+  const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  s.setAttribute('viewBox', name === 'chev' ? '0 0 10 16' : '0 0 24 24');
+  s.setAttribute('fill', 'none'); s.setAttribute('stroke', 'currentColor');
+  s.setAttribute('stroke-width', name === 'chev' ? '2' : '1.8'); s.setAttribute('stroke-linecap', 'round'); s.setAttribute('stroke-linejoin', 'round');
+  s.setAttribute('aria-hidden', 'true');
+  if (cls) s.setAttribute('class', cls);
+  s.innerHTML = P[name] || '';
+  return s;
+}
+
+// ---- list rows ----
+export function row({ title, meta, val, onclick, chevron = !!onclick, left, right, cls = '' }) {
+  const kids = [left, h('div', { class: 'main' }, h('div', { class: 'title' }, title), meta ? h('div', { class: 'meta' }, meta) : null),
+    val != null ? h('div', { class: 'val' }, val) : null, right, chevron ? icon('chev', 'chev') : null];
+  return onclick ? h('button', { class: 'row ' + cls, type: 'button', onclick }, kids) : h('div', { class: 'row ' + cls }, kids);
+}
+export const section = (title, ...kids) => h('div', { class: 'section' }, title ? h('h2', {}, title) : null, ...kids);
+export const list = (...rows) => h('div', { class: 'list' }, ...rows);
+
+// ---- sheets (bottom sheets / dialogs) ----
+const stack = [];
+export function sheet(title, build, { onClose, wide } = {}) {
+  const close = () => {
+    const i = stack.indexOf(api);
+    if (i >= 0) stack.splice(i, 1);
+    ov.classList.remove('open');
+    const done = () => ov.remove();
+    if (reduceMotion()) done(); else setTimeout(done, 220);
+    document.removeEventListener('keydown', onKey);
+    onClose?.();
+    prevFocus?.focus?.();
+  };
+  const onKey = e => { if (e.key === 'Escape' && stack[stack.length - 1] === api) close(); };
+  const prevFocus = document.activeElement;
+  const body = h('div', { class: 'sheet-body' });
+  const head = h('div', { class: 'sheet-head' }, h('h2', {}, title), h('button', { class: 'btn plain', type: 'button', onclick: () => close() }, 'Done'));
+  const sh = h('div', { class: 'sheet', role: 'dialog', 'aria-modal': 'true', 'aria-label': title }, h('div', { class: 'grab' }), head, body);
+  const ov = h('div', { class: 'overlay' + (stack.length ? ' stack2' : ''), onclick: e => { if (e.target === ov) close(); } }, sh);
+  const api = { close, body, el: sh, setTitle: t => { head.firstChild.textContent = t; } };
+  stack.push(api);
+  document.body.append(ov);
+  document.addEventListener('keydown', onKey);
+  const fill = () => { body.replaceChildren(); append(body, [build(api)]); };
+  api.refresh = fill;
+  fill();
+  requestAnimationFrame(() => ov.classList.add('open'));
+  setTimeout(() => (sh.querySelector('input,select,textarea') || head.querySelector('button')).focus({ preventScroll: true, focusVisible: false }), 50);
+  // swipe down on the grab handle to close
+  let y0 = null;
+  sh.querySelector('.grab').addEventListener('pointerdown', e => { y0 = e.clientY; });
+  window.addEventListener('pointerup', e => { if (y0 != null && e.clientY - y0 > 60) close(); y0 = null; }, { once: false });
+  return api;
+}
+export const closeAllSheets = () => [...stack].reverse().forEach(s => s.close());
+
+export function confirmSheet(title, text, okLabel, onOk, danger = false) {
+  sheet(title, s => h('div', {}, h('p', {}, text), h('div', { class: 'btn-row' },
+    h('button', { class: 'btn ' + (danger ? 'danger' : ''), type: 'button', onclick: () => { s.close(); onOk(); } }, okLabel),
+    h('button', { class: 'btn secondary', type: 'button', onclick: () => s.close() }, 'Cancel'))));
+}
+
+let toastTimer;
+export function toast(text) {
+  document.querySelector('.toast')?.remove();
+  const t = h('div', { class: 'toast', role: 'status' }, text);
+  document.body.append(t);
+  if (!reduceMotion()) t.animate([{ opacity: 0, transform: 'translate(-50%, 8px)' }, { opacity: 1, transform: 'translate(-50%, 0)' }], { duration: 180, easing: 'ease-out' });
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.remove(), 3200);
+}
+
+// ---- form controls ----
+export function seg(options, value, onchange, label) {
+  const wrap = h('div', { class: 'seg', role: 'group', 'aria-label': label || '' });
+  for (const [v, text] of options) {
+    wrap.append(h('button', { type: 'button', 'aria-pressed': String(v === value), onclick: () => {
+      for (const b of wrap.children) b.setAttribute('aria-pressed', 'false');
+      wrap.children[options.findIndex(o => o[0] === v)].setAttribute('aria-pressed', 'true');
+      onchange(v);
+    } }, text));
+  }
+  return wrap;
+}
+export function chips(options, selected, onchange, { multi = true } = {}) {
+  const sel = new Set(selected);
+  const wrap = h('div', { class: 'chips' });
+  const draw = () => wrap.replaceChildren(...options.map(([v, text]) => h('button', { class: 'chip', type: 'button', 'aria-pressed': String(sel.has(v)), onclick: () => {
+    if (multi) sel.has(v) ? sel.delete(v) : sel.add(v); else { sel.clear(); sel.add(v); }
+    draw(); onchange(multi ? [...sel] : v);
+  } }, text)));
+  draw();
+  return wrap;
+}
+export function inputRow(label, input, meta) {
+  const id = 'f' + Math.random().toString(36).slice(2, 8);
+  input.id = id;
+  return h('div', { class: 'row' }, h('label', { class: 'main', for: id }, h('div', { class: 'title' }, label), meta ? h('div', { class: 'meta' }, meta) : null), input);
+}
+export const input = (attrs) => h('input', attrs);
+
+// ---- animated number ----
+export function countUp(el, to, fmt = x => String(Math.round(x)), ms = 600) {
+  if (reduceMotion() || !isFinite(to)) { el.textContent = fmt(to); return; }
+  const t0 = performance.now();
+  const step = now => {
+    const k = Math.min(1, (now - t0) / ms), e = 1 - Math.pow(1 - k, 3);
+    el.textContent = fmt(to * e);
+    if (k < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
+// Fade/slide a freshly rendered view in.
+export function enter(el) {
+  if (reduceMotion()) return;
+  el.animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: 220, easing: 'cubic-bezier(.2,.8,.2,1)' });
+}
+
+// ---- charts (SVG, drawn with an animation) ----
+const NS = 'http://www.w3.org/2000/svg';
+const s = (tag, attrs = {}) => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) if (v != null) e.setAttribute(k, v); return e; };
+
+function drawIn(path) {
+  if (reduceMotion()) return;
+  requestAnimationFrame(() => {
+    const len = path.getTotalLength?.() || 0;
+    if (!len) return;
+    path.style.strokeDasharray = len; path.style.strokeDashoffset = len;
+    path.animate([{ strokeDashoffset: len }, { strokeDashoffset: 0 }], { duration: 900, easing: 'cubic-bezier(.3,.7,.2,1)', fill: 'forwards' })
+      .finished.then(() => { path.style.strokeDasharray = ''; path.style.strokeDashoffset = ''; }).catch(() => {});
+  });
+}
+
+// Wider drawing space on wide screens, so text stays the same size instead of scaling up.
+const chartW = () => Math.max(340, Math.min(640, (document.querySelector('.app')?.clientWidth || 360) - 64));
+
+// Bars: data [{label, value, value2?, title?}], value2 drawn behind (e.g. planned).
+export function barChart(data, { height = 150, fmt = v => String(Math.round(v)), color = 'var(--navy)', color2 = 'var(--z1)', label } = {}) {
+  const W = chartW(), H = Math.round(height * W / 340 * 0.8 + height * 0.2), padB = 20, padT = 14;
+  const max = Math.max(1, ...data.map(d => Math.max(d.value || 0, d.value2 || 0)));
+  const svg = s('svg', { viewBox: `0 0 ${W} ${H}`, class: 'chart', role: 'img', 'aria-label': label || 'bar chart' });
+  const bw = W / data.length;
+  data.forEach((d, i) => {
+    const x = i * bw + bw * 0.18, w = bw * 0.64;
+    const hh = v => (H - padB - padT) * (v / max);
+    if (d.value2) svg.append(s('rect', { x, y: H - padB - hh(d.value2), width: w, height: hh(d.value2), rx: 3, fill: color2 }));
+    const r = s('rect', { x: x + (d.value2 ? w * 0.18 : 0), y: H - padB - hh(d.value || 0), width: d.value2 ? w * 0.64 : w, height: hh(d.value || 0), rx: 3, fill: d.color || color });
+    if (!reduceMotion()) r.animate([{ transform: 'scaleY(0)' }, { transform: 'scaleY(1)' }], { duration: 500 + i * 25, easing: 'cubic-bezier(.2,.8,.2,1)' });
+    r.style.transformOrigin = `0 ${H - padB}px`;
+    const t = s('title'); t.textContent = d.title || `${d.label}: ${fmt(d.value || 0)}`; r.append(t);
+    svg.append(r);
+    if (data.length <= 16 || i % 2 === 0) { const tx = s('text', { x: i * bw + bw / 2, y: H - 5, 'text-anchor': 'middle' }); tx.textContent = d.label; svg.append(tx); }
+  });
+  const top = s('text', { x: 2, y: 10 }); top.textContent = fmt(max); svg.append(top);
+  return svg;
+}
+
+// Lines: series [{points: [{x (number), y}], color, dash, width, fillBand: [{x, lo, hi}]}]
+// opts: xFmt, yFmt, invert (lower is better, e.g. race times), yMin, yMax, markers [{x, y, label}]
+export function lineChart(series, { height = 170, xFmt = String, yFmt = String, invert = false, yMin, yMax, markers = [], xTicks = 4, label } = {}) {
+  const W = chartW(), H = Math.round(height * W / 340 * 0.8 + height * 0.2), L = 44, R = 8, T = 10, B = 22;
+  const all = series.flatMap(se => [...se.points.map(p => p.y), ...(se.band || []).flatMap(b => [b.lo, b.hi])]).concat(markers.map(m => m.y)).filter(v => v != null && isFinite(v));
+  const xs = series.flatMap(se => se.points.map(p => p.x)).concat(markers.map(m => m.x));
+  if (!all.length || !xs.length) return h('div', { class: 'empty' }, 'Not enough data yet.');
+  let y0 = yMin ?? Math.min(...all), y1 = yMax ?? Math.max(...all);
+  if (y0 === y1) { y0 -= 1; y1 += 1; }
+  const padY = (y1 - y0) * 0.08; y0 -= padY; y1 += padY;
+  const x0 = Math.min(...xs), x1 = Math.max(...xs) === x0 ? x0 + 1 : Math.max(...xs);
+  const X = x => L + (W - L - R) * (x - x0) / (x1 - x0);
+  const Y = y => invert ? T + (H - T - B) * (y - y0) / (y1 - y0) : H - B - (H - T - B) * (y - y0) / (y1 - y0);
+  const svg = s('svg', { viewBox: `0 0 ${W} ${H}`, class: 'chart', role: 'img', 'aria-label': label || 'line chart' });
+  for (let i = 0; i <= 3; i++) {
+    const v = y0 + (y1 - y0) * i / 3, y = Y(v);
+    svg.append(s('line', { x1: L, x2: W - R, y1: y, y2: y, stroke: 'var(--sep)', 'stroke-width': 0.6 }));
+    const t = s('text', { x: L - 4, y: y + 3.5, 'text-anchor': 'end' }); t.textContent = yFmt(v); svg.append(t);
+  }
+  for (let i = 0; i <= xTicks; i++) {
+    const v = x0 + (x1 - x0) * i / xTicks;
+    const t = s('text', { x: X(v), y: H - 6, 'text-anchor': i === 0 ? 'start' : i === xTicks ? 'end' : 'middle' }); t.textContent = xFmt(v); svg.append(t);
+  }
+  for (const se of series) {
+    if (se.band?.length) {
+      const d = se.band.map((b, i) => `${i ? 'L' : 'M'}${X(b.x).toFixed(1)},${Y(b.hi).toFixed(1)}`).join('') +
+        [...se.band].reverse().map(b => `L${X(b.x).toFixed(1)},${Y(b.lo).toFixed(1)}`).join('') + 'Z';
+      const p = s('path', { d, fill: se.bandColor || 'var(--z1)', opacity: 0.7 });
+      if (!reduceMotion()) p.animate([{ opacity: 0 }, { opacity: 0.7 }], { duration: 700 });
+      svg.append(p);
+    }
+    const pts = se.points.filter(p => p.y != null && isFinite(p.y));
+    if (!pts.length) continue;
+    if (pts.length > 1 && !se.dotsOnly) {
+      const d = pts.map((p, i) => `${i ? 'L' : 'M'}${X(p.x).toFixed(1)},${Y(p.y).toFixed(1)}`).join('');
+      const path = s('path', { d, fill: 'none', stroke: se.color || 'var(--navy)', 'stroke-width': se.width || 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round', 'stroke-dasharray': se.dash || null });
+      svg.append(path);
+      if (!se.dash) drawIn(path);
+    }
+    if (se.dots || se.dotsOnly) for (const p of pts) {
+      const c = s('circle', { cx: X(p.x), cy: Y(p.y), r: se.r || 3, fill: se.color || 'var(--navy)' });
+      if (p.title) { const t = s('title'); t.textContent = p.title; c.append(t); }
+      svg.append(c);
+    }
+  }
+  for (const m of markers) {
+    const c = s('circle', { cx: X(m.x), cy: Y(m.y), r: 4.5, fill: '#fff', stroke: m.color || 'var(--navy)', 'stroke-width': 2 });
+    if (m.label) { const t = s('title'); t.textContent = m.label; c.append(t); }
+    svg.append(c);
+  }
+  return svg;
+}
+
+// Horizontal stacked bar of zone seconds [z1..z5].
+export function zoneBar(secs) {
+  const tot = secs.reduce((a, b) => a + b, 0);
+  if (!tot) return null;
+  const bar = h('div', { class: 'zbar', role: 'img', 'aria-label': secs.map((v, i) => `Zone ${i + 1}: ${Math.round(100 * v / tot)}%`).join(', ') });
+  secs.forEach((v, i) => {
+    if (!v) return;
+    const pct = 100 * v / tot;
+    const seg = h('div', { class: 'z' + (i + 1), style: { width: pct + '%' } }, pct >= 9 ? `Z${i + 1}` : '');
+    bar.append(seg);
+  });
+  if (!reduceMotion()) bar.animate([{ clipPath: 'inset(0 100% 0 0)' }, { clipPath: 'inset(0 0 0 0)' }], { duration: 650, easing: 'cubic-bezier(.2,.8,.2,1)' });
+  return bar;
+}
+
+// Tiny markdown for coach answers and Learn articles: escape first, then
+// **bold**, "- " bullets, "## " subheadings, blank-line paragraphs.
+export function md(text) {
+  const out = h('div', { class: 'md' });
+  const blocks = String(text || '').replace(/\r/g, '').split(/\n{2,}/);
+  for (const b of blocks) {
+    const lines = b.split('\n');
+    if (lines.every(l => /^\s*([-*•]|\d+\.)\s+/.test(l))) {
+      const ul = h('ul');
+      for (const l of lines) ul.append(inline(h('li'), l.replace(/^\s*([-*•]|\d+\.)\s+/, '')));
+      out.append(ul);
+    } else if (/^#{1,3}\s/.test(lines[0])) {
+      out.append(inline(h('h3', { class: 'mdh' }), lines[0].replace(/^#+\s*/, '')));
+      if (lines.length > 1) out.append(inline(h('p'), lines.slice(1).join(' ')));
+    } else {
+      // mixed: paragraph lines then bullets
+      let para = [], ul = null;
+      const flush = () => { if (para.length) { out.append(inline(h('p'), para.join(' '))); para = []; } };
+      for (const l of lines) {
+        if (/^\s*([-*•]|\d+\.)\s+/.test(l)) { flush(); if (!ul) { ul = h('ul'); out.append(ul); } ul.append(inline(h('li'), l.replace(/^\s*([-*•]|\d+\.)\s+/, ''))); }
+        else { ul = null; para.push(l); }
+      }
+      flush();
+    }
+  }
+  return out;
+}
+function inline(el, text) {
+  el.innerHTML = esc(text).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/(^|[^*])\*([^*\s][^*]*?)\*(?!\*)/g, '$1<i>$2</i>');
+  return el;
+}

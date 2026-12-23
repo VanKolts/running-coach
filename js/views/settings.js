@@ -1,0 +1,99 @@
+import { get, update, reset } from '../store.js';
+import { h, row, section, list, seg, inputRow, toast, confirmSheet } from '../ui.js';
+import { hrZones, vdotFromRace, paces, estimateMaxHR } from '../science.js';
+import { listModels, pickModel } from '../ai.js';
+import { downloadBackup, importSheet } from './common.js';
+import { startOnboarding } from './onboarding.js';
+import { ymd, fmtDate, fmtTime, fmtPace, parseTime } from '../util.js';
+
+let models = null;
+
+export function render(root) {
+  const st = get();
+  const p = st.profile || {};
+  root.append(h('div', { class: 'nav' }, h('div', {}, h('a', { class: 'btn plain', href: '#today', style: { padding: 0, minHeight: 'auto' } }, '‹ Today'), h('h1', {}, 'Settings'))));
+  if (!st.profile) {
+    root.append(h('div', { class: 'empty' }, h('button', { class: 'btn', type: 'button', onclick: () => startOnboarding() }, 'Set up your profile')));
+  }
+  const set = (k, parse = v => v) => e => { const v = parse(e.target.value); update(x => { x.profile = x.profile || {}; x.profile[k] = v; }); };
+  const num = v => { const n = parseFloat(v); return isFinite(n) && n > 0 ? n : null; };
+
+  if (st.profile) {
+    root.append(section('You', list(
+      inputRow('Age', h('input', { type: 'number', value: p.age || '', onchange: set('age', num) })),
+      inputRow('Weight', h('input', { type: 'number', step: '0.1', value: p.weight || '', placeholder: 'kg', onchange: set('weight', num) })),
+      inputRow('Level', h('select', { onchange: set('level') }, ...[['new', 'New to running'], ['returning', 'Coming back'], ['regular', 'Running regularly']].map(([v, t]) => h('option', { value: v, selected: p.level === v }, t))))),
+      section('About me (the coach reads this)', h('div', { class: 'list' }, h('div', { class: 'row stack' }, h('textarea', { rows: 4, 'aria-label': 'about me', placeholder: 'e.g. walk 9 km a day, run alone, cold air makes my chest tight, adjustable dumbbells, no injuries', onchange: set('notes') }, p.notes || '')))),
+    ));
+
+    // Heart rate
+    const z = hrZones(p);
+    const zl = h('div', { class: 'foot' }, z ? 'Zones: ' + z.map((x, i) => `Z${i + 1} ${i === 0 && x.lo === 0 ? '<' + (x.hi + 1) : `${x.lo}–${x.hi}`}`).join(' · ') : 'Add resting and max heart rate to get zones.');
+    root.append(section('Heart rate', list(
+      inputRow('Resting', h('input', { type: 'number', value: p.restHR || '', placeholder: 'bpm', onchange: set('restHR', num) }), 'Health → Heart → Resting Heart Rate'),
+      inputRow('Maximum', h('input', { type: 'number', value: p.maxHR || '', placeholder: 'bpm', onchange: e => update(x => { x.profile.maxHR = num(e.target.value); x.profile.maxEstimated = false; }) }), p.maxEstimated ? `Estimated from age (${estimateMaxHR(p.age || 30)}). Replace with your real peak.` : 'Highest seen in a hard effort'),
+      h('div', { class: 'row' }, h('div', { class: 'main' }, h('div', { class: 'title' }, 'Zones from')), seg([['hrr', 'Heart-rate reserve'], ['manual', 'By hand']], p.zonesMode || 'hrr', v => update(x => { x.profile.zonesMode = v; if (v === 'manual' && !x.profile.manualZones && z) x.profile.manualZones = z.slice(1).map(q => q.lo); }), 'zone method')),
+      p.zonesMode === 'manual' ? h('div', { class: 'row' }, h('div', { class: 'main' }, h('div', { class: 'title' }, 'Zone 2–5 start at'), h('div', { class: 'meta' }, 'Four numbers, low to high')),
+        ...[0, 1, 2, 3].map(i => h('input', { type: 'number', 'aria-label': `zone ${i + 2} starts at`, style: { width: '62px' }, value: p.manualZones?.[i] || '', onchange: e => update(x => { const m = [...(x.profile.manualZones || [0, 0, 0, 0])]; m[i] = +e.target.value; x.profile.manualZones = m; }) }))) : null),
+      zl, h('div', { class: 'foot' }, h('a', { href: '#progress/zones' }, 'Check your zones against your runs'))));
+
+    // Paces
+    let pd = '5000', pt = '';
+    root.append(section('Paces', list(
+      row({ title: 'Current fitness (VDOT)', meta: p.vdotFrom ? `From ${p.vdotFrom}` : 'Not set: enter a recent all-out time below', val: p.vdot ? p.vdot.toFixed(1) : '–' }),
+      p.vdot ? row({ title: 'Easy / threshold / interval', val: (() => { const q = paces(p.vdot); return `${fmtPace(q.E[1], false)}–${fmtPace(q.E[0], false)} / ${fmtPace(q.T, false)} / ${fmtPace(q.I, false)}`; })() }) : null,
+      h('div', { class: 'row' }, h('div', { class: 'main' }, h('div', { class: 'title' }, 'Set from a time')),
+        h('select', { 'aria-label': 'distance', onchange: e => { pd = e.target.value; } }, ...[['1609', 'Mile'], ['3000', '3K'], ['5000', '5K'], ['10000', '10K'], ['21097.5', 'Half'], ['42195', 'Marathon']].map(([v, t]) => h('option', { value: v, selected: v === pd }, t))),
+        h('input', { type: 'text', placeholder: '24:50', 'aria-label': 'time', style: { width: '84px' }, oninput: e => { pt = e.target.value; } }),
+        h('button', { class: 'btn small', type: 'button', onclick: () => {
+          const t = parseTime(pt);
+          if (!t) { toast('Enter a time like 24:50'); return; }
+          const v = vdotFromRace(+pd, t);
+          update(x => { x.profile.vdot = v; x.profile.vdotDate = ymd(); x.profile.vdotFrom = `${fmtTime(t)} entered on ${fmtDate(ymd(), { year: true })}`; });
+          toast(`VDOT ${v.toFixed(1)}`);
+        } }, 'Set')))));
+
+    // Strength
+    root.append(section('Strength', list(
+      inputRow('Equipment', h('select', { onchange: set('equipment') }, h('option', { value: 'none', selected: p.equipment === 'none' }, 'None'), h('option', { value: 'dumbbells', selected: p.equipment !== 'none' }, 'Dumbbells'))),
+      inputRow('Dumbbell step', h('input', { type: 'number', step: '0.5', value: p.dumbbellStep || 2, onchange: set('dumbbellStep', num) }), 'kg'),
+      inputRow('Soft ground for hops', h('input', { type: 'checkbox', checked: p.softGround !== false, style: { width: '24px', height: '24px' }, onchange: e => update(x => { x.profile.softGround = e.target.checked; }) }), 'Grass or carpet. Hops are left out otherwise.'))));
+
+    root.append(section('Plan', list(
+      st.plan ? row({ title: 'Runs on', val: st.plan.input.runDays.map(d => ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d]).join(', ') }) : null,
+      row({ title: st.plan ? 'Make a new plan' : 'Make a plan', meta: 'Goal, date, days and strength', onclick: () => startOnboarding({ planOnly: true }) }))));
+  }
+
+  // AI
+  const key = h('input', { type: 'password', autocomplete: 'off', spellcheck: 'false', value: st.ai.key, placeholder: 'Paste your Gemini API key', 'aria-label': 'Gemini API key', style: { textAlign: 'left', width: '100%' } });
+  const status = h('div', { class: 'foot' }, st.ai.key ? `Model: ${st.ai.model || 'none picked'}` : 'Free key from aistudio.google.com/apikey. It stays on this device, is sent only to Google, and is left out of backups.');
+  const connect = async () => {
+    const k = key.value.trim();
+    if (!k) { update(x => { x.ai = { key: '', model: '' }; }); models = null; return; }
+    status.textContent = 'Checking the key…';
+    try {
+      models = await listModels(k);
+      const m = st.ai.model && models.some(x => x.id === st.ai.model) ? st.ai.model : pickModel(models);
+      update(x => { x.ai = { key: k, model: m }; });
+      toast('Coach connected');
+    } catch (e) { status.textContent = e.message; }
+  };
+  root.append(section('AI coach (Google Gemini)', h('div', { class: 'list' },
+    h('div', { class: 'row stack' }, key),
+    models?.length ? inputRow('Model', h('select', { onchange: e => update(x => { x.ai.model = e.target.value; }) }, ...models.map(m => h('option', { value: m.id, selected: m.id === st.ai.model }, m.label + (/flash/i.test(m.id) ? '' : ' (may not be free)'))))) : null),
+    h('div', { class: 'btn-row' }, h('button', { class: 'btn', type: 'button', onclick: connect }, st.ai.key ? 'Save and reload models' : 'Connect'),
+      st.ai.key ? h('button', { class: 'btn secondary', type: 'button', onclick: () => { update(x => { x.ai = { key: '', model: '' }; }); models = null; } }, 'Remove key') : null),
+    status));
+
+  // Data
+  root.append(section('Your data', list(
+    row({ title: 'Export backup', meta: st.profile?.lastBackup ? `Last backup ${fmtDate(st.profile.lastBackup, { year: true })}` : 'Everything lives in this browser. Save a copy now and then.', onclick: downloadBackup }),
+    row({ title: 'Import runs or a backup', onclick: importSheet }),
+    row({ title: 'Delete everything on this device', cls: 'danger-row', onclick: () => confirmSheet('Delete all data?', 'This removes your plan, runs, health data, chat and AI key from this browser. It cannot be undone unless you have a backup.', 'Delete everything', () => { reset(); location.hash = '#today'; toast('All data deleted'); }, true) })),
+    h('div', { class: 'foot' }, `${st.runs.length} runs · ${st.metrics.length} health values · stored only on this device.`)));
+
+  root.append(section('About', h('div', { class: 'card small' },
+    h('p', { style: { marginTop: 0 } }, 'Plans follow published research: about 80% easy running (Stöggl & Sperlich 2015), long runs kept within 10% of your 30-day longest (Frandsen et al. 2025), a 2-week taper with volume cut by roughly half (Bosquet et al. 2007), paces from the Daniels–Gilbert VDOT formula and zones from heart-rate reserve.'),
+    h('p', { style: { margin: 0 } }, 'Not medical advice. Stop and see a doctor for chest pain, fainting or pain that changes how you run.'),
+    h('p', { style: { margin: '8px 0 0' } }, h('a', { href: '#learn' }, 'Open the handbook')))));
+}

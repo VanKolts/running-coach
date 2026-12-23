@@ -1,0 +1,381 @@
+// Tests for the pure logic: util, science, plan, importers. No dependencies.
+// Run: node scripts/make-fixtures.mjs && node scripts/test.mjs   (or npm test)
+process.env.TZ = 'Europe/London'; // before any Date is made, so DST tests are meaningful
+
+import { readFileSync, existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+const FIX = join(ROOT, 'test', 'fixtures');
+const U = await import('../js/util.js');
+const S = await import('../js/science.js');
+const P = await import('../js/plan.js');
+const I = await import('../js/importers.js');
+
+// ---------- tiny harness ----------
+const tests = [];
+const test = (name, fn) => tests.push({ name, fn });
+function assert(cond, msg = 'assertion failed') { if (!cond) throw new Error(msg); }
+function approx(a, b, tol = 1e-6, label = '') {
+  if (a == null || !(Math.abs(a - b) <= tol)) throw new Error(`${label ? label + ': ' : ''}expected ${b} ± ${tol}, got ${a}`);
+}
+function eq(a, b, label = '') {
+  if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${label ? label + ': ' : ''}expected ${JSON.stringify(b)}, got ${JSON.stringify(a)}`);
+}
+
+// ---------- util ----------
+test('util.ymd uses local date (00:30 summer time)', () => {
+  eq(U.ymd(new Date(2026, 6, 5, 0, 30)), '2026-07-05'); // UTC would be 07-04
+  eq(U.ymd(new Date(2026, 11, 31, 23, 59)), '2026-12-31');
+});
+test('util.parseYmd/addDays across the UK DST change (2027-03-28)', () => {
+  eq(U.addDays('2027-03-27', 1), '2027-03-28');
+  eq(U.addDays('2027-03-28', 1), '2027-03-29');
+  eq(U.addDays('2027-03-27', 2), '2027-03-29');
+  eq(U.addDays('2027-03-29', -2), '2027-03-27');
+  eq(U.addDays('2027-10-30', 2), '2027-11-01'); // autumn change is 2027-10-31
+  eq(U.daysBetween('2027-03-27', '2027-03-29'), 2);
+  eq(U.daysBetween('2027-03-01', '2027-04-01'), 31);
+  eq(U.ymd(U.parseYmd('2027-03-28')), '2027-03-28');
+  eq(U.parseYmd('2027-03-28').getHours(), 12);
+});
+test('util.mondayOf', () => {
+  eq(U.mondayOf('2026-12-21'), '2026-12-21'); // a Monday
+  eq(U.mondayOf('2026-12-27'), '2026-12-21'); // Sunday
+  eq(U.mondayOf('2027-03-28'), '2027-03-22'); // DST Sunday
+  eq(U.mondayOf('2027-03-29'), '2027-03-29');
+  eq(U.nextMonday('2026-12-23'), '2026-12-28');
+  eq(U.nextMonday('2026-12-21'), '2026-12-21');
+});
+test('util.parseTime', () => {
+  eq(U.parseTime('24:50'), 1490);
+  eq(U.parseTime('1:50:46'), 6646);
+  eq(U.parseTime('24.5'), 1470);
+  eq(U.parseTime('abc'), null);
+  eq(U.parseTime(''), null);
+  eq(U.parseTime(null), null);
+  eq(U.parseTime('1:2:3:4'), null);
+  eq(U.parseTime(' 5:00 '), 300);
+});
+test('util.fmtTime / fmtPace', () => {
+  eq(U.fmtTime(1490), '24:50');
+  eq(U.fmtTime(6646), '1:50:46');
+  eq(U.fmtTime(65), '1:05');
+  eq(U.fmtTime(3600), '1:00:00');
+  eq(U.fmtTime(null), '–');
+  eq(U.fmtPace(301), '5:01/km');
+  eq(U.fmtPace(301, false), '5:01');
+  eq(U.fmtPace(0), '–');
+  eq(U.fmtDate('2026-12-17', { day: true }), 'Thu 17 Dec');
+  eq(U.fmtMins(125), '2 h 5 min');
+});
+
+// ---------- science ----------
+test('science.vdotFromRace / paces', () => {
+  const v = S.vdotFromRace(5000, 1490);
+  approx(v, 38.6, 0.2, 'vdot');
+  const p = S.paces(38.6);
+  approx(p.T, 314, 3, 'T'); approx(p.I, 289, 3, 'I'); approx(p.R, 273, 3, 'R');
+  approx(p.E[0], 415, 3, 'E slow'); approx(p.E[1], 377, 3, 'E fast');
+  assert(p.E[0] > p.E[1] && p.E[1] > p.T && p.T > p.I && p.I > p.R, 'pace ordering');
+  assert(p.M > p.HM && p.HM > p.T - 5, 'M slower than HM');
+  eq(S.vdotFromRace(0, 100), null);
+  eq(S.paces(null), null);
+});
+test('science.predictTime round trip / riegel', () => {
+  approx(S.predictTime(S.vdotFromRace(5000, 1200), 5000), 1200, 1);
+  approx(S.predictTime(S.vdotFromRace(10000, 3000), 10000), 3000, 1);
+  approx(S.riegel(5000, 1490, 21097.5), 6854, 5);
+  const v = S.vdotFromRace(5000, 1490);
+  assert(S.predictTime(v, 10000) > 2 * 1490 && S.predictTime(v, 10000) < 2.2 * 1490, '10K prediction plausible');
+});
+test('science.hrZones / zoneOf', () => {
+  const z = S.hrZones({ restHR: 60, maxHR: 200 });
+  eq(z.map(x => x.lo), [130, 144, 158, 172, 186]); // Z1 lo is 50% reserve
+  eq(z[4].hi, 200);
+  eq(z[0].hi, 143); eq(z[1].hi, 157);
+  eq(S.zoneOf(157, z), 2); eq(S.zoneOf(158, z), 3);
+  eq(S.zoneOf(100, z), 1); eq(S.zoneOf(200, z), 5);
+  eq(S.zoneOf(0, z), null); eq(S.zoneOf(150, null), null);
+  eq(S.hrZones({ restHR: 0, maxHR: 200 }), null);
+  eq(S.estimateMaxHR(17), 196);
+});
+test('science.hrZones manual mode', () => {
+  const z = S.hrZones({ zonesMode: 'manual', manualZones: [130, 150, 165, 180], maxHR: 200, restHR: 60 });
+  eq(z.map(x => [x.lo, x.hi]), [[0, 129], [130, 149], [150, 164], [165, 179], [180, 200]]);
+  eq(S.zoneOf(149, z), 2); eq(S.zoneOf(180, z), 5);
+});
+test('science.spikeFor / spikeLabel thresholds', () => {
+  eq(S.spikeLabel(0.10), null);
+  eq(S.spikeLabel(0), null);
+  eq(S.spikeLabel(null), null);
+  eq(S.spikeLabel(0.11).level, 'small');
+  eq(S.spikeLabel(0.30).level, 'small');
+  eq(S.spikeLabel(0.31).level, 'moderate');
+  eq(S.spikeLabel(1.00).level, 'moderate');
+  eq(S.spikeLabel(1.01).level, 'large');
+  const prev = { id: 'a', date: '2026-12-01', distance: 10000 };
+  const mk = d => ({ id: 'b', date: '2026-12-10', distance: d });
+  approx(S.spikeFor(mk(11100), [prev]).ratio, 0.11, 1e-9);
+  eq(S.spikeLabel(S.spikeFor(mk(13100), [prev]).ratio).level, 'moderate');
+  eq(S.spikeLabel(S.spikeFor(mk(20100), [prev]).ratio).level, 'large');
+  eq(S.spikeFor(mk(5000), [{ id: 'c', date: '2026-10-01', distance: 10000 }]), null); // older than 30 days
+  eq(S.spikeFor(mk(5000), []), null);
+});
+test('science.spikeFor: a run exactly 10% longer is NOT a spike (float edge)', () => {
+  const prev = { id: 'a', date: '2026-12-01', distance: 10000 };
+  const r = S.spikeFor({ id: 'b', date: '2026-12-10', distance: 11000 }, [prev]);
+  eq(S.spikeLabel(r.ratio), null, `11000 m after 10000 m gave ratio ${r.ratio}`);
+});
+test('science.intensitySplit with zoneSec', () => {
+  const s = S.intensitySplit([{ zoneSec: [600, 600, 300, 200, 100], duration: 1800 }], null);
+  approx(s.easy, 1200 / 1800, 1e-9); approx(s.moderate, 300 / 1800, 1e-9); approx(s.hard, 300 / 1800, 1e-9);
+  const z = S.hrZones({ restHR: 60, maxHR: 200 });
+  const s2 = S.intensitySplit([{ avgHR: 150, duration: 600 }, { avgHR: 190, duration: 600 }], z);
+  approx(s2.easy, 0.5, 1e-9); approx(s2.hard, 0.5, 1e-9);
+  eq(S.intensitySplit([], z), null);
+});
+test('science.readiness', () => {
+  const today = '2026-12-20';
+  eq(S.readiness({ metrics: [], checkins: [], niggles: [] }, today).level, 'green');
+  const red = S.readiness({ metrics: [], checkins: [], niggles: [{ pain: 5, resolved: false }] }, today);
+  eq(red.level, 'red'); assert(red.reasons.length >= 1);
+  eq(S.readiness({ metrics: [], checkins: [], niggles: [{ pain: 5, resolved: true }] }, today).level, 'green');
+  eq(S.readiness({ metrics: [], checkins: [], niggles: [{ pain: 2, resolved: false }] }, today).level, 'amber');
+  eq(S.readiness({ metrics: [], checkins: [{ date: today, legs: 4, sleep: 3, stress: 2 }], niggles: [] }, today).level, 'amber');
+  eq(S.readiness({ metrics: [], checkins: [{ date: '2026-12-10', legs: 5, sleep: 1, stress: 5 }], niggles: [] }, today).level, 'green'); // stale
+  // resting HR drift: baseline 62, last days (today back to 3 days ago) 68 -> red
+  const metrics = [];
+  for (let i = 0; i < 30; i++) metrics.push({ kind: 'rhr', date: U.addDays(today, -i), value: i <= 3 ? 68 : 62 });
+  eq(S.readiness({ metrics, checkins: [], niggles: [] }, today).level, 'red');
+});
+
+// ---------- plan ----------
+const dowOffset = d => (d + 6) % 7;
+function checkPlan(name, plan, { raceDate, level, runDays, longDay, strengthDays = [], currentLongest = 20, fitness = false }) {
+  const W = plan.weeks;
+  assert(W.length >= 1, 'no weeks');
+  const ids = new Set();
+  for (const w of W) for (const s of w.sessions) {
+    assert(!ids.has(s.id), `duplicate id ${s.id}`); ids.add(s.id);
+    assert(s.date >= w.monday && s.date <= U.addDays(w.monday, 6), `${name}: session ${s.title} on ${s.date} outside week ${w.monday}`);
+  }
+  if (!fitness) {
+    const race = W.flatMap(w => w.sessions).find(s => s.type === 'race');
+    assert(race, `${name}: no race session`);
+    eq(race.date, raceDate, `${name}: race date`);
+    const last = W[W.length - 1];
+    assert(last.sessions.some(s => s.type === 'race') && last.phase === 'taper', `${name}: last week is not a race week (phase ${last.phase})`);
+    eq(last.monday, U.mondayOf(raceDate), `${name}: last week monday`);
+  } else {
+    assert(!W.some(w => w.sessions.some(s => s.type === 'race')), 'fitness plan has a race');
+  }
+  // 10% long-run rule
+  const longMins = w => {
+    const s = w.sessions.find(x => dowOffset(U.dow(x.date)) === dowOffset(longDay) && ['long', 'long_rp', 'runwalk'].includes(x.type));
+    return s ? s.mins : null;
+  };
+  W.forEach((w, i) => {
+    const s = w.sessions.find(x => x.type === 'long' || x.type === 'long_rp');
+    if (!s) return;
+    const prev = W.slice(Math.max(0, i - 4), i).map(longMins).filter(x => x != null);
+    const base = prev.length ? Math.max(...prev) : currentLongest;
+    assert(s.mins <= base * 1.1 + 1, `${name}: week ${w.n} long run ${s.mins} min > 110% of ${base} (+1)`);
+  });
+  // hard sessions
+  for (const w of W) {
+    const hard = w.sessions.filter(s => P.HARD_TYPES.has(s.type));
+    assert(hard.length <= 2, `${name}: week ${w.n} has ${hard.length} hard sessions: ${hard.map(s => s.type)}`);
+  }
+  if (level === 'new') {
+    const all = W.flatMap(w => w.sessions).filter(s => P.HARD_TYPES.has(s.type)).map(s => s.date).sort();
+    for (let i = 1; i < all.length; i++) assert(U.daysBetween(all[i - 1], all[i]) > 1, `${name}: hard sessions on consecutive days ${all[i - 1]}, ${all[i]}`);
+  }
+  // recovery weeks lower than the week before
+  W.forEach((w, i) => { if (w.recovery && i > 0) assert(w.mins < W[i - 1].mins, `${name}: recovery week ${w.n} (${w.mins}) not lower than week ${W[i - 1].n} (${W[i - 1].mins})`); });
+  // taper lower than peak
+  const nonTaper = W.filter(w => w.phase !== 'taper');
+  if (nonTaper.length) {
+    const peakW = Math.max(...nonTaper.map(w => w.mins));
+    for (const w of W.filter(x => x.phase === 'taper')) assert(w.mins < peakW, `${name}: taper week ${w.n} (${w.mins}) not lower than peak ${peakW}`);
+  }
+  // strength never on run days
+  for (const w of W) for (const s of w.sessions) {
+    if (s.type === 'strength') assert(!runDays.includes(U.dow(s.date)), `${name}: strength on run day ${s.date}`);
+    if (s.type === 'strength' && strengthDays.length) assert(strengthDays.includes(U.dow(s.date)), `${name}: strength on ${s.date} not a chosen day`);
+  }
+  // easy runs never longer than the long run
+  for (const w of W) {
+    const l = w.sessions.find(s => s.type === 'long' || s.type === 'long_rp');
+    if (!l) continue;
+    for (const s of w.sessions.filter(x => x.type === 'easy' || x.type === 'easy_strides')) assert(s.parts[0].mins <= l.mins, `${name}: week ${w.n} easy run ${s.parts[0].mins} > long ${l.mins}`);
+  }
+  const peak = Math.max(...W.map(w => longMins(w) || 0));
+  console.log(`    ${name}: ${W.length} weeks, peak long run ${plan.peakLong} min (max long-day session ${peak}), easy share ${(plan.easyShare * 100).toFixed(0)}%${plan.warnings.length ? ', warnings: ' + plan.warnings.length : ''}`);
+}
+
+const PLANS = {
+  half: { input: { goal: { type: 'half', date: '2027-05-16' }, start: '2026-12-21', level: 'returning', runDays: [2, 4, 6, 0], longDay: 0, qualityDay: 2, strengthDays: [1, 5], currentLongest: 25, typicalRun: 25 }, raceDate: '2027-05-16' },
+  newbie5k: { input: { goal: { type: '5k', date: '2027-03-13' }, start: '2026-12-21', level: 'new', runDays: [1, 3, 6], longDay: 6, strengthDays: [], currentLongest: 5, typicalRun: 10 }, raceDate: '2027-03-13' },
+  marathon: { input: { goal: { type: 'marathon', date: '2027-06-20' }, start: '2026-12-21', level: 'regular', runDays: [1, 2, 4, 6, 0], longDay: 0, qualityDay: 2, strengthDays: [3], currentLongest: 60, typicalRun: 40 }, raceDate: '2027-06-20' },
+  fitness: { input: { goal: { type: 'fitness' }, start: '2026-12-21', level: 'returning', runDays: [2, 4, 6], longDay: 6, strengthDays: [1], currentLongest: 25, typicalRun: 25 }, fitness: true },
+  tenk4: { input: { goal: { type: '10k', date: '2027-01-17' }, start: '2026-12-21', level: 'regular', runDays: [2, 4, 6, 0], longDay: 0, qualityDay: 2, strengthDays: [], currentLongest: 50, typicalRun: 35 }, raceDate: '2027-01-17', short: true },
+};
+for (const [key, c] of Object.entries(PLANS)) {
+  test(`plan: ${key}`, () => {
+    const plan = P.generatePlan(c.input);
+    checkPlan(key, plan, { raceDate: c.raceDate, level: c.input.level, runDays: c.input.runDays, longDay: c.input.longDay, strengthDays: c.input.strengthDays, currentLongest: c.input.currentLongest, fitness: c.fitness });
+    if (c.short) assert(plan.warnings.some(w => /short plan/.test(w)), 'expected a short-plan warning');
+  });
+}
+test('plan: deterministic apart from ids, and rejects bad input', () => {
+  const strip = p => JSON.stringify(p.weeks.map(w => w.sessions.map(({ id, ...s }) => s)));
+  eq(strip(P.generatePlan(PLANS.half.input)), strip(P.generatePlan(PLANS.half.input)));
+  let threw = false;
+  try { P.generatePlan({ ...PLANS.half.input, runDays: [2] }); } catch { threw = true; }
+  assert(threw, 'one run day should throw');
+  threw = false;
+  try { P.generatePlan({ ...PLANS.half.input, goal: { type: 'half', date: '2026-11-01' } }); } catch { threw = true; }
+  assert(threw, 'race before start should throw');
+});
+
+// ---------- importers ----------
+const fileOf = (name, ...bytes) => new File(bytes, name);
+const zipBuf = existsSync(join(FIX, 'export.zip')) ? readFileSync(join(FIX, 'export.zip')) : null;
+const byDate = (runs, d) => runs.find(r => r.date === d);
+
+test('importers.appleDate', () => {
+  eq(I.appleDate('2026-12-17 16:01:02 +0000'), Date.parse('2026-12-17T16:01:02Z'));
+  eq(I.appleDate('2026-07-01 10:00:00 +0100'), Date.parse('2026-07-01T09:00:00Z'));
+  eq(I.appleDate(null), null);
+});
+test('importers.openZip lists entries and reads text', async () => {
+  assert(zipBuf, 'run scripts/make-fixtures.mjs first');
+  const z = await I.openZip(fileOf('export.zip', zipBuf));
+  eq([...z.entries.keys()].sort(), ['apple_health_export/export.xml', 'apple_health_export/workout-routes/route_2026-12-17_4.01pm.gpx']);
+  const gpx = await z.text('apple_health_export/workout-routes/route_2026-12-17_4.01pm.gpx');
+  assert(gpx.startsWith('<?xml') && gpx.includes('</gpx>'), 'gpx text');
+  const xml = await z.text('apple_health_export/export.xml');
+  assert(xml.includes('<HealthData') && xml.trim().endsWith('</HealthData>'), 'xml text');
+});
+function checkImport(res) {
+  eq(res.runs.length, 3, 'run count (cycling must be ignored)');
+  const five = byDate(res.runs, '2026-12-17'), six = byDate(res.runs, '2026-12-10'), mi = byDate(res.runs, '2026-12-13');
+  assert(five && six && mi, 'runs on expected dates');
+  eq(five.distance, 5010); approx(five.duration, 1490, 1); eq(five.avgHR, 196); eq(five.maxHR, 204); eq(five.elevGain, 18); eq(five.kcal, 350);
+  eq(five.indoor, false); eq(five.source, 'apple');
+  eq(six.distance, 6400, 'old-format distance'); approx(six.duration, 38.5 * 60, 1);
+  eq(mi.distance, Math.round(6.2 * 1.609344 * 1000), 'miles converted'); approx(mi.duration, 62.25 * 60, 1);
+  assert(res.runs.every(r => !('_routePath' in r) && !('_startMs' in r)), 'private fields removed');
+  const m = (kind, date) => res.metrics.find(x => x.kind === kind && x.date === date)?.value;
+  const rhr = res.metrics.filter(x => x.kind === 'rhr');
+  eq(rhr.length, 20, 'rhr days');
+  for (let i = 0; i < 20; i++) {
+    const d = new Date(Date.UTC(2026, 10, 28 + i)).toISOString().slice(0, 10);
+    eq(m('rhr', d), 61 + (i * 5) % 6, 'rhr ' + d);
+  }
+  eq(m('hrv', '2026-12-17'), 62, 'hrv mean'); // 58, 62, 66
+  eq(m('vo2', '2026-12-16'), 39.2); eq(m('weight', '2026-12-16'), 71.8);
+  eq(m('sleep', '2026-12-15'), 6); eq(m('sleep', '2026-12-16'), 6.5); eq(m('sleep', '2026-12-17'), 7.5); // InBed excluded
+  eq(res.metrics.filter(x => x.kind === 'sleep').length, 3);
+}
+test('importers.importAppleHealth (zip, detail:false)', async () => {
+  assert(zipBuf, 'run scripts/make-fixtures.mjs first');
+  checkImport(await I.importAppleHealth(fileOf('export.zip', zipBuf), { detail: false }));
+});
+test('importers.importAppleHealth (raw export.xml gives the same result)', async () => {
+  const a = await I.importAppleHealth(fileOf('export.zip', zipBuf), { detail: false });
+  const b = await I.importAppleHealth(fileOf('export.xml', readFileSync(join(FIX, 'export.xml'))), { detail: false });
+  checkImport(b);
+  const norm = r => JSON.stringify(r.runs.map(({ id, ...x }) => x));
+  eq(norm(b), norm(a));
+  eq(JSON.stringify(b.metrics), JSON.stringify(a.metrics));
+});
+test('importers.importAppleHealth `since` filter', async () => {
+  const res = await I.importAppleHealth(fileOf('export.zip', zipBuf), { detail: false, since: '2026-12-15' });
+  eq(res.runs.map(r => r.date), ['2026-12-17']);
+  assert(res.metrics.every(m => m.date >= '2026-12-15'), 'old metrics leaked');
+  eq(res.metrics.filter(m => m.kind === 'rhr').length, 3);
+  eq(res.metrics.filter(m => m.kind === 'weight').length, 1);
+});
+test('importers.importAppleHealth detail:true', async () => {
+  if (!globalThis.DOMParser) { console.log('    skipped (browser only): needs DOMParser for the route GPX'); return; }
+  const res = await I.importAppleHealth(fileOf('export.zip', zipBuf), { detail: true });
+  const five = byDate(res.runs, '2026-12-17');
+  assert(five.samples.length > 50 && five.route.length > 20 && five.splits.length >= 5, 'detail missing');
+  eq(five.distance, 5010);
+});
+test('importers.parseGpxPoints rejects a route without times', async () => {
+  if (!globalThis.DOMParser) { console.log('    skipped (browser only): needs DOMParser'); return; }
+  let msg = null;
+  try { I.parseGpxPoints(readFileSync(join(FIX, 'route-no-times.gpx'), 'utf8')); } catch (e) { msg = e.message; }
+  assert(msg && /no times|route/i.test(msg), 'should reject, got ' + msg);
+});
+
+// GPX processing without DOMParser: read the fixtures with a regex, feed runFromPoints.
+function ptsFromGpx(text) {
+  const out = [];
+  for (const m of text.matchAll(/<trkpt (?:lat="([^"]+)" lon="([^"]+)"|lon="([^"]+)" lat="([^"]+)")>([\s\S]*?)<\/trkpt>/g)) {
+    const lat = parseFloat(m[1] ?? m[4]), lon = parseFloat(m[2] ?? m[3]), body = m[5];
+    const t = body.match(/<time>([^<]+)<\/time>/), e = body.match(/<ele>([^<]+)<\/ele>/), h = body.match(/<gpxtpx:hr>([^<]+)</);
+    out.push({ lat, lon, time: t ? Date.parse(t[1]) : null, ele: e ? parseFloat(e[1]) : null, hr: h ? parseFloat(h[1]) : null });
+  }
+  return out;
+}
+test('importers.runFromPoints on the Apple route fixture (splits 5:01 5:01 4:52 5:11 4:46)', async () => {
+  const z = await I.openZip(fileOf('export.zip', zipBuf));
+  const pts = ptsFromGpx(await z.text('apple_health_export/workout-routes/route_2026-12-17_4.01pm.gpx'));
+  assert(pts.length > 1400, 'points parsed: ' + pts.length);
+  const r = I.runFromPoints(pts, null, { source: 'apple' });
+  approx(r.distance, 5010, 15, 'distance');
+  eq(r.date, '2026-12-17');
+  const want = [300, 303, 290, 309, 288];
+  want.forEach((s, i) => approx(r.splits[i].sec, s, 2.5, 'split ' + (i + 1)));
+  assert(r.splits.length === 5 || (r.splits.length === 6 && r.splits[5].km < 0.1), 'splits: ' + r.splits.length);
+  assert(r.elevGain >= 12 && r.elevGain <= 26, 'elevGain ' + r.elevGain);
+  assert(r.samples.length <= 402 && r.route.length <= 200, 'downsampled');
+});
+test('importers.runFromPoints on the Garmin-style fixture with HR', () => {
+  const pts = ptsFromGpx(readFileSync(join(FIX, 'run-with-hr.gpx'), 'utf8'));
+  eq(pts.length, 721);
+  const r = I.runFromPoints(pts, null, {});
+  approx(r.distance, 10000, 60, 'distance'); approx(r.duration, 3600, 0.5);
+  assert(r.avgHR >= 145 && r.avgHR <= 158 && r.maxHR >= 160 && r.maxHR <= 170, `hr ${r.avgHR}/${r.maxHR}`);
+  assert(r.splits.length >= 10, 'splits ' + r.splits.length);
+  r.splits.slice(0, 10).forEach(s => approx(s.sec, 360, 40, 'split time'));
+});
+test('importers.runFromPoints merges separate HR samples', () => {
+  const t0 = Date.parse('2026-12-01T10:00:00Z');
+  const pts = Array.from({ length: 61 }, (_, i) => ({ time: t0 + i * 1000, lat: 51.5, lon: -0.1 + i * 3 / 111194.93 / Math.cos(51.5 * Math.PI / 180), ele: null, hr: null }));
+  const hrs = [0, 20, 40, 60].map(s => ({ time: t0 + s * 1000, hr: 120 + s }));
+  const r = I.runFromPoints(pts, hrs, {});
+  eq(r.samples[0].hr, 120); eq(r.samples[60].hr, 180);
+  eq(r.elevGain, null);
+});
+test('importers.splitsFrom on synthetic samples', () => {
+  // 4 m/s for 1 km (250 s), then 5 m/s for 1 km (200 s), then 500 m at 2.5 m/s (200 s)
+  const samples = [];
+  for (let t = 0; t <= 650; t += 10) {
+    let d;
+    if (t <= 250) d = t * 4; else if (t <= 450) d = 1000 + (t - 250) * 5; else d = 2000 + (t - 450) * 2.5;
+    samples.push({ t, d, hr: t <= 250 ? 140 : 160 });
+  }
+  const sp = I.splitsFrom(samples);
+  eq(sp.length, 3);
+  approx(sp[0].sec, 250, 0.01); approx(sp[1].sec, 200, 0.01); approx(sp[2].sec, 200, 0.01);
+  eq(sp[0].km, 1); approx(sp[2].km, 0.5, 0.01);
+  eq(sp[0].hr, 140);
+  eq(I.splitsFrom([]), []);
+  eq(I.splitsFrom([{ t: 0, d: null, hr: 100 }]), []);
+});
+
+// ---------- run ----------
+let pass = 0, fail = 0;
+const failures = [];
+for (const t of tests) {
+  try { await t.fn(); pass++; console.log('✓ ' + t.name); }
+  catch (e) { fail++; failures.push({ name: t.name, e }); console.log('✗ ' + t.name + '\n    ' + (e.message || e)); }
+}
+console.log(`\n${pass} passed, ${fail} failed, ${tests.length} total`);
+process.exit(fail ? 1 : 0);

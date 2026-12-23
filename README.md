@@ -1,0 +1,78 @@
+# Run Coach
+
+A running coach that works from your own data. It builds training plans from published research, imports your Apple Watch runs and health data, analyses every run, projects how fast you could get, and has an AI coach (Google Gemini, free tier) that follows a written rulebook instead of making things up.
+
+Plain HTML, CSS and JavaScript modules: no build step, no server, no account. Everything is stored in your browser on your own device.
+
+## What it does
+
+**Today:** the session for today with your paces and heart-rate zones filled in, a readiness traffic light (resting heart rate, sleep, soreness, pain in one spot), the week at a glance, and things your data says (zones too low, easy runs too hard, a missed-runs rebuild, ready for one more run a week, backup reminder).
+
+**Plan:** plans for Couch to 5K, a comeback after a break, a base-building block, a busy-season maintenance block, 5K, 10K, 10 miles, half marathon, marathon and 50K. Every plan:
+
+- keeps about 80% of running time easy (Stöggl & Sperlich 2015; Silva Oliveira 2024)
+- never makes a single run more than 10% longer than your longest in the last 30 days (Frandsen et al., BJSM 2025)
+- has a lighter week every fourth week, at most two hard sessions a week, never back to back
+- tapers for about two weeks with volume cut by roughly half and intensity kept (Bosquet et al. 2007)
+- uses run/walk for new runners, and time trials every four weeks that update your paces
+- can include two short strength sessions a week, with starting dumbbell weights from your body weight and your dumbbell steps, and no hops if you have no soft ground
+
+Tick sessions off, move them within the week, rebuild from this week after missed runs, or print the plan (with your running history on top) to PDF.
+
+**Log:** every run with splits, time in each zone, heart-rate and pace graphs, the route, and what the numbers say:
+
+- pacing analysis from the splits (where you surged and paid for it, how much even pacing would have saved, a pacing plan for next time)
+- a distance spike warning against your 30-day longest run
+- efficiency factor (speed per heartbeat) and aerobic decoupling
+- a comparison with your best similar run: fitness, hills, pacing and time apart ("was it a bad day?")
+- your history: runs per year, most consistent stretch, breaks, best 5K
+
+**Progress:**
+
+- Training: distance per week, easy vs hard split, the long-run limit, efficiency trend, shoe mileage
+- Health: resting heart rate, HRV, Apple VO₂max, sleep, weight, open niggles
+- Predictions: equivalent race times, a 2½-year 5K projection (realistic, everything-right and likely range) with your tests plotted against it, what to expect at each coming time trial, A/B/C race goals with time-trial checkpoints, and "could I run X by Y?"
+- Zones: heart-rate reserve zones, and a zone check that spots a maximum set too low (the usual reason a watch says "zone 5" all run)
+
+**Coach:** Gemini with your plan, runs, zones, health data and the app's own analyses in every request, plus the rulebook in [js/rulebook.js](js/rulebook.js): safety and red flags, intensity, zones, paces, load, readiness, session types, racing, fuelling, strength, young athletes, data interpretation and what the coach must not do. It must quote your numbers and mark anything beyond the rules as an estimate. No key? Copy the same prompt into any chat assistant.
+
+**Learn:** a 31-article handbook (how the plan works, session types, zones, the 10% rule, pacing a 5K, tapering, soreness vs pain, sleep, fuelling, cold air, shoes and more), with sources.
+
+## Getting your Apple Watch data in
+
+On your iPhone: **Health** app → your picture (top right) → **Export All Health Data** → **Save to Files**. In the app: **Log → Import → Choose export file** and pick `export.zip`. It is read on the device; nothing is uploaded. Tick "Heart rate, routes and form" to get time in zones, splits, routes, cadence, ground contact time and vertical oscillation.
+
+Single runs can also come in as GPX files (Strava, Garmin, exporter apps), or be typed in by hand.
+
+## The AI coach
+
+1. Get a free API key at [aistudio.google.com/apikey](https://aistudio.google.com/apikey).
+2. Paste it in **Settings → AI coach** and press **Connect**. The app picks a Flash model (free tier).
+
+The key is kept in this browser only, sent only to Google in a request header, and left out of backup files.
+
+## Your data
+
+Everything lives in `localStorage` on the device you use. **Settings → Export backup** saves a JSON file; load it on another device with **Log → Import → Backup file**. The `private/` folder is ignored by git: keep personal backups there.
+
+## Running it
+
+```bash
+npm run serve
+```
+
+Then open http://localhost:8132. Tests:
+
+```bash
+node scripts/make-fixtures.mjs && npm test
+```
+
+## How the numbers are worked out
+
+- **Fitness (VDOT)** from a race or time trial with the Daniels–Gilbert equations; training paces from fractions of VDOT (easy 62–70%, threshold 88%, interval 97.5%, repetition 105%).
+- **Zones** on heart-rate reserve (Karvonen) at 50/60/70/80/90%, or set by hand.
+- **Projection:** VDOT(t) = V₀ + A(1 − e^(−t/τ)) with weeks as t; headroom A shrinks as you get fitter, τ is 108 weeks (realistic) or 78 (everything right), adjusted for runs per week. A planning estimate: people respond very differently to the same training, so your time trials matter more than the line.
+- **Race goals:** the projection at race day, plus about 2% for a first half marathon and 5% for a first marathon.
+- **Readiness:** resting heart rate 3+ bpm over your 6-week normal (amber), 5+ for 3 days (red), poor sleep, heavy legs, high stress, or pain in one spot.
+
+Not medical advice. Stop and see a doctor for chest pain, fainting, or pain that changes how you run.
