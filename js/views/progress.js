@@ -47,7 +47,7 @@ export function render(root, params) {
   root.append(holder);
   const draw = () => {
     holder.replaceChildren();
-    if (tab === 'runs') { training(holder, st); runsList(holder, params[0] === 'runs' && params[1] ? [params[1]] : []); }
+    if (tab === 'runs') { training(holder, st); if (st.runs.length) runsList(holder, params[0] === 'runs' && params[1] ? [params[1]] : []); }
     else ({ effort: effortTabFull, fitness: predict, health })[tab]?.(holder, st);
     params = [];
     if (!matchMedia('(prefers-reduced-motion: reduce)').matches) holder.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200 });
@@ -70,7 +70,7 @@ function training(el, st) {
       h('div', { class: 'big-num' }, h('b', {}, String(yearRuns.length)), h('span', {}, ' runs'), h('div', { class: 'small muted' }, 'in the last year'))),
     expandable('Consistency', o => consistencyMap(st.runs, { today, cell: o.full ? 22 : undefined }), { note: 'Hold a day to see it. Swipe sideways for earlier weeks.' }),
     h('div', { class: 'cmap-key', 'aria-hidden': 'true' }, 'less ', ...['', 'l1', 'l2', 'l3', 'l4'].map(c => h('i', { class: 'cmap-keyi ' + c, style: { background: { '': 'var(--fill)', l1: 'var(--z1)', l2: 'var(--z2)', l3: 'var(--z3)', l4: 'var(--navy)' }[c] } })), ' more')),
-    streak.best >= 2 ? h('div', { class: 'foot' }, `Best streak: ${streak.best} weeks.`) : null));
+    streak.best >= 2 && streak.best > streak.weeks ? h('div', { class: 'foot' }, `Best streak: ${streak.best} weeks.`) : null));
 
   // Trends: the last 4 weeks against the 12 before.
   const tr = trends(st.runs, today);
@@ -228,7 +228,7 @@ function predict(el, st) {
   const b = pr.baseline;
   const now5 = predictTime(b.vdot, 5000);
   el.append(isec('If you raced today', ['Equivalent times from the Daniels–Gilbert formula, from your best recent hard effort.', 'Longer races assume you have done the training for them.'], h('div', { class: 'card' },
-    h('div', { class: 'stats tight' },
+    h('div', { class: 'stats tight predict-grid' },
       h('div', { class: 'stat' }, h('div', { class: 'k' }, 'Fitness (VDOT)'), h('div', { class: 'v' }, b.vdot.toFixed(1)), h('div', { class: 'u' }, b.run ? `from ${fmtDate(b.date, { year: true })}${b.adjusted ? ', pacing-adjusted' : ''}` : 'from your profile')),
       ...[[5000, '5K'], [10000, '10K'], [21097.5, 'Half'], [42195, 'Marathon']].map(([d, l]) => h('div', { class: 'stat' }, h('div', { class: 'k' }, l), h('div', { class: 'v' }, fmtTime(predictTime(b.vdot, d))), h('div', { class: 'u' }, fmtPace(predictTime(b.vdot, d) / (d / 1000)))))),
     b.adjusted ? h('p', { class: 'small muted', style: { margin: '8px 0 0' } }, `Pacing-adjusted (VDOT ${b.rawVdot.toFixed(1)} as run).`) : null)));

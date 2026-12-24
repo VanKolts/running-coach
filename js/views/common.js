@@ -193,6 +193,8 @@ export function openRun(id) {
         pace ? h('div', {}, h('b', {}, fmtPace(pace, false)), h('span', {}, 'per km')) : null,
         r.avgHR ? h('div', {}, h('b', {}, String(r.avgHR)), h('span', {}, zn ? `bpm · zone ${zn}` : 'bpm avg')) : null),
       extra.length ? h('div', { class: 'rh-extra' }, extra.join(' · ')) : null));
+    const story = runStory(r, st, session, zs, z);
+    if (story) kids.push(h('p', { class: 'run-story' }, story));
     if (r.notes) kids.push(h('blockquote', { class: 'run-note' }, r.notes));
 
     // How it went: against the plan, the effort it cost, and how it felt.
@@ -273,6 +275,32 @@ export function openRun(id) {
       } }, 'Delete')));
     return h('div', {}, ...kids);
   });
+}
+
+// One or two plain sentences about a run, worked out on the phone: what kind of run it
+// was by heart rate, and anything notable (longest in a while, easy run run too hard).
+export function runStory(r, st, session, zs, z) {
+  const out = [];
+  let kind = null;
+  const cover = zs ? zs.reduce((a, b) => a + b, 0) / (r.duration || 1) : 0;
+  if (zs && (cover < 0.5 || cover > 1.25)) zs = null; // samples that don't match the run
+  if (r.kind === 'race' || r.kind === 'time trial') kind = r.kind === 'race' ? 'A race' : 'A time trial';
+  else if (zs) {
+    const t = zs.reduce((a, b) => a + b, 0) || 1, easy = (zs[0] + zs[1]) / t, hard = (zs[3] + zs[4]) / t;
+    kind = hard >= 0.4 ? 'A hard effort' : easy >= 0.75 ? 'An easy run' : easy >= 0.4 ? 'A steady run' : 'A solid workout';
+    if (session && !HARD_TYPES.has(session.type) && easy < 0.6) out.push(`Only ${Math.round(easy * 100)}% of it was in zones 1\u20132: slow down a little next time to keep easy days easy.`);
+  } else if (r.avgHR && z && !kind) {
+    const zn = zoneOf(r.avgHR, z);
+    kind = zn >= 4 ? 'A hard effort' : zn <= 2 ? 'An easy run' : 'A steady run';
+  }
+  if (r.distance) {
+    const before = st.runs.filter(x => x.id !== r.id && x.date < r.date && x.distance);
+    const longer = before.filter(x => x.distance >= r.distance).sort((a, b) => b.date.localeCompare(a.date))[0];
+    if (!longer && before.length >= 3) out.unshift('Your longest run yet.');
+    else if (longer) { const w = Math.floor(daysBetween(longer.date, r.date) / 7); if (w >= 4) out.unshift(`Your longest run in ${w} weeks.`); }
+  }
+  if (!kind && !out.length) return null;
+  return [kind ? kind + '.' : null, ...out].filter(Boolean).join(' ');
 }
 
 // ---------- saved routes ----------

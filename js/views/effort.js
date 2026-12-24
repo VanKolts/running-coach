@@ -3,7 +3,7 @@
 import { get, update } from '../store.js';
 import { h, row, section, list, sheet, barChart, expandable, icon } from '../ui.js';
 import { haptic } from '../native.js';
-import { runEffort, weeklyEffort, effortVerdict, RPE_WORDS } from '../effort.js';
+import { runEffort, weeklyEffort, effortVerdict, RPE_WORDS, estimateRpe } from '../effort.js';
 import { fmtDate, fmtTime, ymd, daysBetween, parseYmd } from '../util.js';
 import { openRun } from './common.js';
 
@@ -18,7 +18,14 @@ const VERDICT = {
 export function effortTab(el, st) {
   const today = ymd();
   const v = effortVerdict(st, today);
-  const [tone, title, text] = VERDICT[v.level];
+  let [tone, title, text] = VERDICT[v.level];
+  // A jump the plan asked for (this week within 15% of it) is the plan building, not a
+  // mistake: say so, in orange, and keep the warning about easy runs.
+  const onPlan = v.cur?.planned && v.cur.pts <= v.cur.planned * 1.15;
+  if (onPlan && (v.level === 'too much' || v.level === 'high')) {
+    tone = 'orange'; title = 'A step up, as planned';
+    text = 'More than your last four weeks, but it is what the plan asks. Keep easy runs truly easy and sleep well this week.';
+  }
   const max = Math.max(v.hi || 0, v.last7, 1) * 1.25;
   const pct = x => Math.min(100, x / max * 100) + '%';
   el.append(h('div', { class: 'effort-hero tone-' + tone },
@@ -59,16 +66,18 @@ function explain() {
 // The 1–10 rating, as one row of buttons with the word for the chosen number.
 export function rateRow(runId, { onDone } = {}) {
   const run = get().runs.find(r => r.id === runId);
-  const word = h('div', { class: 'rpe-word' }, run?.rpe ? `${run.rpe}: ${RPE_WORDS[run.rpe]}` : 'How hard did it feel?');
+  const guess = run && !run.rpe ? estimateRpe(run, get().profile) : null;
+  const word = h('div', { class: 'rpe-word' }, run?.rpe ? `${run.rpe}: ${RPE_WORDS[run.rpe]}` : 'How hard did it feel?',
+    guess ? h('span', { class: 'rpe-guess' }, ` Heart rate says about ${guess}.`) : null);
   const btns = [];
   const set = n => {
     update(x => { const r = x.runs.find(q => q.id === runId); if (r) r.rpe = n; });
-    btns.forEach((b, i) => b.classList.toggle('on', i + 1 === n));
+    btns.forEach((b, i) => { b.classList.toggle('on', i + 1 === n); b.classList.remove('guess'); });
     word.textContent = `${n}: ${RPE_WORDS[n]}`;
     haptic('selection');
     onDone?.(n);
   };
-  for (let n = 1; n <= 10; n++) btns.push(h('button', { class: 'rpe-b r' + n + (run?.rpe === n ? ' on' : ''), type: 'button', 'aria-label': `${n}, ${RPE_WORDS[n]}`, onclick: () => set(n) }, n));
+  for (let n = 1; n <= 10; n++) btns.push(h('button', { class: 'rpe-b r' + n + (run?.rpe === n ? ' on' : '') + (guess === n ? ' guess' : ''), type: 'button', 'aria-label': `${n}, ${RPE_WORDS[n]}`, onclick: () => set(n) }, n));
   return h('div', { class: 'rpe' }, word, h('div', { class: 'rpe-row' }, ...btns));
 }
 

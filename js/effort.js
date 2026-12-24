@@ -54,6 +54,16 @@ export function runEffort(run, profile) {
   return { pts: Math.round(pts), from: [hr != null ? 'heart rate' : pace != null ? 'pace' : null, felt != null ? 'your rating' : null].filter(Boolean) };
 }
 
+/** What heart rate (or pace) says the run felt like on the 1–10 scale: the rating
+ *  whose weight matches the measured points per minute. Null without either. */
+export function estimateRpe(run, profile) {
+  const zones = hrZones(profile || {});
+  const m = hrPoints(run, zones) ?? pacePoints(run, profile?.vdot);
+  if (m == null || !run.duration) return null;
+  const w = m / (run.duration / 60);
+  return Math.max(1, Math.min(10, Math.round(Math.log(w / 0.75) / Math.log(1.26))));
+}
+
 /** Planned points for a session, from its minutes and hard minutes. */
 export function plannedEffort(s) {
   if (s.noRun) return s.type === 'strength' ? 25 : 0;

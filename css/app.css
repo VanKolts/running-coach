@@ -956,7 +956,7 @@ span.tick-btn { cursor: default; }
 .eh-v b { font-family: var(--num); font-size: 44px; line-height: 1.05; margin-right: 6px; }
 .eh-v span { color: var(--muted); font-size: 15px; }
 .eh-gauge { position: relative; height: 14px; border-radius: 7px; background: var(--fill); margin: 14px 0 4px; overflow: hidden; }
-.eh-band { position: absolute; top: 0; bottom: 0; background: color-mix(in srgb, #2c9a52 28%, transparent); }
+.eh-band { position: absolute; top: 0; bottom: 0; z-index: 1; border-left: 2px solid #2c9a52; border-right: 2px solid #2c9a52; background: color-mix(in srgb, #2c9a52 22%, transparent); }
 .eh-fill { position: absolute; left: 0; top: 3px; bottom: 3px; border-radius: 4px; margin-left: 3px; background: var(--tone, #2c9a52); max-width: calc(100% - 6px); transition: width .8s var(--spring); }
 .eh-scale { position: relative; height: 16px; font-size: 11px; color: var(--muted); }
 .eh-scale span { position: absolute; transform: translateX(-50%); } .eh-scale span:first-child { transform: none; left: 0; }
@@ -1049,3 +1049,11 @@ html { touch-action: manipulation; }
 /* Routes list */
 .route-thumb { width: 44px; height: 44px; border-radius: 10px; background: var(--fill); display: grid; place-items: center; overflow: hidden; flex: none; }
 .route-thumb svg { width: 38px; height: 38px; }
+.predict-grid > :first-child { grid-column: 1 / -1; }
+
+.rpe-guess { font-weight: 400; font-size: 14px; color: var(--muted); }
+.hero .rpe-guess { color: rgba(255, 255, 255, .7); }
+.rpe-b.guess { box-shadow: inset 0 0 0 2px var(--tint); }
+.hero .rpe-b.guess { box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .7); }
+
+.run-story { margin: 12px 2px 4px; font-size: 16px; line-height: 1.45; }
