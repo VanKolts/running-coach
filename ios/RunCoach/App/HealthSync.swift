@@ -17,7 +17,8 @@ final class HealthSync {
         HKQuantityType(.stepCount), HKQuantityType(.runningStrideLength), HKQuantityType(.runningVerticalOscillation),
         HKQuantityType(.runningGroundContactTime), HKQuantityType(.runningPower),
         HKQuantityType(.restingHeartRate), HKQuantityType(.heartRateVariabilitySDNN), HKQuantityType(.vo2Max),
-        HKQuantityType(.bodyMass), HKCategoryType(.sleepAnalysis),
+        HKQuantityType(.bodyMass), HKQuantityType(.height), HKCategoryType(.sleepAnalysis),
+        HKCharacteristicType(.dateOfBirth), HKCharacteristicType(.biologicalSex),
     ]
 
     func authorize() async throws {
@@ -98,6 +99,28 @@ final class HealthSync {
                                             options: [.cumulativeSum, .separateBySource])
         guard let stats = try? await q.result(for: store), let sources = stats.sources else { return nil }
         return sources.compactMap { stats.sumQuantity(for: $0)?.doubleValue(for: .count()) }.max()
+    }
+
+    // MARK: About you (set once in the Health app)
+
+    /// Date of birth, sex and height, if you've filled them in and allowed access.
+    func profile() async -> [String: Any] {
+        var out: [String: Any] = [:]
+        if let dob = try? store.dateOfBirthComponents(), let y = dob.year, let m = dob.month, let d = dob.day {
+            out["birthDate"] = String(format: "%04d-%02d-%02d", y, m, d)
+        }
+        if let sex = try? store.biologicalSex().biologicalSex {
+            switch sex {
+            case .female: out["sex"] = "female"
+            case .male: out["sex"] = "male"
+            default: break
+            }
+        }
+        if let h = try? await HKSampleQueryDescriptor(predicates: [.quantitySample(type: HKQuantityType(.height))],
+                                                      sortDescriptors: [SortDescriptor(\.startDate, order: .reverse)], limit: 1).result(for: store).first {
+            out["heightCm"] = (h.quantity.doubleValue(for: .meterUnit(with: .centi))).rounded()
+        }
+        return out
     }
 
     // MARK: Daily health values

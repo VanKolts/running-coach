@@ -5,6 +5,7 @@ import { listModels, pickModel } from '../ai.js';
 import { downloadBackup, importSheet } from './common.js';
 import { applyTheme } from '../theme.js';
 import { native, call, syncWatch } from '../native.js';
+import { refreshProfile } from '../fromhealth.js';
 import { syncHealth } from './common.js';
 import { startOnboarding } from './onboarding.js';
 import { ymd, fmtDate, fmtTime, fmtPace, parseTime } from '../util.js';
@@ -42,11 +43,16 @@ export function render(root) {
 
   const set = (k, parse = v => v) => e => { const v = parse(e.target.value); update(x => { x.profile = x.profile || {}; x.profile[k] = v; }); };
   const num = v => { const n = parseFloat(v); return isFinite(n) && n > 0 ? n : null; };
+  // In the app, age, weight and heart rates follow Apple Health. Typing a value makes it
+  // yours (Health stops updating it); clearing the box hands it back to Health.
+  const fromHealth = k => native && st.sync?.health && !p.manual?.[k];
+  const setHk = (k, extra) => e => { const v = num(e.target.value); update(x => { x.profile[k] = v; x.profile.manual = { ...(x.profile.manual || {}), [k]: v != null }; extra?.(x); if (v == null) refreshProfile(x, x.health || {}); }); };
+  const hint = (k, web) => fromHealth(k) ? 'From Apple Health, kept up to date' : native && p.manual?.[k] ? 'Set by you. Clear it to use Apple Health again.' : web;
 
   if (st.profile) {
     root.append(section('You', list(
-      inputRow('Age', h('input', { type: 'number', value: p.age || '', onchange: set('age', num) })),
-      inputRow('Weight', h('input', { type: 'number', step: '0.1', value: p.weight || '', placeholder: 'kg', onchange: set('weight', num) })),
+      inputRow('Age', h('input', { type: 'number', value: p.age || '', onchange: setHk('age') }), native ? hint('age') : null),
+      inputRow('Weight', h('input', { type: 'number', step: '0.1', value: p.weight || '', placeholder: 'kg', onchange: setHk('weight') }), native ? hint('weight') : null),
       inputRow('Level', h('select', { onchange: set('level') }, ...[['new', 'New to running'], ['returning', 'Coming back'], ['regular', 'Running regularly']].map(([v, t]) => h('option', { value: v, selected: p.level === v }, t))))),
       section('About me (the coach reads this)', h('div', { class: 'list' }, h('div', { class: 'row stack' }, h('textarea', { rows: 4, 'aria-label': 'about me', placeholder: 'e.g. walk 9 km a day, run alone, cold air makes my chest tight, adjustable dumbbells, no injuries', onchange: set('notes') }, p.notes || '')))),
     ));
@@ -55,8 +61,8 @@ export function render(root) {
     const z = hrZones(p);
     const zl = h('div', { class: 'foot' }, z ? 'Zones: ' + z.map((x, i) => `Z${i + 1} ${i === 0 && x.lo === 0 ? '<' + (x.hi + 1) : `${x.lo}–${x.hi}`}`).join(' · ') : 'Add resting and max heart rate to get zones.');
     root.append(section('Heart rate', list(
-      inputRow('Resting', h('input', { type: 'number', value: p.restHR || '', placeholder: 'bpm', onchange: set('restHR', num) }), 'Health → Heart → Resting Heart Rate'),
-      inputRow('Maximum', h('input', { type: 'number', value: p.maxHR || '', placeholder: 'bpm', onchange: e => update(x => { x.profile.maxHR = num(e.target.value); x.profile.maxEstimated = false; }) }), p.maxEstimated ? `Estimated from age (${estimateMaxHR(p.age || 30)}). Replace with your real peak.` : 'Highest seen in a hard effort'),
+      inputRow('Resting', h('input', { type: 'number', value: p.restHR || '', placeholder: 'bpm', onchange: setHk('restHR') }), hint('restHR', 'Health → Heart → Resting Heart Rate')),
+      inputRow('Maximum', h('input', { type: 'number', value: p.maxHR || '', placeholder: 'bpm', onchange: setHk('maxHR', x => { x.profile.maxEstimated = false; }) }), p.maxEstimated ? `Estimated from age (${estimateMaxHR(p.age || 30)}). Replace with your real peak.` : fromHealth('maxHR') ? 'Highest in a run this year, from Apple Health' : hint('maxHR', 'Highest seen in a hard effort')),
       h('div', { class: 'row' }, h('div', { class: 'main' }, h('div', { class: 'title' }, 'Zones from')), seg([['hrr', 'Heart-rate reserve'], ['manual', 'By hand']], p.zonesMode || 'hrr', v => update(x => { x.profile.zonesMode = v; if (v === 'manual' && !x.profile.manualZones && z) x.profile.manualZones = z.slice(1).map(q => q.lo); }), 'zone method')),
       p.zonesMode === 'manual' ? h('div', { class: 'row' }, h('div', { class: 'main' }, h('div', { class: 'title' }, 'Zone 2–5 start at'), h('div', { class: 'meta' }, 'Four numbers, low to high')),
         ...[0, 1, 2, 3].map(i => h('input', { type: 'number', 'aria-label': `zone ${i + 2} starts at`, style: { width: '62px' }, value: p.manualZones?.[i] || '', onchange: e => update(x => { const m = [...(x.profile.manualZones || [0, 0, 0, 0])]; m[i] = +e.target.value; x.profile.manualZones = m; }) }))) : null),
@@ -112,10 +118,10 @@ export function render(root) {
 
   // Data
   root.append(section('Your data', list(
-    row({ title: 'Export backup', meta: st.profile?.lastBackup ? `Last backup ${fmtDate(st.profile.lastBackup, { year: true })}` : 'Everything lives in this browser. Save a copy now and then.', onclick: downloadBackup }),
-    row({ title: 'Import runs or a backup', onclick: importSheet }),
-    row({ title: 'Delete everything on this device', cls: 'danger-row', onclick: () => confirmSheet('Delete all data?', 'This removes your plan, runs, health data, chat and AI key from this browser. It cannot be undone unless you have a backup.', 'Delete everything', () => { reset(); location.hash = '#today'; toast('All data deleted'); }, true) })),
-    h('div', { class: 'foot' }, `${st.runs.length} runs · ${st.metrics.length} health values · stored only on this device.`)));
+    row({ title: native ? 'Save a backup' : 'Export backup', meta: st.profile?.lastBackup ? `Last backup ${fmtDate(st.profile.lastBackup, { year: true })}` : native ? 'To Files, AirDrop or Mail. Your plan and notes are only in this app.' : 'Everything lives in this browser. Save a copy now and then.', onclick: downloadBackup }),
+    row({ title: native ? 'Load a backup or add files' : 'Import runs or a backup', onclick: importSheet }),
+    row({ title: native ? 'Delete everything in this app' : 'Delete everything on this device', cls: 'danger-row', onclick: () => confirmSheet('Delete all data?', native ? 'This removes your plan, runs, chat and AI key from Run Coach. Nothing in Apple Health is touched, and runs come back with the next sync.' : 'This removes your plan, runs, health data, chat and AI key from this browser. It cannot be undone unless you have a backup.', 'Delete everything', () => { reset(); location.hash = '#today'; toast('All data deleted'); }, true) })),
+    h('div', { class: 'foot' }, `${st.runs.length} runs · ${st.metrics.length} health values · stored only on this ${native ? 'iPhone' : 'device'}.`)));
 
   root.append(section('About', h('div', { class: 'card small' },
     h('p', { style: { marginTop: 0 } }, 'Plans follow published research: about 80% easy running (Stöggl & Sperlich 2015), long runs kept within 10% of your 30-day longest (Frandsen et al. 2025), a 2-week taper with volume cut by roughly half (Bosquet et al. 2007), paces from the Daniels–Gilbert VDOT formula and zones from heart-rate reserve.'),

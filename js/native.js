@@ -7,6 +7,7 @@
 import { hrZones, paces } from './science.js';
 import { allSessions } from './plan.js';
 import { ymd, addDays, parseYmd, DAY_NAMES } from './util.js';
+import { usualHour } from './fromhealth.js';
 
 const handler = typeof window !== 'undefined' ? window.webkit?.messageHandlers?.rc : null;
 export const native = handler ? { platform: 'ios' } : null;
@@ -104,7 +105,7 @@ export function syncWatch(st) {
   clearTimeout(schedTimer);
   schedTimer = setTimeout(async () => {
     const today = ymd(), end = addDays(today, 7);
-    const specs = allSessions(st.plan).filter(s => s.date >= today && s.date < end && !s.done && !s.skipped).map(s => workoutSpec(s, st)).filter(Boolean);
+    const specs = allSessions(st.plan).filter(s => s.date >= today && s.date < end && !s.done && !s.skipped).map(s => { const w = workoutSpec(s, st); if (w) w.hour = usualHour(st.runs, parseYmd(s.date).getDay(), today); return w; }).filter(Boolean);
     const key = JSON.stringify(specs);
     if (key === lastSent) return;
     try { await call('watch.schedule', { workouts: specs }); lastSent = key; } catch (e) { console.warn('Watch schedule failed', e); }

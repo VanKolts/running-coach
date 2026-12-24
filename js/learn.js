@@ -406,7 +406,7 @@ Do you feel like effort 8 or more? If not, but the watch says zone 5, trust the 
 - Build a baseline over 2–4 weeks.
 - Never skip a run because of a single number. Use the trend, then check how you feel.
 - The best signal is when RHR, HRV, sleep and effort ratings all point the same way.`,
-    appHint: 'Where the app shows this: Progress → Health → Resting heart rate and Heart rate variability, after you import from Apple Health.',
+    appHint: 'Where the app shows this: Progress → Health → Resting heart rate and Heart rate variability, once your Apple Health data is in (synced in the iPhone app, or imported on the website).',
     sources: [],
   },
   {
@@ -747,7 +747,7 @@ Apple Watch records sleep duration and stages, but the stage breakdown is an est
 ## Rule of thumb
 
 If you got under 5 hours or feel ill, swap a hard session for an easy run or rest.`,
-    appHint: 'Where the app shows this: Progress → Health → Sleep, after you import from Apple Health.',
+    appHint: 'Where the app shows this: Progress → Health → Sleep, once your Apple Health data is in (synced in the iPhone app, or imported on the website).',
     sources: [],
   },
   {

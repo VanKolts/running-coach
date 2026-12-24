@@ -44,6 +44,8 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
             let since = (d["since"] as? NSNumber).map { Date(timeIntervalSince1970: $0.doubleValue / 1000) }
             let limit = max(1, min(100, (d["limit"] as? NSNumber)?.intValue ?? 25))
             return try await HealthSync.shared.workouts(since: since, limit: limit)
+        case "health.profile":
+            return await HealthSync.shared.profile()
         case "health.metrics":
             return ["metrics": try await HealthSync.shared.metrics(since: d["since"] as? String)]
 

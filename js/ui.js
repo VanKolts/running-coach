@@ -48,6 +48,7 @@ const P = {
   dot: '<circle cx="12" cy="12" r="4" fill="currentColor"/>',
   ring: '<circle cx="12" cy="12" r="5"/>',
   minus: '<path d="M7 12h10"/>',
+  sync: '<path d="M20 12a8 8 0 0 1-14.3 4.9M4 12a8 8 0 0 1 14.3-4.9"/><path d="M18.5 3v4.2h-4.2M5.5 21v-4.2h4.2"/>',
 };
 export function icon(name, cls = '') {
   const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');

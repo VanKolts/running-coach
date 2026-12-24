@@ -8,7 +8,8 @@ import { paces, hrZones, zoneOf, zoneSeconds, vdotFromRace, predictTime, spikeFo
 import { SESSION_INFO, GOALS, findSession, sessionsOn, autoLink, HARD_TYPES, phaseName } from '../plan.js';
 import { pacingAnalysis, compareRuns, bestComparable, projection } from '../analysis.js';
 import { importAppleHealth, importGpxFile, runFromHealthKit } from '../importers.js';
-import { native, healthSync, haptic, shareFile } from '../native.js';
+import { native, call, healthSync, haptic, shareFile } from '../native.js';
+import { refreshProfile } from '../fromhealth.js';
 import { STRENGTH } from '../learn.js';
 import { ymd, fmtDate, fmtTime, fmtPace, fmtKm, fmtMins, parseTime, uuid, addDays, daysBetween, round, mean } from '../util.js';
 
@@ -182,7 +183,7 @@ export function openRun(id) {
       kids.push(section('Time in each heart-rate zone', h('div', { class: 'card' }, zoneBar(zs),
         h('div', { class: 'legend' }, ...zs.map((v, i) => h('span', {}, h('i', { class: 'z' + (i + 1) }), `Z${i + 1} ${fmtMins(v / 60)}`))))));
     } else if (r.avgHR && z) {
-      kids.push(section('Heart rate', h('div', { class: 'card small' }, `Average ${r.avgHR} bpm is zone ${zoneOf(r.avgHR, z)} (${z[zoneOf(r.avgHR, z) - 1].lo}–${z[zoneOf(r.avgHR, z) - 1].hi}). Import the run from Apple Health with heart-rate detail to see time in each zone.`)));
+      kids.push(section('Heart rate', h('div', { class: 'card small' }, `Average ${r.avgHR} bpm is zone ${zoneOf(r.avgHR, z)} (${z[zoneOf(r.avgHR, z) - 1].lo}–${z[zoneOf(r.avgHR, z) - 1].hi}).${native ? '' : ' Import the run from Apple Health with heart-rate detail to see time in each zone.'}`)));
     }
 
     if (r.samples?.length > 10) {
@@ -276,12 +277,19 @@ export function logRunSheet(pre = {}) {
   const editing = pre.edit ? st0.runs.find(r => r.id === pre.edit) : null;
   const f = editing ? { date: editing.date, kind: editing.kind || 'run', km: editing.distance ? (editing.distance / 1000).toFixed(2) : '', time: fmtTime(editing.duration), avgHR: editing.avgHR || '', maxHR: editing.maxHR || '', elev: editing.elevGain ?? '', rpe: editing.rpe || null, notes: editing.notes || '', sessionId: editing.sessionId || '' }
     : { date: pre.date || ymd(), kind: pre.kind || 'run', km: '', time: '', avgHR: '', maxHR: '', elev: '', rpe: null, notes: '', sessionId: pre.sessionId || '' };
-  sheet(editing ? 'Edit run' : 'Log a run', s => {
+  // A run measured by the Watch (or a GPS file): its numbers are facts, so only how it
+  // felt, the notes and which session it counts as can be changed.
+  const measured = editing && editing.source !== 'manual';
+  sheet(editing ? (measured ? 'This run' : 'Edit run') : native ? 'Add a run by hand' : 'Log a run', s => {
     const st = get();
     const opts = sessionsOn(st.plan, f.date).filter(x => !x.noRun && (!x.done || x.id === f.sessionId));
     const err = h('div', { class: 'warnbox', style: { display: 'none', marginTop: '12px' } });
     const num = (k, attrs) => h('input', { type: 'text', inputmode: 'decimal', value: f[k], oninput: e => { f[k] = e.target.value; }, ...attrs });
     return h('div', {},
+      native && !editing ? h('div', { class: 'infobox', style: { marginBottom: '12px' } }, 'Runs you record on your Apple Watch arrive here by themselves, with heart rate and route. Use this only for a run without the Watch, like a treadmill at the gym.') : null,
+      measured ? h('div', { class: 'list' }, h('div', { class: 'row' }, h('div', { class: 'main' },
+        h('div', { class: 'title' }, [editing.distance ? fmtKm(editing.distance) : null, fmtTime(editing.duration), editing.avgHR ? `${editing.avgHR} bpm average` : null].filter(Boolean).join(' · ')),
+        h('div', { class: 'meta' }, `${fmtDate(editing.date, { day: true })} · measured by ${editing.source === 'apple' ? 'your Apple Watch' : 'GPS'}`)))) :
       h('div', { class: 'list' },
         inputRow('Date', h('input', { type: 'date', value: f.date, max: ymd(), onchange: e => { f.date = e.target.value; s.refresh(); } })),
         inputRow('Distance', num('km', { placeholder: 'km' })),
@@ -296,12 +304,13 @@ export function logRunSheet(pre = {}) {
       section('Notes: pain, niggles, weather, sleep', h('div', { class: 'list' }, h('div', { class: 'row stack' }, h('textarea', { 'aria-label': 'notes', placeholder: 'e.g. cold and windy, calves tight, slept 6 h', oninput: e => { f.notes = e.target.value; } }, f.notes)))),
       err,
       h('div', { class: 'btn-row' }, h('button', { class: 'btn block', type: 'button', onclick: () => {
-        const dur = parseTime(f.time);
+        const dur = measured ? editing.duration : parseTime(f.time);
         const km = parseFloat(String(f.km).replace(',', '.'));
         if (!dur) { err.textContent = 'Enter a time like 24:50 or 1:05:30.'; err.style.display = ''; return; }
-        if (f.km && !(km > 0)) { err.textContent = 'Distance should be a number of km, like 5 or 5.02.'; err.style.display = ''; return; }
+        if (!measured && f.km && !(km > 0)) { err.textContent = 'Distance should be a number of km, like 5 or 5.02.'; err.style.display = ''; return; }
         const n = x => { const v = parseInt(x, 10); return v > 30 && v < 250 ? v : null; };
-        const data = { date: f.date, kind: f.kind, distance: km > 0 ? Math.round(km * 1000) : null, duration: dur, avgHR: n(f.avgHR), maxHR: n(f.maxHR), elevGain: f.elev === '' ? null : parseInt(f.elev, 10), rpe: f.rpe, notes: f.notes.trim() };
+        const data = measured ? { kind: f.kind, rpe: f.rpe, notes: f.notes.trim() }
+          : { date: f.date, kind: f.kind, distance: km > 0 ? Math.round(km * 1000) : null, duration: dur, avgHR: n(f.avgHR), maxHR: n(f.maxHR), elevGain: f.elev === '' ? null : parseInt(f.elev, 10), rpe: f.rpe, notes: f.notes.trim() };
         let msg;
         update(x => {
           let run = editing ? x.runs.find(r => r.id === editing.id) : null;
@@ -354,11 +363,14 @@ export function syncHealth({ quiet = false, onProgress } = {}) {
   syncing = (async () => {
     try {
       const res = await healthSync({ since, metricsSince: lastMetric ? addDays(lastMetric, -3) : null, onProgress });
+      const about = await call('health.profile').catch(() => ({}));
       const runs = res.workouts.map(runFromHealthKit);
       let added = [], m = 0, linked = 0;
       update(x => {
         added = addRuns(runs); m = addMetrics(res.metrics);
         for (const r of added) { if (!r.sessionId && autoLink(x.plan, r)) linked++; afterNewRun(x, r); }
+        x.health = { ...(x.health || {}), ...about };
+        refreshProfile(x, x.health);
         x.sync = { ...(x.sync || {}), health: new Date().toISOString() };
       });
       if (added.length) { haptic('success'); toast(`${added.length} new run${added.length === 1 ? '' : 's'} from Apple Health${linked ? `, ${linked} ticked off` : ''}`); }
@@ -374,7 +386,7 @@ export function syncHealth({ quiet = false, onProgress } = {}) {
 }
 
 export function importSheet({ then } = {}) {
-  sheet('Import runs', s => {
+  sheet(native ? 'Apple Health' : 'Import runs', s => {
     const status = h('div', { class: 'small muted', style: { margin: '8px 4px' } });
     const bar = h('div', { class: 'progress', style: { display: 'none' } }, h('div'));
     let since = addDays(ymd(), -730), detail = true;
@@ -405,15 +417,27 @@ export function importSheet({ then } = {}) {
     const healthNow = native ? section('Apple Health', h('div', { class: 'card' },
       h('p', { style: { marginTop: 0 } }, get().sync?.health ? `Runs, heart rate, routes and health values come straight from Apple Health. Last read ${fmtDate(get().sync.health.slice(0, 10), { day: true })}.` : 'Read your runs, heart rate, routes and health values straight from Apple Health. The app only reads: it never changes or deletes anything in Health.'),
       h('button', { class: 'btn block', type: 'button', onclick: async e => {
-        e.currentTarget.disabled = true;
+        const btn = e.currentTarget; btn.disabled = true;
         const r = await syncHealth({ onProgress: (n, total) => { bar.style.display = ''; bar.firstChild.style.width = (total ? Math.round(n / total * 100) : 50) + '%'; status.textContent = `Reading runs… ${n}${total ? ' of ' + total : ''}`; } });
         bar.style.display = 'none';
-        status.textContent = r ? `Added ${r.added} run${r.added === 1 ? '' : 's'} and ${r.metrics} health values.` : 'Could not read Apple Health. Check Settings → Health → Data Access & Devices → Run Coach.';
+        status.textContent = r ? (r.added || r.metrics ? `Added ${r.added} run${r.added === 1 ? '' : 's'} and ${r.metrics} health values.` : 'Everything is up to date.') : 'Could not read Apple Health. In the Settings app: Health → Data Access & Devices → Run Coach, and turn on the types you want to share.';
+        btn.disabled = false;
         if (r?.added && then) { s.close(); then(); }
       } }, icon('import'), get().sync?.health ? 'Sync now' : 'Read from Apple Health'))) : null;
+    if (native) {
+      // In the app Apple Health is the way runs arrive; files are only for the odd run
+      // from another device, and for moving over from the website.
+      return h('div', {}, healthNow, bar, status,
+        h('details', { class: 'rules', style: { marginTop: '18px' } }, h('summary', {}, 'Other ways to add runs'),
+          section('One run (GPX file)', h('div', { class: 'card' },
+        h('p', { style: { marginTop: 0 } }, 'From Strava (activity → ⋯ → Export GPX), a Garmin, or an exporter app on your iPhone. Several files at once is fine.'),
+        h('button', { class: 'btn secondary block', type: 'button', onclick: () => pick('.gpx,application/gpx+xml', true, doGpx) }, 'Choose GPX files'))),
+          section('Backup file', h('div', { class: 'card' },
+        h('p', { style: { marginTop: 0 } }, native ? 'Move your data over from the website: there, Settings → Export backup, then AirDrop or save the file and choose it here. This replaces what is in the app.' : 'Load a backup made with Settings → Export backup. This replaces what is on this device.'),
+        h('button', { class: 'btn secondary block', type: 'button', onclick: () => pick('.json,application/json', false, doBackup) }, 'Choose backup')))));
+    }
     return h('div', {},
-      healthNow,
-      section(native ? 'Or from an export file' : 'Apple Watch (all your history)', h('div', { class: 'card' },
+      section('Apple Watch (all your history)', h('div', { class: 'card' },
         md('On your iPhone: **Health** app → your picture (top right) → **Export All Health Data** → **Save to Files**. Then choose the `export.zip` here (or the `export.xml` inside it).\n\nIt is read on this device only: nothing is uploaded. Big exports take a minute or two.'),
         h('div', { class: 'list', style: { margin: '10px -16px 0', background: 'var(--bg)' } },
           inputRow('Only runs since', h('input', { type: 'date', value: since, onchange: e => { since = e.target.value || '1900-01-01'; } })),
@@ -448,7 +472,10 @@ export function checkinSheet() {
   const today = ymd();
   const old = get().checkins.find(c => c.date === today);
   const f = old ? { ...old } : { id: uuid(), date: today, sleep: null, legs: null, stress: null, note: '', spot: false, where: '', pain: 3 };
+  const slept = get().metrics.find(m => m.kind === 'sleep' && m.date === today);
   sheet('How do you feel today?', s => h('div', {},
+    slept ? section('Sleep last night', h('div', { class: 'list' }, h('div', { class: 'row' }, h('div', { class: 'main' },
+      h('div', { class: 'title' }, `${slept.value} hours`), h('div', { class: 'meta' }, 'Measured by your Apple Watch'))))) :
     section('Sleep last night', chips([[1, '1 awful'], [2, '2'], [3, '3'], [4, '4'], [5, '5 great']], f.sleep ? [f.sleep] : [], v => { f.sleep = v; }, { multi: false })),
     section('Legs', chips([[1, '1 fresh'], [2, '2'], [3, '3'], [4, '4'], [5, '5 very sore']], f.legs ? [f.legs] : [], v => { f.legs = v; }, { multi: false })),
     section('Stress', chips([[1, '1 calm'], [2, '2'], [3, '3'], [4, '4'], [5, '5 high']], f.stress ? [f.stress] : [], v => { f.stress = v; }, { multi: false })),

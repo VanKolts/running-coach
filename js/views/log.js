@@ -2,7 +2,8 @@ import { get } from '../store.js';
 import { h, icon, row, section, list, seg, emptyState } from '../ui.js';
 import { hrZones, zoneOf, vdotFromRace } from '../science.js';
 import { history, monthName } from '../analysis.js';
-import { openRun, logRunSheet, importSheet, routeSvg } from './common.js';
+import { openRun, logRunSheet, importSheet, routeSvg, syncHealth } from './common.js';
+import { native } from '../native.js';
 import { scroller, tile } from './widgets.js';
 import { fmtDate, fmtTime, fmtPace, fmtKm, DAY_NAMES, parseYmd, ymd, daysBetween } from '../util.js';
 
@@ -15,7 +16,9 @@ export function render(root, params = []) {
   if (params[0]) setTimeout(() => openRun(params[0]), 0);
 
   if (!st.runs.length) {
-    root.append(emptyState({ title: 'No runs yet', text: 'Import your Apple Watch history to see every run with splits, heart rate and route, or add one by hand.', actions: [['Import from Apple Health', () => importSheet()], ['Add a run by hand', () => logRunSheet()]] }));
+    root.append(native
+      ? emptyState({ title: 'No runs yet', text: 'Runs you record with your Apple Watch appear here with splits, heart rate and route. Pull down to check for new ones.', actions: [['Sync with Apple Health', () => syncHealth()], ['Add a run by hand', () => logRunSheet()]] })
+      : emptyState({ title: 'No runs yet', text: 'Import your Apple Watch history to see every run with splits, heart rate and route, or add one by hand.', actions: [['Import from Apple Health', () => importSheet()], ['Add a run by hand', () => logRunSheet()]] }));
     return;
   }
 
@@ -68,7 +71,7 @@ export function render(root, params = []) {
       ls.append(row({ title: r.distance ? fmtKm(r.distance, 2) : fmtTime(r.duration), meta, left, right: zn ? h('span', { class: `zpill z${zn}`, title: `average heart rate in zone ${zn}` }, `Z${zn}`) : null, onclick: () => openRun(r.id) }));
     }
     if (runs.length > shown) holder.append(h('div', { class: 'btn-row', style: { justifyContent: 'center' } }, h('button', { class: 'btn secondary', type: 'button', onclick: () => { shown += 100; redraw(); } }, `Show more (${runs.length - shown})`)));
-    if (!runs.length) holder.append(h('div', { class: 'empty' }, h('p', {}, filter === 'hard' ? 'No races, time trials or runs rated 8+/10 yet.' : 'No runs with heart rate yet. Import from Apple Health to get it.'),
+    if (!runs.length) holder.append(h('div', { class: 'empty' }, h('p', {}, filter === 'hard' ? 'No races, time trials or runs rated 8+/10 yet.' : (native ? 'No runs with heart rate yet. Wear your Watch on runs to get it.' : 'No runs with heart rate yet. Import from Apple Health to get it.')),
       h('button', { class: 'btn secondary', type: 'button', onclick: () => { filter = 'all'; chips.children[0].click(); } }, 'Show all runs')));
   }
   redraw();

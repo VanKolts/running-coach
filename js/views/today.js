@@ -3,7 +3,8 @@ import { h, icon, row, section, list, sheet, toast } from '../ui.js';
 import { sessionsOn, weekOf, allSessions, GOALS, SESSION_INFO, rebuildFrom, phaseName } from '../plan.js';
 import { readiness, hrZones } from '../science.js';
 import { zoneCheck, easyTooHard, runCountAdvice, raceGoals, projection } from '../analysis.js';
-import { openSession, partText, logRunSheet, checkinSheet, importSheet, typeName, isHard, downloadBackup, markSession } from './common.js';
+import { openSession, partText, logRunSheet, checkinSheet, importSheet, typeName, isHard, downloadBackup, markSession, syncHealth } from './common.js';
+import { native } from '../native.js';
 import { startOnboarding } from './onboarding.js';
 import { QUICK } from '../ai.js';
 import { scroller, sessionCard, trackRing, kindOf, stageBar } from './widgets.js';
@@ -26,11 +27,13 @@ export function render(root) {
     root.append(h('div', { class: 'hero' },
       h('div', { class: 'kicker' }, 'Run Coach'),
       h('h3', { class: 'display' }, 'Training plans built from your own runs'),
-      h('div', { class: 'why' }, 'Five quick questions give you a plan: mostly easy running, a long run that grows safely, and paces from your own times. Every run in it says why it is that long.'),
+      h('div', { class: 'why' }, native
+        ? 'Connect Apple Health and the plan is built from your own runs: mostly easy running, a long run that grows safely, and paces from your hardest recent effort. Every run in it says why it is that long.'
+        : 'Five quick questions give you a plan: mostly easy running, a long run that grows safely, and paces from your own times. Every run in it says why it is that long.'),
       h('div', { class: 'actions' },
-        h('button', { class: 'btn', type: 'button', onclick: () => startOnboarding() }, 'Make my plan'),
-        h('button', { class: 'btn secondary', type: 'button', onclick: () => importSheet({ then: () => startOnboarding() }) }, 'Import Apple Watch runs first'))),
-      h('p', { class: 'foot small muted', style: { textAlign: 'center' } }, 'Used it before? ', h('button', { class: 'btn plain', type: 'button', onclick: () => importSheet() }, 'Load a backup')));
+        h('button', { class: 'btn', type: 'button', onclick: () => startOnboarding() }, native ? 'Get started' : 'Make my plan'),
+        native ? null : h('button', { class: 'btn secondary', type: 'button', onclick: () => importSheet({ then: () => startOnboarding() }) }, 'Import Apple Watch runs first'))),
+      ...(native ? [] : [h('p', { class: 'foot small muted', style: { textAlign: 'center' } }, 'Used it before? ', h('button', { class: 'btn plain', type: 'button', onclick: () => importSheet() }, 'Load a backup'))]));
     return;
   }
 
@@ -61,7 +64,7 @@ export function render(root) {
       next ? h('div', { class: 'why' }, `${inDays === 1 ? 'Tomorrow' : fmtDate(next.date, { day: true })} · ${typeName(next)}` + (before ? '' : runsWk.length ? ` · ${doneWk} of ${runsWk.length} runs done this week` : '')) : null,
       h('div', { class: 'actions' },
         next ? h('button', { class: 'btn secondary', type: 'button', onclick: () => openSession(next.id) }, 'What it involves') : null,
-        h('button', { class: 'btn plain', type: 'button', onclick: () => logRunSheet({ date: today }) }, 'Log a run anyway'))));
+        native ? null : h('button', { class: 'btn plain', type: 'button', onclick: () => logRunSheet({ date: today }) }, 'Log a run anyway'))));
   }
   for (const s of todays) {
     const info = SESSION_INFO[s.type] || {};
@@ -73,8 +76,10 @@ export function render(root) {
       info.feel && !s.noRun ? h('div', { class: 'why' }, info.feel) : null,
       s.why && !s.noRun && !s.done ? h('div', { class: 'why small-why' }, s.why) : null,
       rd.level !== 'green' && isHard(s) && !s.done ? h('div', { class: 'why' }, h('b', {}, 'Readiness is ' + rd.level + ': '), 'swap this for an easy run of the same length, or rest.') : null,
+      // In the app the run comes in from the Watch and ticks itself off, so there is nothing to log.
+      native && !s.done && !s.noRun ? h('div', { class: 'why small-why' }, st.sync?.watch === false ? 'Record it with the Workout app on your Watch; it ticks off here when it syncs.' : 'It is on your Watch: Workout app → scroll down to this session. It ticks off here when it syncs.') : null,
       h('div', { class: 'actions' },
-        !s.done && !s.noRun ? h('button', { class: 'btn', type: 'button', onclick: () => logRunSheet({ date: today, sessionId: s.id, kind: s.type === 'tt' ? 'time trial' : s.type === 'race' ? 'race' : 'run' }) }, 'Log run') : null,
+        !native && !s.done && !s.noRun ? h('button', { class: 'btn', type: 'button', onclick: () => logRunSheet({ date: today, sessionId: s.id, kind: s.type === 'tt' ? 'time trial' : s.type === 'race' ? 'race' : 'run' }) }, 'Log run') : null,
         !s.done ? h('button', { class: 'btn secondary', type: 'button', onclick: () => markSession(s.id, { done: true, skipped: false }) }, icon('check'), 'Done') : null,
         h('button', { class: 'btn secondary', type: 'button', onclick: () => openSession(s.id) }, 'Details')));
     root.append(hero);
@@ -130,7 +135,7 @@ export function render(root) {
   if (lastTest && daysBetween(lastTest.run.date, today) <= 21) cards.push(row({ title: `Last test: ${lastTest.status}`, meta: `Worth a ${fmtTime(lastTest.equiv)} 5K; the projection expected ${fmtTime(lastTest.expected)}.`, onclick: () => { location.hash = '#progress/race'; } }));
   const missed = allSessions(st.plan).filter(s => !s.noRun && !s.done && !s.skipped && s.date < today && daysBetween(s.date, today) <= 14);
   if (missed.length >= 3) cards.push(row({ title: `${missed.length} runs missed in 2 weeks`, meta: 'Rebuild the plan from this week so the long run restarts from what you have actually done.', onclick: () => rebuildSheet() }));
-  if (st.runs.length && (!st.profile.lastBackup || daysBetween(st.profile.lastBackup, today) > 14)) cards.push(row({ title: 'Back up your data', meta: 'Everything lives in this browser only. Save a backup file now and then.', onclick: downloadBackup }));
+  if (st.runs.length && (!st.profile.lastBackup || daysBetween(st.profile.lastBackup, today) > (native ? 30 : 14)) && !(native && !st.profile.lastBackup && st.plan && daysBetween(st.plan.start, today) < 14)) cards.push(row({ title: 'Back up your data', meta: native ? 'Your data lives only in this app on this iPhone. Save a copy to Files now and then.' : 'Everything lives in this browser only. Save a backup file now and then.', onclick: downloadBackup }));
   // At most three: the app should point things out, not pile them up.
   if (cards.length) root.append(section('From your data', list(...cards.slice(0, 3))));
 
@@ -144,7 +149,12 @@ export function render(root) {
     h('div', { class: 'chips' }, ...qi.map(i => h('a', { class: 'chip', href: '#coach/q' + i }, QUICK[i].label))),
     h('a', { class: 'btn plain small', href: '#coach' }, st.chat.length ? 'Open the chat ›' : 'Ask something else ›'))));
 
-  root.append(section('', h('div', { class: 'btn-row equal' },
+  if (native) {
+    const last = st.sync?.health;
+    root.append(section('', h('div', { class: 'sync-line small muted' },
+      last ? `Runs from Apple Health, last read ${daysBetween(last.slice(0, 10), today) === 0 ? 'today' : fmtDate(last.slice(0, 10), { day: true })} at ${new Date(last).toTimeString().slice(0, 5)}. Pull down to refresh.` : 'Runs come from Apple Health.',
+      ' ', h('button', { class: 'btn plain', type: 'button', onclick: () => logRunSheet({ date: today }) }, 'Add one by hand'))));
+  } else root.append(section('', h('div', { class: 'btn-row equal' },
     h('button', { class: 'btn secondary', type: 'button', onclick: () => logRunSheet({ date: today }) }, icon('plus'), 'Log a run'),
     h('button', { class: 'btn secondary', type: 'button', onclick: importSheet }, icon('import'), 'Import'))));
 }

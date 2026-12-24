@@ -3,7 +3,8 @@ import { h, row, section, list, seg, barChart, lineChart, zoneBar, toast, sheet,
 import { hrZones, intensitySplit, efficiencyFactor, predictTime, vdotFromRace } from '../science.js';
 import { projection, potential, byDate, raceGoals, zoneCheck, LEVELS, SCENARIOS } from '../analysis.js';
 import { GOALS } from '../plan.js';
-import { openRun, importSheet, logRunSheet } from './common.js';
+import { openRun, importSheet, logRunSheet, syncHealth } from './common.js';
+import { native } from '../native.js';
 import * as runsView from './log.js';
 import { icon } from '../ui.js';
 import { scroller, milestones, bib, consistencyMap, weekStreak, trends, trendTile } from './widgets.js';
@@ -22,7 +23,8 @@ export function render(root, params) {
   const st = get();
   root.append(h('div', { class: 'nav' }, h('div', {}, h('h1', {}, 'Progress'), h('div', { class: 'sub' }, st.runs.length ? `${st.runs.length} run${st.runs.length === 1 ? '' : 's'} logged` : 'Nothing logged yet')),
     h('div', { class: 'nav-actions' },
-      h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Import from Apple Health', onclick: () => importSheet() }, icon('import')),
+      native ? h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Sync with Apple Health', onclick: () => syncHealth() }, icon('sync'))
+        : h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Import from Apple Health', onclick: () => importSheet() }, icon('import')),
       h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Log a run', onclick: () => logRunSheet() }, icon('plus')))));
   root.append(seg([['runs', 'Runs'], ['training', 'Training'], ['race', 'Race'], ['health', 'Health']], tab, v => { tab = v; history.replaceState(null, '', '#progress/' + v); draw(); }, 'progress section'));
   const holder = h('div', { class: 'tab-body' });
@@ -40,7 +42,7 @@ export function render(root, params) {
 // ---------- Training ----------
 function training(el, st) {
   const today = ymd();
-  if (!st.runs.length) { el.append(emptyState({ title: 'Your training shows up here', text: 'A year of run days, trends, this month against last, and milestones. They fill in as you log or import runs.', actions: [['Import Apple Watch runs', () => importSheet()], ['Log a run', () => logRunSheet()]] })); return; }
+  if (!st.runs.length) { el.append(emptyState({ title: 'Your training shows up here', text: `A year of run days, trends, this month against last, and milestones. ${native ? 'They fill in as runs arrive from Apple Health.' : 'They fill in as you log or import runs.'}`, actions: native ? [['Sync with Apple Health', () => syncHealth()]] : [['Import Apple Watch runs', () => importSheet()], ['Log a run', () => logRunSheet()]] })); return; }
   const z = hrZones(st.profile);
 
   // Consistency: a year of run days, and weeks in a row.
@@ -149,7 +151,9 @@ function health(el, st) {
   const today = ymd();
   zones(el, st);
   const any = ['rhr', 'hrv', 'vo2', 'sleep', 'weight'].some(k => metricSeries(k).length);
-  if (!any) el.append(emptyState({ title: 'No health data yet', text: 'Resting heart rate, HRV, VO₂max and sleep come from your Apple Health export. Readiness on Today uses resting heart rate.', actions: [['Import from Apple Health', () => importSheet()]] }));
+  if (!any) el.append(native
+    ? emptyState({ title: 'No health data yet', text: 'Resting heart rate, HRV, VO₂max and sleep come from your Apple Watch. If they stay empty after a sync, allow them in the Settings app → Health → Data Access & Devices → Run Coach.', actions: [['Sync now', () => syncHealth()]] })
+    : emptyState({ title: 'No health data yet', text: 'Resting heart rate, HRV, VO₂max and sleep come from your Apple Health export. Readiness on Today uses resting heart rate.', actions: [['Import from Apple Health', () => importSheet()]] }));
   const chart = (kind, title, unit, note, days = 120, dp = 0) => {
     const s = metricSeries(kind).filter(m => daysBetween(m.date, today) <= days);
     if (s.length < 3) return;
@@ -281,7 +285,7 @@ function zones(el, st) {
       title: h('span', {}, h('span', { class: `zpill z${i + 1}`, style: { marginRight: '8px' } }, `Z${i + 1}`), ['Recovery', 'Easy', 'Steady', 'Threshold', 'Hard'][i]),
       val: `${x.lo}–${x.hi}` }))),
       h('div', { class: 'foot' }, (p.zonesMode === 'manual' ? 'Set by hand. ' : `From resting ${p.restHR || '?'} and maximum ${p.maxHR || '?'} bpm. `) + 'Zone 2 is where most of your running should be. Heart-rate reserve (Karvonen) zones account for your resting heart rate, so they fit fitter and younger runners better than % of max.')));
-  } else el.append(section('Your zones', list(row({ title: 'Add your resting and maximum heart rate', meta: 'Resting is in Apple Health; maximum is the highest you have seen in a hard effort.', onclick: () => { location.hash = '#settings'; } }))));
+  } else el.append(section('Your zones', list(row({ title: 'Add your resting and maximum heart rate', meta: native ? 'They fill in from Apple Health after a sync with a few runs and resting heart rate. Or set them in Settings.' : 'Resting is in Apple Health; maximum is the highest you have seen in a hard effort.', onclick: () => { location.hash = '#settings'; } }))));
 
   const zc = zoneCheck(st);
   if (zc) {

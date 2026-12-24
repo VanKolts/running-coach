@@ -186,10 +186,21 @@ export function readiness(state, today) {
       else if (d >= 3) { bump('amber'); reasons.push(`Resting HR ${round(d)} bpm above normal`); }
     }
   }
+  // Measured sleep (from the Watch) beats a 1–5 guess when there is one for last night.
+  const slept = state.metrics.find(m => m.kind === 'sleep' && m.date === today);
+  if (slept && slept.value < 6) { bump('amber'); reasons.push(`Short sleep last night (${slept.value} h)`); }
+  // HRV well below your own normal for a few days is a sign of fatigue or illness.
+  const hrv = state.metrics.filter(m => m.kind === 'hrv');
+  if (hrv.length >= 14) {
+    const recent = hrv.filter(m => daysBetween(m.date, today) >= 0 && daysBetween(m.date, today) <= 2);
+    const base = hrv.filter(m => daysBetween(m.date, today) > 7 && daysBetween(m.date, today) <= 42);
+    const bm = mean(base.map(m => m.value)), rm = mean(recent.map(m => m.value));
+    if (bm && rm && recent.length >= 2 && base.length >= 10 && rm < bm * 0.85) { bump('amber'); reasons.push(`HRV ${Math.round((1 - rm / bm) * 100)}% below your normal`); }
+  }
   const lastCheck = [...state.checkins].sort((a, b) => b.date.localeCompare(a.date))[0];
   if (lastCheck && daysBetween(lastCheck.date, today) <= 1) {
     if (lastCheck.legs >= 4) { bump('amber'); reasons.push('Legs feel heavy or sore'); }
-    if (lastCheck.sleep <= 2) { bump('amber'); reasons.push('Poor sleep'); }
+    if (lastCheck.sleep <= 2 && !slept) { bump('amber'); reasons.push('Poor sleep'); }
     if (lastCheck.stress >= 4) { bump('amber'); reasons.push('High stress'); }
   }
   const open = state.niggles.filter(n => !n.resolved);

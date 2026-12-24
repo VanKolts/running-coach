@@ -428,6 +428,57 @@ test('service worker caches every app file', async () => {
   if (missing.length) throw new Error('missing from sw.js SHELL: ' + missing.join(', '));
 });
 
+// ---------- reading Health instead of asking ----------
+const H = await import('../js/fromhealth.js');
+const hrun = (date, km, min, avgHR, maxHR, kind = 'run') => ({ date, kind, distance: km * 1000, duration: min * 60, avgHR, maxHR });
+test('fromhealth: age from birth date, before and after the birthday', () => {
+  eq(H.ageFrom('2008-06-10', '2026-06-09'), 17);
+  eq(H.ageFrom('2008-06-10', '2026-06-10'), 18);
+  eq(H.ageFrom(null), null);
+});
+test('fromhealth: resting HR is the 7-day median', () => {
+  const m = [50, 51, 60, 52, 49].map((v, i) => ({ kind: 'rhr', date: U.addDays('2026-12-24', -i), value: v }));
+  eq(H.restingHR(m, '2026-12-24'), 51);
+});
+test('fromhealth: max HR ignores glitches and short runs', () => {
+  const runs = [hrun('2026-12-01', 5, 25, 170, 196), hrun('2026-12-02', 1, 4, 150, 205), hrun('2026-12-03', 8, 45, 140, 231)];
+  eq(H.maxHRSeen(runs, '2026-12-24').bpm, 196);
+});
+test('fromhealth: running now and level from the log', () => {
+  const runs = Array.from({ length: 16 }, (_, i) => hrun(U.addDays('2026-12-24', -i * 3), 6, i % 4 === 0 ? 55 : 35, 145, 170));
+  const now = H.runningNow(runs, '2026-12-24');
+  eq([now.longest, now.typical], [55, 35]);
+  assert(now.runsNow >= 2 && now.runsNow <= 3, 'runsNow ' + now.runsNow);
+  eq(H.levelGuess([], '2026-12-24'), null);
+  eq(H.levelGuess(runs, '2026-12-24'), 'returning');
+});
+test('fromhealth: best effort needs a hard heart rate, prefers the best', () => {
+  const easy = hrun('2026-12-10', 8, 48, 140, 165);       // easy: ignored
+  const hard = hrun('2026-12-12', 5, 24.8, 182, 196);     // 5K at 92% of max
+  const mid = hrun('2026-12-14', 5, 26, 172, 190);        // 88% of 196 is 172.5: just under
+  const e = H.bestEffort([easy, hard, mid], 196, '2026-12-24');
+  eq(e.run, hard); eq(e.how, 'hard run');
+  approx(e.vdot, S.vdotFromRace(5000, 24.8 * 60), 1e-9);
+  eq(H.bestEffort([easy], 196, '2026-12-24'), null);
+  eq(H.bestEffort([hard], null, '2026-12-24'), null); // no max HR: can't judge effort
+});
+test('fromhealth: profile follows Health but not values set by hand', () => {
+  const x = { profile: { maxHR: 190, maxEstimated: true, manual: { weight: true }, weight: 70 }, runs: [hrun('2026-12-12', 5, 25, 180, 198)],
+    metrics: [{ kind: 'rhr', date: '2026-12-24', value: 50 }, { kind: 'weight', date: '2026-12-20', value: 72 }] };
+  const ch = H.refreshProfile(x, { birthDate: '2008-06-10' }, '2026-12-24');
+  eq([x.profile.age, x.profile.restHR, x.profile.maxHR, x.profile.weight, x.profile.maxEstimated], [18, 50, 198, 70, false]);
+  assert(!ch.includes('weight'), 'weight was manual');
+});
+
+test('fromhealth: usual run hour per weekday', () => {
+  const at = (date, hh) => ({ date, source: 'apple', start: new Date(`${date}T${hh}:10:00`).toISOString() });
+  const runs = [at('2026-12-15', '18'), at('2026-12-08', '18'), at('2026-12-19', '09'), at('2026-12-12', '08'), at('2026-12-05', '09')]; // Tuesdays 18h, Saturdays ~9h
+  eq(H.usualHour(runs, 2, '2026-12-24'), 18);
+  eq(H.usualHour(runs, 6, '2026-12-24'), 9);
+  eq(H.usualHour(runs, 3, '2026-12-24'), 9); // no Wednesdays: median of all
+  eq(H.usualHour([], 3, '2026-12-24'), 7);
+});
+
 // ---------- run ----------
 let pass = 0, fail = 0;
 const failures = [];
