@@ -1,20 +1,21 @@
-import { scheduleTimeTrials } from '../timetrials.js';
+import { scheduleTimeTrials, TT_CHOICES } from '../timetrials.js';
 import { get, update } from '../store.js';
 import { h, icon, row, section, list, sheet, toast, tile } from '../ui.js';
 import { sessionsOn, weekOf, allSessions, GOALS, SESSION_INFO, rebuildFrom, phaseName } from '../plan.js';
-import { readiness, hrZones } from '../science.js';
+import { readiness, hrZones, paces } from '../science.js';
 import { zoneCheck, easyTooHard, runCountAdvice, weekStreak, highlights } from '../analysis.js';
 import { weeklyEffort } from '../effort.js';
 import { illSheet, openSession, openRun, partText, logRunSheet, checkinSheet, importSheet, isHard, downloadBackup, markSession, justTicked, watchTicks, syncHealth } from './common.js';
-import { native, call } from '../native.js';
+import { native, call, haptic } from '../native.js';
 import { startOnboarding } from './onboarding.js';
-import { ttSheet } from './plan.js';
-import { trackRing, kindOf, stageBar } from './widgets.js';
+import { weekSheet } from './plan.js';
+import { nowQuestions, askCoach } from './coach.js';
+import { kindOf, stageBar } from './widgets.js';
 import { rateRow, rateSheet, unrated } from './effort.js';
 import { startWorkout } from './workout.js';
 import { forecast, runWindow, advice, sunTimes, airQuality, aqiWord } from '../weather.js';
 import { heatAdjust } from '../guards.js';
-import { ymd, fmtDate, addDays, daysBetween, DAY_NAMES, fmtTime, parseYmd, mondayOf, MONTHS } from '../util.js';
+import { ymd, fmtDate, addDays, daysBetween, DAY_NAMES, fmtTime, parseYmd, mondayOf, MONTHS, fmtPace } from '../util.js';
 import { recapSheet } from './progress.js';
 import { safetyCards, splitLine, calm, wordsOnly } from './safety.js';
 import { isOn } from '../features.js';
@@ -83,7 +84,8 @@ export function render(root) {
   if (isOn('race') && rd2 != null && rd2 <= 14 && rd2 >= -3) root.append(section('', list(row({ left: tile('trophy', 'red'), title: rd2 > 0 ? `Race in ${rd2} day${rd2 === 1 ? '' : 's'}: your race pack` : rd2 === 0 ? 'Race day: your pacing card' : 'How did the race go?', meta: rd2 >= 0 ? 'Taper, checklist, pacing and a card for family' : 'A short debrief, and what next', onclick: racePackSheet }))));
 
   // Safety first: bone pain always, then at most two other cards.
-  const cards = safetyCards(st, today, { all: true });
+  const all = safetyCards(st, today, { all: true });
+  const tips = all.filter(c => c.tip).map(c => c.tip), cards = all.filter(c => !c.tip);
   const shown = [...cards.filter(c => c.must), ...cards.filter(c => !c.must).slice(0, 1)];
   const extra = cards.filter(c => !shown.includes(c));
   for (const c of shown) root.append(section('', c.el));
@@ -96,13 +98,26 @@ export function render(root) {
     root.append(btn, more);
   }
 
-  // 2. The week, with the streak.
-  const wk = weekOf(st.plan, today);
-  if (wk) root.append(section(`Week ${wk.n} of ${st.plan.weeks.length} · ${phaseName(wk)}${wk.busy ? ' · busy week' : wk.travel ? ' · travel week' : ''}`, weekCard(st, wk, today)));
+  // 2. The next three days.
+  const cu = comingUp(st, today);
+  if (cu) root.append(cu);
 
-  // 3. One thing that needs you, at most.
+  // 3. The week, with the streak beside its title.
+  const wk = weekOf(st.plan, today);
+  if (wk) root.append(h('div', { class: 'section' },
+    h('div', { class: 'sec-head' }, h('h2', {}, `Week ${wk.n} of ${st.plan.weeks.length} · ${phaseName(wk)}${wk.busy ? ' · busy week' : wk.travel ? ' · travel week' : ''}`), streakBadge(weekStreak(st, today))),
+    weekCard(st, wk, today)));
+
+  // 4. One thing that needs you, at most: a question is answered in its card.
   const need = needsYou(st, today);
-  if (need) root.append(section('', list(need)));
+  if (need) root.append(section('', need.classList.contains('ask-card') ? need : list(need)));
+
+  // 5. Two questions worth asking the coach today.
+  const asks = st.plan ? nowQuestions(st, today).slice(0, 2) : [];
+  if (asks.length) root.append(section('Ask the coach', list(...asks.map(q => row({ left: tile(q.icon || 'chat', q.tone || 'blue'), title: q.label, meta: q.why, onclick: () => askCoach(q.text, q.label) })))));
+
+  // 6. Tips, last and small.
+  if (tips.length) root.append(goodToKnow(tips));
 
   showNewRun(st);
   fillWear(root);
@@ -126,7 +141,7 @@ function readyLine(st, rd, today, { hard } = {}) {
   // Two questions, not one: amber means "easy is fine", not "rest".
   if (isOn('split') && hard && rd.level === 'amber') text = 'Run easy: not a day to go hard';
   const sp = isOn('split') ? readinessSplit(st, rd, today) : null;
-  const why = rd.reasons.length ? (calm(st, today) ? wordsOnly(rd.reasons[0]) : rd.reasons[0]) : sp?.calibrating != null ? `Calibrating: ${sp.calibrating} of 14 nights` : null;
+  const why = rd.reasons.length ? (calm(st, today) ? wordsOnly(rd.reasons[0]) : rd.reasons[0]) : (rd.level === 'green' && readyFacts(st, today)) || (sp?.calibrating != null ? `Calibrating: ${sp.calibrating} of 14 nights` : null);
   const checked = st.checkins.some(c => c.date === today);
   return h('button', { class: 'ready ' + tone, type: 'button', onclick: () => readinessSheet(st, rd, today) },
     h('span', { class: 'dot' }), h('span', { class: 'rl-text' }, text, why ? h('small', {}, why) : toneLine(rd.level, hard, st) ? h('small', {}, toneLine(rd.level, hard, st)) : null),
@@ -155,15 +170,17 @@ function sessionHero(st, s, today, rd) {
   return h('div', { class: 'hero' + (s.done ? ' done' : ''), style: { marginBottom: '10px' } },
     h('div', { class: 'kicker' }, s.light ? (s.done ? 'Done · lighter run' : s.partial ? 'Partly done · lighter run' : `Lighter run · ${lightWord(s.light.why)}`) : s.done ? 'Done' : s.partial ? 'Partly done' : s.skipped === 'ill' ? 'Paused: ill' : s.skipped ? 'Skipped' : (isHard(s) ? 'Today · quality session' : 'Today')),
     h('h3', {}, s.title),
+    purposeLine(st, s, today),
     s.noRun ? h('div', { class: 'why' }, s.parts[0]?.label) : null,
     run ? h('div', { class: 'hero-result' },
       ...[[run.distance ? (run.distance / 1000).toFixed(2) : null, 'km'], [fmtTime(run.duration), 'time'], [run.avgHR ? Math.round(run.avgHR) : null, 'bpm']]
         .filter(([v]) => v).map(([v, l]) => h('div', {}, rolled.has(run.id) ? h('b', {}, v) : roll(h('b'), v), h('span', {}, l)))) : null,
     run ? (rolled.add(run.id), null) : null,
+    run ? afterLine(st, s, run) : null,
     run && !run.rpe && toReview(st)?.id !== run.id ? rateRow(run.id) : null,
     !s.noRun && !s.done ? stageBar(s) : null,
     // One part: just the target. Several: the steps.
-    !s.noRun && !s.done && s.parts.length === 1 ? h('div', { class: 'hero-target' }, partText(s.parts[0], st)[1]) : null,
+    !s.noRun && !s.done && s.parts.length === 1 ? (targetBoxes(s, st) || h('div', { class: 'hero-target' }, partText(s.parts[0], st)[1])) : null,
     !s.noRun && !s.done && s.parts.length > 1 ? h('ul', { class: 'parts' }, ...s.parts.map(p => { const [l, r] = partText(p, st); return h('li', {}, h('span', {}, l), h('span', {}, r)); })) : null,
     !s.noRun && !s.done && (s.note || info.feel) ? h('div', { class: 'why small-why' }, s.note || info.feel) : null,
     !s.noRun && !s.done && s.date === ymd() && todaysArm(st)?.arm ? h('div', { class: 'why small-why lab-line' }, `Experiment: ${todaysArm(st).arm === 'A' ? todaysArm(st).exp.A : todaysArm(st).exp.B} today`) : null,
@@ -277,36 +294,154 @@ function restHero(st, today, rd) {
   return h('div', { class: 'hero rest' },
     h('div', { class: 'kicker' }, before ? 'Your plan starts ' + fmtDate(st.plan.start, { day: true }) : 'Rest day'),
     h('h3', {}, before ? 'Get ready' : 'Recover well'),
+    !before && holiday(today) ? h('div', { class: 'purpose' }, `${holiday(today)}: enjoy it.`) : null,
     next ? h('button', { class: 'hero-next', type: 'button', onclick: () => openSession(next.id) },
       h('span', {}, inDays === 1 ? 'Tomorrow' : fmtDate(next.date, { day: true })), h('b', {}, next.title), icon('chev')) : h('div', { class: 'why' }, 'Nothing else planned.'),
     readyLine(st, rd, today));
 }
 
 function weekCard(st, wk, today) {
-  const strip = h('div', { class: 'week' });
+  const runs = wk.sessions.filter(s => !s.noRun).sort((a, b) => a.date.localeCompare(b.date));
+  const done = runs.filter(s => s.done).length;
+  // Minutes done: the logged run's time where there is one, else the planned time.
+  const doneMins = Math.round(runs.filter(s => s.done).reduce((a, s) => { const r = s.runId && st.runs.find(x => x.id === s.runId); return a + (r ? r.duration / 60 : s.mins); }, 0));
+  const bar = h('div', { class: 'wk2-bar', 'aria-hidden': 'true' }, ...runs.map(s => h('span', { style: { flex: String(s.mins || 1) } }, h('i', { class: (s.done ? 'on' : s.partial ? 'half' : '') + (s.id === justTicked ? ' just' : '') }))));
+  const days = h('div', { class: 'wk2-days', 'aria-hidden': 'true' });
   for (let i = 0; i < 7; i++) {
     const date = addDays(wk.monday, i);
-    const ss = wk.sessions.filter(s => s.date === date && !s.noRun);
-    const s0 = ss[0];
-    const mk = !s0 ? '' : s0.done ? icon('check') : s0.skipped ? icon('minus') : date < today ? icon('x') : isHard(s0) ? icon('dot') : icon('ring');
-    strip.append(h('button', { class: 'day' + (date === today ? ' today' : '') + (s0 ? ' k-' + kindOf(s0) : '') + (s0?.done ? ' is-done' : ''), type: 'button', 'aria-label': `${fmtDate(date, { day: true })}: ${s0 ? s0.title + (s0.done ? ', done' : '') : 'rest'}`, onclick: () => s0 ? openSession(s0.id) : null },
-      h('div', { class: 'dn' }, DAY_NAMES[parseYmd(date).getDay()].slice(0, 1)),
-      h('div', { class: 'dd' }, parseYmd(date).getDate()),
-      h('div', { class: 'mk' + (s0 && !s0.done && date < today && !s0.skipped ? ' miss' : '') + (s0 && s0.done && s0.id === justTicked ? ' just' : '') }, mk)));
+    const s0 = wk.sessions.find(s => s.date === date && !s.noRun);
+    const missed = s0 && !s0.done && !s0.skipped && date < today;
+    const mk = !s0 ? h('span', { class: 'm-rest' }, '·') : s0.done ? icon('check') : s0.skipped ? icon('minus') : missed ? icon('x') : h('i', { class: 'm-plan k-' + kindOf(s0) });
+    days.append(h('span', { class: 'wk2-d' + (date === today ? ' today' : '') + (s0?.done ? ' is-done' : '') + (missed ? ' miss' : '') + (s0?.done && s0.id === justTicked ? ' just' : '') },
+      h('span', { class: 'dn' }, DAY_NAMES[parseYmd(date).getDay()].slice(0, 1)), h('b', {}, parseYmd(date).getDate()), h('span', { class: 'mk' }, mk)));
   }
-  const runs = wk.sessions.filter(s => !s.noRun);
-  // Minutes done: the logged run's time where there is one, else the planned time.
-  const doneMins = runs.filter(s => s.done).reduce((a, s) => { const r = s.runId && st.runs.find(x => x.id === s.runId); return a + (r ? r.duration / 60 : s.mins); }, 0);
-  const longS = runs.find(s => s.type === 'long' || s.type === 'long_rp');
-  const sk = weekStreak(st, today);
-  return h('div', { class: 'week-card' },
-    h('div', { class: 'wc-top' }, trackRing(doneMins, wk.mins, { complete: runs.length > 0 && runs.every(s => s.done) }),
-      // Values first, labels second (Refactoring UI): "2 of 4 runs done", not "Runs: 2/4".
-      h('div', { class: 'wc-facts' },
-        h('div', {}, h('b', {}, `${runs.filter(s => s.done).length} of ${runs.length}`), h('span', {}, 'runs done')),
-        longS ? h('div', {}, h('b', {}, `${longS.mins} min`), h('span', {}, 'long run, ' + DAY_NAMES[parseYmd(longS.date).getDay()])) : null),
-      streakBadge(sk)),
-    strip);
+  const kinds = [...new Set(runs.map(kindOf))];
+  const KIND = { easy: 'Easy', long: 'Long', quality: 'Hard', test: 'Test' };
+  return h('button', { class: 'week-card wk2', type: 'button', 'aria-label': `Week ${wk.n}: ${done} of ${runs.length} runs done, ${doneMins} of ${wk.mins} minutes. Open the week.`, onclick: () => weekSheet(wk.n) },
+    h('div', { class: 'wk2-top' }, h('b', {}, doneMins), h('span', {}, `of ${wk.mins} min · ${done} of ${runs.length} runs`), icon('chev', 'chev')),
+    runs.length ? bar : null,
+    days,
+    h('div', { class: 'wk2-legend', 'aria-hidden': 'true' }, ...kinds.map(k => h('span', {}, h('i', { class: 'm-plan k-' + k }), KIND[k] || k)), h('span', {}, icon('check'), 'Done')));
+}
+
+// What the session is for, in one line. After it: how the week stands.
+const PURPOSE = {
+  easy: 'Builds the aerobic base the half is built on.', easy_strides: 'Easy running, plus a few quick strides for form.',
+  long: 'Builds the endurance for 21 km, a little each week.', long_rp: 'Practises goal pace on tired legs, like the race.',
+  recovery: 'Keeps your legs moving without adding fatigue.', runwalk: 'Builds time on your feet while bones and tendons catch up.',
+  fartlek: 'A first taste of faster running, by feel.', interval: 'Raises your top-end engine (VO2max).',
+  threshold: 'Lifts the pace you can hold before you tire.', reps: 'Speed and form, so race pace feels easier.',
+  hills: 'Builds power and good form, gently.', tt: 'Measures your progress and resets your paces.',
+  race: 'What the whole plan has built towards.', shakeout: 'Keeps your legs loose before the race.',
+  strength: 'Makes you more efficient and harder to injure.',
+};
+function purposeLine(st, s, today) {
+  if (s.done) {
+    const wk = weekOf(st.plan, today); if (!wk) return null;
+    const runs = wk.sessions.filter(x => !x.noRun);
+    return runs.length ? h('div', { class: 'purpose' }, `Week ${wk.n}: ${runs.filter(x => x.done).length} of ${runs.length} runs done.`) : null;
+  }
+  return PURPOSE[s.type] && !s.skipped ? h('div', { class: 'purpose' }, PURPOSE[s.type]) : null;
+}
+
+// The easy range for this runner: their plan's own easy heart rate, else zone 2.
+function easyHR(st) {
+  if (st.plan?.easyHR) return st.plan.easyHR;
+  const z = hrZones(st.profile);
+  return z ? { lo: z[1].lo, hi: z[1].hi } : null;
+}
+
+// An easy run's targets as two boxes: pace and heart rate.
+function targetBoxes(s, st) {
+  if (s.parts.length !== 1 || s.parts[0].pace !== 'E' || st.prefs?.treadmill) return null;
+  const p = st.profile?.vdot ? paces(st.profile.vdot) : null, hr = easyHR(st);
+  const boxes = [p ? ['Pace', `${fmtPace(p.E[1], false)}–${fmtPace(p.E[0], false)}`, 'per km'] : null, hr ? ['Heart rate', `${hr.lo}–${hr.hi}`, 'bpm, zone 2'] : null].filter(Boolean);
+  if (!boxes.length) return null;
+  return h('div', { class: 'hero-boxes' }, ...boxes.map(([l, v, u]) => h('div', {}, h('span', {}, l), h('b', {}, v), h('small', {}, u))));
+}
+
+// After an easy run: one line on whether the heart rate was right.
+function afterLine(st, s, run) {
+  if (!run.avgHR || isHard(s) || calm(st, ymd())) return null;
+  const hr = easyHR(st); if (!hr) return null;
+  const a = Math.round(run.avgHR);
+  const text = a > hr.hi + 3 ? `Average ${a} bpm, above your easy range (${hr.lo}–${hr.hi}). Next time, slow down a little.`
+    : a < hr.lo - 10 ? `Average ${a} bpm, under your easy range: very relaxed, which is fine.`
+    : `Average ${a} bpm, inside your easy range. Exactly right.`;
+  return h('div', { class: 'purpose after' }, text);
+}
+
+// When nothing is wrong, readiness still says what it read.
+function readyFacts(st, today) {
+  if (calm(st, today)) return 'Sleep and resting heart rate look normal';
+  const sl = st.metrics.find(m => m.kind === 'sleep' && m.date === today);
+  let rhr = null;
+  for (const m of st.metrics) if (m.kind === 'rhr' && m.date <= today && daysBetween(m.date, today) <= 1 && (!rhr || m.date > rhr.date)) rhr = m;
+  const bits = [];
+  if (sl) { const m = Math.round(sl.value * 60); bits.push(`Slept ${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}`); }
+  if (rhr) bits.push(`resting HR ${Math.round(rhr.value)}, normal`);
+  return bits.join(' · ') || null;
+}
+
+const HOLIDAYS = { '12-25': 'Christmas Day', '12-26': 'Boxing Day', '01-01': 'New Year\u2019s Day' };
+const holiday = d => HOLIDAYS[d.slice(5)] || null;
+
+// The next three days, as three small cards.
+function comingUp(st, today) {
+  if (!st.plan) return null;
+  const all = allSessions(st.plan);
+  const last = all.reduce((m, s) => s.date > m ? s.date : m, '');
+  const hr = easyHR(st);
+  const cells = [];
+  for (let i = 1; i <= 3; i++) {
+    const d = addDays(today, i);
+    if (d > last) break;
+    const ss = all.filter(s => s.date === d), run = ss.find(s => !s.noRun), other = ss.find(s => s.noRun), s = run || other;
+    const meta = run ? (run.done ? 'Done' : /^long/.test(run.type) ? 'Easy, longest this week' : run.parts.length === 1 && run.parts[0].pace === 'E' && hr ? `${hr.lo}–${hr.hi} bpm` : SESSION_INFO[run.type]?.rpe || `${run.mins} min`)
+      : other ? other.title : holiday(d) || 'Recover';
+    const kids = [h('span', { class: 'cu-day' }, i === 1 ? 'Tomorrow' : `${DAY_NAMES[parseYmd(d).getDay()]} ${parseYmd(d).getDate()}`), h('i', { class: 'm-plan k-' + (run ? kindOf(run) : 'rest') }), h('b', {}, run ? run.title : 'Rest'), h('small', {}, meta)];
+    cells.push(s ? h('button', { class: 'cu', type: 'button', onclick: () => openSession(s.id) }, ...kids) : h('div', { class: 'cu' }, ...kids));
+  }
+  if (!cells.length) return null;
+  return h('div', { class: 'section' },
+    h('div', { class: 'sec-head' }, h('h2', {}, 'Coming up'), h('a', { class: 'sec-link', href: '#plan' }, 'Plan')),
+    h('div', { class: 'cu-row' }, ...cells));
+}
+
+// The 5K-test question, answered in its card.
+let ttDone = null;
+function ttCard(today) {
+  const pick = n => {
+    let first = null;
+    update(x => {
+      x.prefs = { ...(x.prefs || {}), ttEvery: n };
+      scheduleTimeTrials(x.plan, n, ymd());
+      first = allSessions(x.plan).filter(q => q.autoTT && q.date >= today).sort((a, b) => a.date.localeCompare(b.date))[0]?.date || null;
+      ttDone = { n, first, at: Date.now() };
+    });
+    haptic('success');
+  };
+  const later = () => { update(x => { x.ui = { ...(x.ui || {}), ttLater: addDays(today, 28) }; }); toast('Asked again in 4 weeks'); };
+  return h('div', { class: 'card ask-card' },
+    h('div', { class: 'ask-top' }, tile('trophy', 'orange'), h('div', {}, h('b', {}, 'How often do you want a 5K test?'), h('p', {}, 'A short time trial shows when your paces should change. The app puts each one on the best day.'))),
+    h('div', { class: 'ask-chips' }, ...TT_CHOICES.filter(([n]) => n === 4 || n === 6).map(([n]) => h('button', { class: 'chip', type: 'button', 'aria-label': `Every ${n} weeks`, onclick: () => pick(n) }, `${n} weeks`)),
+      h('button', { class: 'chip', type: 'button', onclick: later }, 'Not now')));
+}
+function ttDoneCard(d) {
+  const undo = () => { ttDone = null; update(x => { scheduleTimeTrials(x.plan, 0, ymd()); if (x.prefs) delete x.prefs.ttEvery; }); };
+  return h('div', { class: 'card ask-card done' },
+    h('div', { class: 'ask-top' }, tile('check', 'green'), h('div', {}, h('b', {}, `5K test every ${d.n} weeks`), h('p', {}, d.first ? `The first is on ${fmtDate(d.first, { day: true })}. Change it any time in Plan.` : 'None fits yet: one goes in as soon as a week allows.'))),
+    h('button', { class: 'btn plain', type: 'button', onclick: undo }, 'Undo'));
+}
+
+// Tips: one small row each at the bottom, opened with a tap.
+function goodToKnow(tips) {
+  return h('div', { class: 'section gtk' }, h('h2', {}, 'Good to know'), list(...tips.map(t => {
+    const more = h('div', { class: 'gtk-more', hidden: true }, h('p', {}, t.text), h('button', { class: 'btn plain', type: 'button', onclick: () => { t.hide(); toast('Hidden until Monday'); } }, 'Hide for this week'));
+    const btn = h('button', { class: 'gtk-row', type: 'button', 'aria-expanded': 'false', onclick: () => { const on = btn.getAttribute('aria-expanded') !== 'true'; btn.setAttribute('aria-expanded', String(on)); fold(more, on); } },
+      tile(t.icon, t.tone), h('span', {}, t.title), icon('chev', 'chev'));
+    return h('div', {}, btn, more);
+  })));
 }
 
 // The streak: a blue flame and the number of weeks.
@@ -335,7 +470,8 @@ function needsYou(st, today) {
       update(x => { x.ui = { ...(x.ui || {}), notifyAsked: true }; });
       toast(ok ? 'Notifications on' : 'Off for now. Turn them on in the iPhone Settings app, under Notifications.');
     } });
-  if (st.plan && st.prefs?.ttEvery == null && st.plan.weeks.length >= 8) return row({ left: tile('trophy', 'orange'), title: 'How often do you want a 5K test?', meta: 'The app puts each one on the best day.', onclick: () => ttSheet() });
+  if (ttDone && Date.now() - ttDone.at < 5 * 60e3 && st.prefs?.ttEvery === ttDone.n) return ttDoneCard(ttDone);
+  if (st.plan && st.prefs?.ttEvery == null && !(st.ui?.ttLater > today) && st.plan.weeks.length >= 8) return ttCard(today);
   const ur = unrated(st, today);
   const heroRun = sessionsOn(st.plan, today).find(s => s.runId)?.runId;
   if (ur && ur.id !== heroRun && toReview(st)?.id !== ur.id) return row({ left: tile('gauge', 'orange'), title: `How did ${ur.date === today ? 'today' : ur.date === addDays(today, -1) ? 'yesterday' : fmtDate(ur.date, { day: true })}’s run feel?`,

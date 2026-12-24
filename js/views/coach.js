@@ -41,8 +41,13 @@ function wireKeyboard() {
   document.addEventListener('focusout', () => setTimeout(later, 50));
 }
 
+// Today's "Ask the coach" rows hand a question over here and open the tab.
+let handed = null;
+export function askCoach(text, label) { handed = { text, label }; location.hash = '#coach'; }
+
 export function render(root, params = []) {
   const st = get();
+  if (handed) { const q = handed; handed = null; if (st.ai.key) setTimeout(() => send(q.text, q.label), 0); else prefill = q.text; }
   // #coach/q2 asks quick question 2 straight away (the chips on Today use this).
   const part = params[0] === 'learn' ? 'learn' : 'ask';
   const q = /^q(\d+)$/.exec(params[0] || '');

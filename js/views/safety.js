@@ -25,10 +25,10 @@ export function safetyCards(st, today = ymd(), { all = false } = {}) {
   if (isOn('wellbeing')) { const w = restSqueeze(st, today); if (w && st.ui?.squeezeSeen !== mondayOf(today)) out.push({ p: 40, el: card('green', 'moon', 'Rest counts too', w.text, () => update(x => { x.ui = { ...(x.ui || {}), squeezeSeen: mondayOf(today) }; })) }); }
   if (isOn('recovery')) { const r = recoveryTimer(st); if (r) out.push({ p: 30, el: card('teal', 'timer', `Ready for hard again in about ${r.left} h`, `${fmtDate(ymd(r.at), { day: true })} at ${String(r.at.getHours()).padStart(2, '0')}:00, about ${r.hours} h after your last ${r.run.duration >= 85 * 60 && !/race|time trial/.test(r.run.kind) ? 'long' : 'hard'} run. Easy running is fine before then.`) }); }
   if (isOn('energy') && st.plan && daysBetween(st.plan.start, today) >= 14 && energyDue(st, today) && +today.slice(8) <= 7) out.push({ p: 20, el: card('pink', 'heart', 'Monthly energy check', 'Five private yes/no questions, under a minute. Nothing about food or weight.', energySheet) });
-  if (isOn('vitd') && vitDSeason(today) && st.ui?.vitD !== mondayOf(today)) out.push({ p: 5, el: card('orange', 'today', 'Vitamin D: 10 µg a day until early March', 'NHS advice for everyone in the UK in autumn and winter. Tap to hide for this week.', () => update(x => { x.ui = { ...(x.ui || {}), vitD: mondayOf(today) }; })) });
+  if (isOn('vitd') && vitDSeason(today) && st.ui?.vitD !== mondayOf(today)) out.push({ p: 5, tip: { icon: 'today', tone: 'orange', title: 'Vitamin D in winter', text: '10 µg a day until early March: NHS advice for everyone in the UK in autumn and winter.', hide: () => update(x => { x.ui = { ...(x.ui || {}), vitD: mondayOf(today) }; }) }, el: card('orange', 'today', 'Vitamin D: 10 µg a day until early March', 'NHS advice for everyone in the UK in autumn and winter. Tap to hide for this week.', () => update(x => { x.ui = { ...(x.ui || {}), vitD: mondayOf(today) }; })) });
   out.sort((a, b) => b.p - a.p);
   // Bone pain always shows; otherwise at most two cards, so Today stays calm.
-  if (all) return out.map(x => ({ el: x.el, must: x.p >= 100 }));
+  if (all) return out.map(x => ({ el: x.el, must: x.p >= 100, tip: x.tip || null }));
   const must = out.filter(x => x.p >= 100), rest = out.filter(x => x.p < 100).slice(0, Math.max(0, 2 - must.length));
   return [...must, ...rest].map(x => x.el);
 }
