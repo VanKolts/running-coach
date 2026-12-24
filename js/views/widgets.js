@@ -5,6 +5,7 @@
 import { h, countUp } from '../ui.js';
 import { SESSION_INFO, HARD_TYPES } from '../plan.js';
 import { ymd, fmtDate, fmtTime, addDays, daysBetween, mondayOf, parseYmd, DAY_NAMES, MONTHS } from '../util.js';
+import { native, shareImage } from '../native.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const svg = (tag, attrs = {}) => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) if (v != null) e.setAttribute(k, v); return e; };
@@ -294,6 +295,9 @@ export async function runCardBlob(r, { zone } = {}) {
 export async function shareRun(r, opts) {
   const blob = await runCardBlob(r, opts);
   const name = `run-${r.date}.png`;
+  if (native) {
+    try { await shareImage(name, blob); return 'shared'; } catch (e) { return 'cancelled'; }
+  }
   const file = new File([blob], name, { type: 'image/png' });
   if (navigator.canShare?.({ files: [file] })) {
     try { await navigator.share({ files: [file] }); return 'shared'; } catch (e) { if (e.name === 'AbortError') return 'cancelled'; }

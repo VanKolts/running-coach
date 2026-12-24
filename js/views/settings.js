@@ -4,6 +4,8 @@ import { hrZones, vdotFromRace, paces, estimateMaxHR } from '../science.js';
 import { listModels, pickModel } from '../ai.js';
 import { downloadBackup, importSheet } from './common.js';
 import { applyTheme } from '../theme.js';
+import { native, call, syncWatch } from '../native.js';
+import { syncHealth } from './common.js';
 import { startOnboarding } from './onboarding.js';
 import { ymd, fmtDate, fmtTime, fmtPace, parseTime } from '../util.js';
 
@@ -23,6 +25,20 @@ export function render(root) {
       if (v === 'system') localStorage.removeItem('rc-theme'); else localStorage.setItem('rc-theme', v);
       applyTheme();
     }, 'appearance')))));
+
+  // iPhone app: Apple Health and the Watch.
+  if (native) {
+    const sy = st.sync || {};
+    root.append(section('Apple Health and Watch', list(
+      row({ title: 'Read from Apple Health', meta: sy.health ? `Last read ${fmtDate(sy.health.slice(0, 10), { day: true })} at ${new Date(sy.health).toTimeString().slice(0, 5)}. Read-only: nothing in Health is changed.` : 'Not read yet. Read-only: nothing in Health is changed.', onclick: () => syncHealth() }),
+      h('div', { class: 'row' }, h('div', { class: 'main' }, h('div', { class: 'title' }, 'Send coming runs to the Watch'), h('div', { class: 'meta' }, 'The next 7 days appear in the Workout app with pace and heart-rate alerts.')),
+        h('input', { type: 'checkbox', role: 'switch', 'aria-label': 'Send coming runs to the Watch', checked: sy.watch !== false, onchange: e => {
+          const on = e.target.checked;
+          update(x => { x.sync = { ...(x.sync || {}), watch: on }; });
+          if (on) { syncWatch(get()); toast('Coming runs sent to the Watch'); } else call('watch.clear').then(() => toast('Removed from the Watch'), () => {});
+        } }))),
+      h('div', { class: 'foot' }, 'Health access can be changed any time in the Settings app → Health → Data Access & Devices → Run Coach.')));
+  }
 
   const set = (k, parse = v => v) => e => { const v = parse(e.target.value); update(x => { x.profile = x.profile || {}; x.profile[k] = v; }); };
   const num = v => { const n = parseFloat(v); return isFinite(n) && n > 0 ? n : null; };

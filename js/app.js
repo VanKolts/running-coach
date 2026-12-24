@@ -3,6 +3,8 @@
 import { get, onChange } from './store.js';
 import { h, icon, enter, closeAllSheets } from './ui.js';
 import { applyTheme } from './theme.js';
+import { native, syncWatch, sendSnapshot } from './native.js';
+import { syncHealth } from './views/common.js';
 applyTheme();
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyTheme);
 import * as today from './views/today.js';
@@ -74,6 +76,18 @@ onChange(() => {
 });
 
 render({ animate: true });
+
+// iPhone app: read new runs when the app opens or comes back to the front, keep the
+// coming week on the Watch, and give the widget and Watch app a fresh summary.
+if (native) {
+  onChange(st => { syncWatch(st); sendSnapshot(st); });
+  syncWatch(get()); sendSnapshot(get());
+  const stale = () => { const t = get().sync?.health; return !t || Date.now() - Date.parse(t) > 15 * 60 * 1000; };
+  if (get().sync?.health && stale()) syncHealth({ quiet: true });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { if (get().sync?.health && stale()) syncHealth({ quiet: true }); sendSnapshot(get()); } });
+  // Pull to refresh (the iPhone app calls this).
+  window.rcSync = () => syncHealth({ quiet: false });
+}
 
 // A finished week gets one small moment on the ring, nothing more.
 document.addEventListener('week-complete', () => setTimeout(() => {

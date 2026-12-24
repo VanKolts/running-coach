@@ -265,6 +265,36 @@ function parseWorkout(block) {
   };
 }
 
+// A run read straight from HealthKit by the iPhone app (see ios/). Same shape as
+// an imported export.zip run, so everything downstream treats them alike.
+// w: { uuid, start, end (ms), duration (s), distance (m), avgHR, maxHR, elevGain, kcal,
+//      indoor, route: [[lat, lon, ele, ms]], hr: [[ms, bpm]], form: {...} }
+export function runFromHealthKit(w) {
+  const run = {
+    id: uuid(), source: 'apple', hkId: w.uuid, kind: 'run', indoor: !!w.indoor,
+    start: new Date(w.start).toISOString(), end: new Date(w.end).toISOString(), date: ymd(new Date(w.start)),
+    distance: w.distance ? Math.round(w.distance) : null, duration: Math.round(w.duration),
+    avgHR: w.avgHR ? Math.round(w.avgHR) : null, maxHR: w.maxHR ? Math.round(w.maxHR) : null,
+    elevGain: w.elevGain != null ? Math.round(w.elevGain) : null, kcal: w.kcal != null ? Math.round(w.kcal) : null,
+    splits: [], samples: [], route: null, rpe: null, notes: '', sessionId: null,
+  };
+  const hr = (w.hr || []).map(([time, bpm]) => ({ time, hr: Math.round(bpm) }));
+  if (w.route?.length > 5) {
+    const pts = w.route.map(([lat, lon, ele, time]) => ({ lat, lon, ele, time, hr: null }));
+    const full = runFromPoints(pts, hr, { source: 'apple', distance: run.distance, duration: run.duration, avgHR: run.avgHR, maxHR: run.maxHR, elevGain: run.elevGain });
+    Object.assign(run, { splits: full.splits, samples: full.samples, route: full.route });
+  } else if (hr.length) {
+    run.samples = hr.map(h => ({ t: Math.round((h.time - w.start) / 1000), d: null, hr: h.hr })).filter(s => s.t >= 0);
+  }
+  const f = w.form || {};
+  if (f.cadence) run.cadence = Math.round(f.cadence);
+  if (f.groundContact) run.groundContact = Math.round(f.groundContact);
+  if (f.vertOsc) run.vertOsc = Math.round(f.vertOsc * 10) / 10;
+  if (f.strideLength) run.strideLength = Math.round(f.strideLength * 100) / 100;
+  if (f.power) run.power = Math.round(f.power);
+  return run;
+}
+
 // Import an Apple Health export. `file` is export.zip or export.xml.
 // opts: { since: 'YYYY-MM-DD', detail: bool, onProgress(fraction, label) }
 // Per-run averages read in the detail pass: [Apple type, field].

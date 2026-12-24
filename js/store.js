@@ -4,6 +4,10 @@
 import { uuid } from './util.js';
 
 const KEY = 'runcoach.v1';
+// In the iPhone app, data is kept in a file inside the app (protected by iOS while
+// the phone is locked) and the Gemini key in the iOS Keychain. The app hands both
+// over at start-up as window.__RC_STATE / window.__RC_KEY.
+const NATIVE = typeof window !== 'undefined' ? window.webkit?.messageHandlers?.rc : null;
 const VERSION = 1;
 
 function blank() {
@@ -18,20 +22,27 @@ function blank() {
     niggles: [],        // { id, date, where, pain, note, resolved }
     shoes: [],          // { id, name, startKm, added, retired }
     ai: { key: '', model: '' },
+    sync: { health: null },  // iPhone app: when Apple Health was last read
     chat: [],           // { role: 'user'|'model', text, at }
   };
 }
 
+let loadFailed = false;
 let state = load();
 const listeners = new Set();
 
 function load() {
   try {
-    const raw = localStorage.getItem(KEY);
-    if (!raw) return blank();
-    return migrate(JSON.parse(raw));
+    const raw = NATIVE ? (window.__RC_STATE || localStorage.getItem(KEY)) : localStorage.getItem(KEY);
+    const s = raw ? migrate(JSON.parse(raw)) : blank();
+    if (NATIVE) {
+      if (typeof window.__RC_KEY === 'string' && window.__RC_KEY) s.ai.key = window.__RC_KEY;
+      delete window.__RC_STATE; delete window.__RC_KEY;
+    }
+    return s;
   } catch (e) {
     console.error('Could not read saved data', e);
+    loadFailed = true;
     return blank();
   }
 }
@@ -46,7 +57,30 @@ function migrate(s) {
 
 export function get() { return state; }
 
+let nativeTimer = null, nativeKey = null;
+function saveNative() {
+  clearTimeout(nativeTimer);
+  nativeTimer = null;
+  // Never overwrite data we couldn't read with an empty plan (the app also keeps a backup).
+  if (loadFailed) { console.error('Not saving: saved data could not be read'); return; }
+  const copy = { ...state, ai: { ...state.ai, key: '' } };
+  const msg = { json: JSON.stringify(copy) };
+  if (state.ai.key !== nativeKey) msg.key = state.ai.key || '';
+  NATIVE.postMessage({ cmd: 'state.save', data: msg }).then(() => { if ('key' in msg) nativeKey = msg.key; }, e => console.error('Save failed', e));
+}
+if (NATIVE) {
+  nativeKey = state.ai.key || ''; // what the Keychain already holds
+  // Write straight away when the app goes to the background.
+  addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && nativeTimer) saveNative(); });
+}
+
 export function save() {
+  if (NATIVE) {
+    clearTimeout(nativeTimer);
+    nativeTimer = setTimeout(saveNative, 250);
+    for (const fn of listeners) fn(state);
+    return;
+  }
   try {
     localStorage.setItem(KEY, JSON.stringify(state));
   } catch (e) {

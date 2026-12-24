@@ -1,0 +1,147 @@
+// The bridge to the iPhone app. In a normal browser `native` is null and every
+// helper here does nothing, so the website keeps working exactly as before.
+//
+// Security: the iPhone app only answers a fixed list of commands, only from the
+// app's own bundled page (never from a website), and never writes to Apple Health.
+
+import { hrZones, paces } from './science.js';
+import { allSessions } from './plan.js';
+import { ymd, addDays, parseYmd, DAY_NAMES } from './util.js';
+
+const handler = typeof window !== 'undefined' ? window.webkit?.messageHandlers?.rc : null;
+export const native = handler ? { platform: 'ios' } : null;
+if (native) document.documentElement.classList.add('native');
+
+// Ask the iPhone app to do something. Resolves with its answer; rejects with its error.
+export function call(cmd, data = {}) {
+  if (!handler) return Promise.reject(new Error('Not in the iPhone app'));
+  return handler.postMessage({ cmd, data });
+}
+
+// ---------- small conveniences ----------
+export const haptic = (style = 'light') => { if (native) call('haptic', { style }).catch(() => {}); };
+
+export async function shareFile(name, mime, text) {
+  return call('share.file', { name, mime, text });
+}
+export async function shareImage(name, blob) {
+  const b64 = await new Promise((ok, bad) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = bad; r.readAsDataURL(blob); });
+  return call('share.file', { name, mime: blob.type || 'image/png', base64: b64 });
+}
+
+// ---------- Apple Health ----------
+// Reads new runs in batches, so a first sync of years of runs stays responsive.
+// onBatch(runs, metricsDone) is called as each batch arrives.
+export async function healthSync({ since, metricsSince, onProgress } = {}) {
+  await call('health.authorize');
+  const runs = [];
+  let cursor = since || null, total = null;
+  for (let i = 0; i < 200; i++) {
+    const res = await call('health.workouts', { since: cursor, limit: 25 });
+    total ??= res.total;
+    runs.push(...res.workouts);
+    onProgress?.(runs.length, total);
+    if (!res.more) break;
+    cursor = res.next;
+  }
+  const metrics = (await call('health.metrics', { since: metricsSince || addDays(ymd(), -730) })).metrics;
+  return { workouts: runs, metrics };
+}
+
+// ---------- Apple Watch: planned sessions as WorkoutKit workouts ----------
+// A neutral description the Swift side turns into CustomWorkout. Times in seconds,
+// distances in metres, speeds in metres per second, heart rate in bpm.
+const parseGoal = str => {
+  const m = /(\d+(?:\.\d+)?)\s*(km|min|m|s)\b/.exec(str || '');
+  if (!m) return null;
+  const n = parseFloat(m[1]);
+  return m[2] === 'km' ? { meters: n * 1000 } : m[2] === 'm' ? { meters: n } : m[2] === 'min' ? { seconds: n * 60 } : { seconds: n };
+};
+
+function alertFor(code, st) {
+  const z = hrZones(st.profile);
+  const p = st.profile?.vdot ? paces(st.profile.vdot) : null;
+  const speed = secPerKm => 1000 / secPerKm;
+  const around = (sec, f = 0.03) => ({ type: 'speed', lo: speed(sec * (1 + f)), hi: speed(sec * (1 - f)) });
+  if (code === 'E') return z ? { type: 'hr', lo: z[1].lo, hi: z[1].hi } : p ? { type: 'speed', lo: speed(p.E[0]), hi: speed(p.E[1]) } : null;
+  if (!p) return null;
+  if (code === 'M') return around(p.M);
+  if (code === 'HM') return around(p.HM);
+  if (code === 'T' || code === 'I' || code === 'R') return around(p[code]);
+  if (code === 'G' && st.goal?.targetSec && st.goal?.distance) return around(st.goal.targetSec / (st.goal.distance / 1000), 0.02);
+  return null;
+}
+
+export function workoutSpec(s, st) {
+  if (s.noRun) return null;
+  const steps = [];
+  for (const part of s.parts || []) {
+    const alert = alertFor(part.pace, st);
+    if (part.reps) {
+      const work = parseGoal(part.work), rec = parseGoal(part.rec);
+      steps.push({ kind: 'block', iterations: part.reps, steps: [
+        { purpose: 'work', ...(work || {}), alert, name: part.label },
+        ...(part.rec ? [{ purpose: 'recovery', ...(rec || {}), name: 'Recover' }] : []),
+      ] });
+    } else {
+      steps.push({ kind: 'step', ...(part.mins ? { seconds: part.mins * 60 } : part.dist ? { meters: part.dist } : {}), alert, name: part.label });
+    }
+  }
+  // Warm-up and cool-down are the first and last plain steps when there is a block in between.
+  const hasBlock = steps.some(x => x.kind === 'block');
+  let warmup = null, cooldown = null;
+  if (hasBlock && steps[0]?.kind === 'step') warmup = steps.shift();
+  if (hasBlock && steps.at(-1)?.kind === 'step') cooldown = steps.pop();
+  const blocks = steps.map(x => x.kind === 'block' ? x : { kind: 'block', iterations: 1, steps: [{ ...x, purpose: 'work' }] });
+  return { id: s.id, date: s.date, name: s.title, warmup, blocks, cooldown };
+}
+
+let schedTimer = null, lastSent = '';
+// Keep the next 7 days of runs on the Watch. Called after anything changes; it only
+// talks to the phone when the list actually changed.
+export function syncWatch(st) {
+  if (!native || !st.plan || st.sync?.watch === false) return;
+  clearTimeout(schedTimer);
+  schedTimer = setTimeout(async () => {
+    const today = ymd(), end = addDays(today, 7);
+    const specs = allSessions(st.plan).filter(s => s.date >= today && s.date < end && !s.done && !s.skipped).map(s => workoutSpec(s, st)).filter(Boolean);
+    const key = JSON.stringify(specs);
+    if (key === lastSent) return;
+    try { await call('watch.schedule', { workouts: specs }); lastSent = key; } catch (e) { console.warn('Watch schedule failed', e); }
+  }, 1500);
+}
+
+// ---------- Home Screen widget and Watch app ----------
+// A small summary (no health data) that the widget and the Watch app show.
+let snapTimer = null, lastSnap = '';
+export function sendSnapshot(st) {
+  if (!native) return;
+  clearTimeout(snapTimer);
+  snapTimer = setTimeout(() => {
+    const today = ymd();
+    const sessions = st.plan ? allSessions(st.plan) : [];
+    const runOf = s => s && { id: s.id, date: s.date, day: DAY_NAMES[parseYmd(s.date).getDay()], title: s.title, mins: s.mins || null, kind: kindOf(s), done: !!s.done, skipped: !!s.skipped, parts: (s.parts || []).map(p => p.reps ? `${p.reps} × ${p.work}` : p.mins ? `${p.mins}′ ${p.label.toLowerCase()}` : p.dist ? `${p.dist >= 1000 ? p.dist / 1000 + ' km' : p.dist + ' m'} ${p.label.toLowerCase()}` : p.label), workout: workoutSpec(s, st) };
+    const todays = sessions.filter(s => s.date === today && !s.noRun);
+    const week = st.plan?.weeks.find(w => w.sessions.some(s => s.date === today)) || null;
+    const runs = week ? week.sessions.filter(s => !s.noRun) : [];
+    const snap = {
+      generated: new Date().toISOString(),
+      today: runOf(todays[0]) || null,
+      restDay: !!st.plan && !todays.length,
+      week: week ? { n: week.n, of: st.plan.weeks.length, done: runs.filter(s => s.done).length, runs: runs.length,
+        doneMins: runs.filter(s => s.done).reduce((a, s) => a + (s.mins || 0), 0), mins: runs.reduce((a, s) => a + (s.mins || 0), 0) } : null,
+      next: sessions.filter(s => s.date > today && !s.noRun).slice(0, 4).map(runOf),
+      goal: st.goal?.date ? { label: st.goal.label || null, date: st.goal.date } : null,
+    };
+    const key = JSON.stringify({ ...snap, generated: 0 });
+    if (key === lastSnap) return;
+    lastSnap = key;
+    call('snapshot', snap).catch(e => console.warn('Snapshot failed', e));
+  }, 800);
+}
+function kindOf(s) {
+  if (s.type === 'long') return 'long';
+  if (s.type === 'tt' || s.type === 'race') return 'test';
+  if (['fartlek', 'interval', 'threshold', 'reps', 'long_rp'].includes(s.type)) return 'quality';
+  return 'easy';
+}

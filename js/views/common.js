@@ -7,7 +7,8 @@ import { stageBar, shareRun } from './widgets.js';
 import { paces, hrZones, zoneOf, zoneSeconds, vdotFromRace, predictTime, spikeFor, spikeLabel, efficiencyFactor, decoupling, PACE_NAMES } from '../science.js';
 import { SESSION_INFO, GOALS, findSession, sessionsOn, autoLink, HARD_TYPES, phaseName } from '../plan.js';
 import { pacingAnalysis, compareRuns, bestComparable, projection } from '../analysis.js';
-import { importAppleHealth, importGpxFile } from '../importers.js';
+import { importAppleHealth, importGpxFile, runFromHealthKit } from '../importers.js';
+import { native, healthSync, haptic, shareFile } from '../native.js';
 import { STRENGTH } from '../learn.js';
 import { ymd, fmtDate, fmtTime, fmtPace, fmtKm, fmtMins, parseTime, uuid, addDays, daysBetween, round, mean } from '../util.js';
 
@@ -82,6 +83,7 @@ export function markSession(id, patch) {
   if (!f0) return;
   const before = { done: !!f0.session.done, skipped: !!f0.session.skipped };
   update(() => Object.assign(f0.session, patch));
+  haptic(patch.done ? 'success' : 'light');
   const f = findSession(get().plan, id);
   const runs = f.week.sessions.filter(x => !x.noRun);
   const n = runs.filter(x => x.done).length;
@@ -336,6 +338,41 @@ export function afterNewRun(x, run) {
 }
 
 // ---------- imports ----------
+// ---------- Apple Health, read directly (iPhone app only) ----------
+let syncing = null;
+// Reads runs and health values added since the last sync. quiet: no toast unless
+// something new arrived (used on app start and pull-to-refresh).
+export function syncHealth({ quiet = false, onProgress } = {}) {
+  if (!native) return Promise.resolve(null);
+  if (syncing) return syncing;
+  const st = get();
+  const appleRuns = st.runs.filter(r => r.source === 'apple' && r.start);
+  const latest = appleRuns.length ? appleRuns.reduce((a, r) => r.start > a ? r.start : a, '') : null;
+  // Re-read two days back, so a run that finished syncing late is still picked up (duplicates are skipped).
+  const since = st.sync?.health && latest ? new Date(Date.parse(latest) - 2 * 864e5).getTime() : null;
+  const lastMetric = st.metrics.length ? st.metrics[st.metrics.length - 1].date : null;
+  syncing = (async () => {
+    try {
+      const res = await healthSync({ since, metricsSince: lastMetric ? addDays(lastMetric, -3) : null, onProgress });
+      const runs = res.workouts.map(runFromHealthKit);
+      let added = [], m = 0, linked = 0;
+      update(x => {
+        added = addRuns(runs); m = addMetrics(res.metrics);
+        for (const r of added) { if (!r.sessionId && autoLink(x.plan, r)) linked++; afterNewRun(x, r); }
+        x.sync = { ...(x.sync || {}), health: new Date().toISOString() };
+      });
+      if (added.length) { haptic('success'); toast(`${added.length} new run${added.length === 1 ? '' : 's'} from Apple Health${linked ? `, ${linked} ticked off` : ''}`); }
+      else if (!quiet) toast(m ? `Up to date · ${m} new health values` : 'Up to date');
+      return { added: added.length, metrics: m, linked };
+    } catch (e) {
+      console.error(e);
+      if (!quiet) toast('Apple Health: ' + e.message);
+      return null;
+    } finally { syncing = null; }
+  })();
+  return syncing;
+}
+
 export function importSheet({ then } = {}) {
   sheet('Import runs', s => {
     const status = h('div', { class: 'small muted', style: { margin: '8px 4px' } });
@@ -365,8 +402,18 @@ export function importSheet({ then } = {}) {
       try { const st = importJSON(await file.text()); s.close(); toast(`Backup loaded: ${st.runs.length} runs`); }
       catch (e) { status.textContent = 'That file could not be loaded: ' + e.message; }
     };
+    const healthNow = native ? section('Apple Health', h('div', { class: 'card' },
+      h('p', { style: { marginTop: 0 } }, get().sync?.health ? `Runs, heart rate, routes and health values come straight from Apple Health. Last read ${fmtDate(get().sync.health.slice(0, 10), { day: true })}.` : 'Read your runs, heart rate, routes and health values straight from Apple Health. The app only reads: it never changes or deletes anything in Health.'),
+      h('button', { class: 'btn block', type: 'button', onclick: async e => {
+        e.currentTarget.disabled = true;
+        const r = await syncHealth({ onProgress: (n, total) => { bar.style.display = ''; bar.firstChild.style.width = (total ? Math.round(n / total * 100) : 50) + '%'; status.textContent = `Reading runs… ${n}${total ? ' of ' + total : ''}`; } });
+        bar.style.display = 'none';
+        status.textContent = r ? `Added ${r.added} run${r.added === 1 ? '' : 's'} and ${r.metrics} health values.` : 'Could not read Apple Health. Check Settings → Health → Data Access & Devices → Run Coach.';
+        if (r?.added && then) { s.close(); then(); }
+      } }, icon('import'), get().sync?.health ? 'Sync now' : 'Read from Apple Health'))) : null;
     return h('div', {},
-      section('Apple Watch (all your history)', h('div', { class: 'card' },
+      healthNow,
+      section(native ? 'Or from an export file' : 'Apple Watch (all your history)', h('div', { class: 'card' },
         md('On your iPhone: **Health** app → your picture (top right) → **Export All Health Data** → **Save to Files**. Then choose the `export.zip` here (or the `export.xml` inside it).\n\nIt is read on this device only: nothing is uploaded. Big exports take a minute or two.'),
         h('div', { class: 'list', style: { margin: '10px -16px 0', background: 'var(--bg)' } },
           inputRow('Only runs since', h('input', { type: 'date', value: since, onchange: e => { since = e.target.value || '1900-01-01'; } })),
@@ -383,6 +430,12 @@ export function importSheet({ then } = {}) {
 }
 
 export function downloadBackup() {
+  if (native) {
+    // The iPhone app shows the share sheet, so the file can go to Files, AirDrop or Mail.
+    shareFile(`run-coach-backup-${ymd()}.json`, 'application/json', exportJSON())
+      .then(() => update(x => { x.profile && (x.profile.lastBackup = ymd()); }), e => toast('Backup failed: ' + e.message));
+    return;
+  }
   const blob = new Blob([exportJSON()], { type: 'application/json' });
   const a = h('a', { href: URL.createObjectURL(blob), download: `run-coach-backup-${ymd()}.json` });
   document.body.append(a); a.click(); a.remove();
