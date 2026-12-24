@@ -9,13 +9,10 @@ import { fmtDate, fmtTime, fmtPace, fmtKm, DAY_NAMES, parseYmd, ymd, daysBetween
 let filter = 'all';
 let shown = 60;
 
-export function render(root, params) {
+// The Runs section of Progress: every run, newest first, grouped by month.
+export function render(root, params = []) {
   const st = get();
   if (params[0]) setTimeout(() => openRun(params[0]), 0);
-  root.append(h('div', { class: 'nav' }, h('div', {}, h('h1', {}, 'Log'), h('div', { class: 'sub' }, `${st.runs.length} run${st.runs.length === 1 ? '' : 's'}`)),
-    h('div', { class: 'nav-actions' },
-      h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Import runs', onclick: importSheet }, icon('import')),
-      h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Log a run', onclick: () => logRunSheet() }, icon('plus')))));
 
   if (!st.runs.length) {
     root.append(emptyState({ title: 'No runs yet', text: 'Import your Apple Watch history to see every run with splits, heart rate and route, or add one by hand.', actions: [['Import from Apple Health', () => importSheet()], ['Add a run by hand', () => logRunSheet()]] }));
@@ -31,11 +28,10 @@ export function render(root, params) {
   if (lastGap) lines.push(`Last break: ${Math.round(lastGap.days / 7)} weeks, ended ${fmtDate(lastGap.to, { year: true })}`);
   // Highlights: swipe through the numbers that matter most.
   const today = ymd();
-  const month = st.runs.filter(r => r.date.slice(0, 7) === today.slice(0, 7));
-  const yr = hi.years[hi.years.length - 1];
+    const yr = hi.years[hi.years.length - 1];
+  // (This month lives on the Training section, so it isn't repeated here.)
   const tiles = [
-    tile({ k: 'This month', v: month.reduce((a, r) => a + (r.distance || 0), 0) / 1000, fmt: x => x.toFixed(1), unit: 'km', sub: `${month.length} run${month.length === 1 ? '' : 's'}`, accent: true }),
-    hi.pb5 ? tile({ k: 'Best 5K', v: fmtTime(hi.pb5.duration), sub: fmtDate(hi.pb5.date, { year: true }), onclick: () => openRun(hi.pb5.id) }) : null,
+    hi.pb5 ? tile({ k: 'Best 5K', v: fmtTime(hi.pb5.duration), sub: fmtDate(hi.pb5.date, { year: true }), onclick: () => openRun(hi.pb5.id), accent: true }) : null,
     hi.longest?.distance ? tile({ k: 'Longest run', v: hi.longest.distance / 1000, fmt: x => x.toFixed(1), unit: 'km', sub: fmtDate(hi.longest.date, { year: true }), onclick: () => openRun(hi.longest.id) }) : null,
     yr ? tile({ k: yr.year, v: yr.km, fmt: x => x.toFixed(0), unit: 'km', sub: `${yr.runs} runs · ${Math.round(yr.sec / 3600)} h` }) : null,
     ...hi.years.slice(-3, -1).reverse().map(y => tile({ k: y.year, v: y.km, fmt: x => x.toFixed(0), unit: 'km', sub: `${y.runs} runs` })),
@@ -43,7 +39,11 @@ export function render(root, params) {
   root.append(scroller(tiles, { label: 'Running highlights, swipe for more' }));
   root.append(h('ul', { class: 'facts log-facts' }, ...lines.map(l => h('li', {}, l))));
 
-  root.append(h('div', { style: { marginTop: '16px' } }, seg([['all', 'All'], ['hard', 'Hard efforts'], ['hr', 'Heart rate']], filter, v => { filter = v; shown = 60; redraw(); }, 'filter runs')));
+  // A light filter row (chips), so it doesn't compete with the section switch above it.
+  const chips = h('div', { class: 'chips filter-chips', role: 'group', 'aria-label': 'Show' },
+    ...[['all', 'All'], ['hard', 'Hard efforts'], ['hr', 'Heart rate']].map(([v, t]) => h('button', { class: 'chip', type: 'button', 'data-v': v, 'aria-pressed': String(filter === v), onclick: () => {
+      filter = v; shown = 60; for (const c of chips.children) c.setAttribute('aria-pressed', String(c.dataset.v === v)); redraw(); } }, t)));
+  root.append(chips);
   const holder = h('div');
   root.append(holder);
   const z = hrZones(st.profile);
@@ -68,7 +68,8 @@ export function render(root, params) {
       ls.append(row({ title: r.distance ? fmtKm(r.distance, 2) : fmtTime(r.duration), meta, left, right: zn ? h('span', { class: `zpill z${zn}`, title: `average heart rate in zone ${zn}` }, `Z${zn}`) : null, onclick: () => openRun(r.id) }));
     }
     if (runs.length > shown) holder.append(h('div', { class: 'btn-row', style: { justifyContent: 'center' } }, h('button', { class: 'btn secondary', type: 'button', onclick: () => { shown += 100; redraw(); } }, `Show more (${runs.length - shown})`)));
-    if (!runs.length) holder.append(h('p', { class: 'empty' }, 'No runs match.'));
+    if (!runs.length) holder.append(h('div', { class: 'empty' }, h('p', {}, filter === 'hard' ? 'No races, time trials or runs rated 8+/10 yet.' : 'No runs with heart rate yet. Import from Apple Health to get it.'),
+      h('button', { class: 'btn secondary', type: 'button', onclick: () => { filter = 'all'; chips.children[0].click(); } }, 'Show all runs')));
   }
   redraw();
 }

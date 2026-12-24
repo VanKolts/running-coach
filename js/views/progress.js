@@ -4,24 +4,34 @@ import { hrZones, intensitySplit, efficiencyFactor, predictTime, vdotFromRace } 
 import { projection, potential, byDate, raceGoals, zoneCheck, LEVELS, SCENARIOS } from '../analysis.js';
 import { GOALS } from '../plan.js';
 import { openRun, importSheet, logRunSheet } from './common.js';
+import * as runsView from './log.js';
+import { icon } from '../ui.js';
 import { scroller, milestones, bib, consistencyMap, weekStreak, trends, trendTile } from './widgets.js';
 import { ymd, fmtDate, fmtTime, fmtPace, fmtKm, mondayOf, addDays, daysBetween, parseTime, parseYmd, MONTHS, mean, uuid } from '../util.js';
 
-let tab = 'training';
+let tab = 'runs';
+// Old addresses still work: #progress/predict, #progress/zones.
+const OLD = { predict: 'race', zones: 'health' };
 const dateX = s => parseYmd(s).getTime() / 864e5; // days since epoch, as chart x
 const fmtX = x => { const d = new Date(x * 864e5); return `${MONTHS[d.getMonth()]} ${String(d.getFullYear()).slice(2)}`; };
 const fmtXd = x => { const d = new Date(x * 864e5); return `${d.getDate()} ${MONTHS[d.getMonth()]}`; };
 
 export function render(root, params) {
-  if (params[0]) tab = params[0];
+  if (params[0]) { tab = OLD[params[0]] || params[0]; if (OLD[params[0]]) history.replaceState(null, '', '#progress/' + tab); }
+  if (!['runs', 'training', 'race', 'health'].includes(tab)) tab = 'runs';
   const st = get();
-  root.append(h('div', { class: 'nav' }, h('h1', {}, 'Progress')));
-  root.append(seg([['training', 'Training'], ['health', 'Health'], ['predict', 'Predictions'], ['zones', 'Zones']], tab, v => { tab = v; history.replaceState(null, '', '#progress/' + v); draw(); }, 'progress section'));
+  root.append(h('div', { class: 'nav' }, h('div', {}, h('h1', {}, 'Progress'), h('div', { class: 'sub' }, st.runs.length ? `${st.runs.length} run${st.runs.length === 1 ? '' : 's'} logged` : 'Nothing logged yet')),
+    h('div', { class: 'nav-actions' },
+      h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Import from Apple Health', onclick: () => importSheet() }, icon('import')),
+      h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Log a run', onclick: () => logRunSheet() }, icon('plus')))));
+  root.append(seg([['runs', 'Runs'], ['training', 'Training'], ['race', 'Race'], ['health', 'Health']], tab, v => { tab = v; history.replaceState(null, '', '#progress/' + v); draw(); }, 'progress section'));
   const holder = h('div', { class: 'tab-body' });
   root.append(holder);
   const draw = () => {
     holder.replaceChildren();
-    ({ training, health, predict, zones })[tab]?.(holder, st);
+    if (tab === 'runs') runsView.render(holder, params[0] === 'runs' && params[1] ? [params[1]] : []);
+    else ({ training, race: predict, health })[tab]?.(holder, st);
+    params = [];
     if (!matchMedia('(prefers-reduced-motion: reduce)').matches) holder.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200 });
   };
   draw();
@@ -137,6 +147,7 @@ function shoesSection(el, st) {
 // ---------- Health ----------
 function health(el, st) {
   const today = ymd();
+  zones(el, st);
   const any = ['rhr', 'hrv', 'vo2', 'sleep', 'weight'].some(k => metricSeries(k).length);
   if (!any) el.append(emptyState({ title: 'No health data yet', text: 'Resting heart rate, HRV, VO₂max and sleep come from your Apple Health export. Readiness on Today uses resting heart rate.', actions: [['Import from Apple Health', () => importSheet()]] }));
   const chart = (kind, title, unit, note, days = 120, dp = 0) => {
@@ -266,11 +277,11 @@ function zones(el, st) {
   const p = st.profile || {};
   const z = hrZones(p);
   if (z) {
-    el.append(section(`Your zones (${p.zonesMode === 'manual' ? 'set by hand' : `heart-rate reserve, rest ${p.restHR || '?'} / max ${p.maxHR || '?'}`})`, list(...z.map((x, i) => row({
+    el.append(section('Your heart-rate zones', list(...z.map((x, i) => row({
       title: h('span', {}, h('span', { class: `zpill z${i + 1}`, style: { marginRight: '8px' } }, `Z${i + 1}`), ['Recovery', 'Easy', 'Steady', 'Threshold', 'Hard'][i]),
       val: `${x.lo}–${x.hi}` }))),
-      h('div', { class: 'foot' }, 'Zone 2 is where most of your running should be. Heart-rate reserve (Karvonen) zones account for your resting heart rate, so they fit fitter and younger runners better than % of max.')));
-  } else el.append(emptyState({ title: 'Zones need two numbers', text: 'Your resting and maximum heart rate. Resting is in Apple Health; maximum is the highest you have seen in a hard effort.', actions: [['Add them in Settings', () => { location.hash = '#settings'; }]] }));
+      h('div', { class: 'foot' }, (p.zonesMode === 'manual' ? 'Set by hand. ' : `From resting ${p.restHR || '?'} and maximum ${p.maxHR || '?'} bpm. `) + 'Zone 2 is where most of your running should be. Heart-rate reserve (Karvonen) zones account for your resting heart rate, so they fit fitter and younger runners better than % of max.')));
+  } else el.append(section('Your zones', list(row({ title: 'Add your resting and maximum heart rate', meta: 'Resting is in Apple Health; maximum is the highest you have seen in a hard effort.', onclick: () => { location.hash = '#settings'; } }))));
 
   const zc = zoneCheck(st);
   if (zc) {

@@ -5,6 +5,7 @@ import { readiness, hrZones } from '../science.js';
 import { zoneCheck, easyTooHard, runCountAdvice, raceGoals, projection } from '../analysis.js';
 import { openSession, partText, logRunSheet, checkinSheet, importSheet, typeName, isHard, downloadBackup, markSession } from './common.js';
 import { startOnboarding } from './onboarding.js';
+import { QUICK } from '../ai.js';
 import { scroller, sessionCard, trackRing, kindOf, stageBar } from './widgets.js';
 import { ymd, fmtDate, addDays, daysBetween, DAY_NAMES, fmtTime, parseYmd } from '../util.js';
 
@@ -17,6 +18,7 @@ export function render(root) {
   root.append(h('div', { class: 'nav' },
     h('div', {}, h('h1', {}, 'Today'), h('div', { class: 'sub' }, `${DAY_NAMES[d.getDay()]} ${fmtDate(today, { year: true })}`)),
     h('div', { class: 'nav-actions' },
+      h('a', { class: 'icon-btn', href: '#coach', 'aria-label': 'Coach' }, icon('coach')),
       h('a', { class: 'icon-btn', href: '#learn', 'aria-label': 'Learn' }, icon('book')),
       h('a', { class: 'icon-btn', href: '#settings', 'aria-label': 'Settings' }, icon('gear')))));
 
@@ -114,10 +116,10 @@ export function render(root) {
   const g = st.goal, G = g && GOALS[g.type];
   if (G?.race && g.date && g.date >= today) {
     const rg = raceGoals(st, today);
-    cards.push(row({ title: `${G.label} in ${daysBetween(today, g.date)} days`, meta: rg ? `Projected ${fmtTime(rg.B)} (range ${fmtTime(rg.A)}–${fmtTime(rg.C)})${g.targetSec ? `, target ${fmtTime(g.targetSec)}` : ''}` : fmtDate(g.date, { day: true, year: true }), onclick: () => { location.hash = '#progress/predict'; } }));
+    cards.push(row({ title: `${G.label} in ${daysBetween(today, g.date)} days`, meta: rg ? `Projected ${fmtTime(rg.B)} (range ${fmtTime(rg.A)}–${fmtTime(rg.C)})${g.targetSec ? `, target ${fmtTime(g.targetSec)}` : ''}` : fmtDate(g.date, { day: true, year: true }), onclick: () => { location.hash = '#progress/race'; } }));
   }
   const zc = zoneCheck(st);
-  if (zc?.needsFix && zc.issues.length) cards.push(row({ title: 'Your heart-rate zones look too low', meta: zc.issues[0] + ` Suggested max: ${zc.suggestedMax}.`, left: h('span', { class: 'badge warn' }, '!'), onclick: () => { location.hash = '#progress/zones'; } }));
+  if (zc?.needsFix && zc.issues.length) cards.push(row({ title: 'Your heart-rate zones look too low', meta: zc.issues[0] + ` Suggested max: ${zc.suggestedMax}.`, left: h('span', { class: 'badge warn' }, '!'), onclick: () => { location.hash = '#progress/health'; } }));
   const eh = easyTooHard(st, 28, today);
   if (eh && eh.over / eh.total >= 0.4 && eh.total >= 3) cards.push(row({ title: 'Easy runs are too hard', meta: `${eh.over} of your last ${eh.total} easy runs averaged above zone 2 (${eh.cut} bpm). Slow down: easy runs build the base.`, left: h('span', { class: 'badge warn' }, '!') }));
   const rc = runCountAdvice(st, today);
@@ -125,7 +127,7 @@ export function render(root) {
   if (rc?.action === 'drop') cards.push(row({ title: 'Ease off this week', meta: rc.why, left: h('span', { class: 'badge warn' }, '!') }));
   const pr = projection(st, { weeks: 26 });
   const lastTest = pr?.tests[pr.tests.length - 1];
-  if (lastTest && daysBetween(lastTest.run.date, today) <= 21) cards.push(row({ title: `Last test: ${lastTest.status}`, meta: `Worth a ${fmtTime(lastTest.equiv)} 5K; the projection expected ${fmtTime(lastTest.expected)}.`, onclick: () => { location.hash = '#progress/predict'; } }));
+  if (lastTest && daysBetween(lastTest.run.date, today) <= 21) cards.push(row({ title: `Last test: ${lastTest.status}`, meta: `Worth a ${fmtTime(lastTest.equiv)} 5K; the projection expected ${fmtTime(lastTest.expected)}.`, onclick: () => { location.hash = '#progress/race'; } }));
   const missed = allSessions(st.plan).filter(s => !s.noRun && !s.done && !s.skipped && s.date < today && daysBetween(s.date, today) <= 14);
   if (missed.length >= 3) cards.push(row({ title: `${missed.length} runs missed in 2 weeks`, meta: 'Rebuild the plan from this week so the long run restarts from what you have actually done.', onclick: () => rebuildSheet() }));
   if (st.runs.length && (!st.profile.lastBackup || daysBetween(st.profile.lastBackup, today) > 14)) cards.push(row({ title: 'Back up your data', meta: 'Everything lives in this browser only. Save a backup file now and then.', onclick: downloadBackup }));
@@ -135,6 +137,12 @@ export function render(root) {
   // Coming up
   const upcoming = allSessions(st.plan).filter(s => s.date > today && !s.noRun).slice(todays.length ? 0 : 1, (todays.length ? 0 : 1) + 6);
   if (upcoming.length) root.append(section('Coming up', scroller(upcoming.map(s => sessionCard(s, { today, onclick: () => openSession(s.id) })), { label: 'Next runs, swipe for more' })));
+
+  // The coach lives here, next to the day it talks about, rather than in its own tab.
+  const qi = [todays.some(x => !x.noRun) ? 1 : 0, todays.some(x => !x.noRun) ? 0 : 2, 6];
+  root.append(section('Ask the coach', h('div', { class: 'coach-card' },
+    h('div', { class: 'chips' }, ...qi.map(i => h('a', { class: 'chip', href: '#coach/q' + i }, QUICK[i].label))),
+    h('a', { class: 'btn plain small', href: '#coach' }, st.chat.length ? 'Open the chat ›' : 'Ask something else ›'))));
 
   root.append(section('', h('div', { class: 'btn-row equal' },
     h('button', { class: 'btn secondary', type: 'button', onclick: () => logRunSheet({ date: today }) }, icon('plus'), 'Log a run'),

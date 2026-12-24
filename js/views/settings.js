@@ -44,7 +44,7 @@ export function render(root) {
       h('div', { class: 'row' }, h('div', { class: 'main' }, h('div', { class: 'title' }, 'Zones from')), seg([['hrr', 'Heart-rate reserve'], ['manual', 'By hand']], p.zonesMode || 'hrr', v => update(x => { x.profile.zonesMode = v; if (v === 'manual' && !x.profile.manualZones && z) x.profile.manualZones = z.slice(1).map(q => q.lo); }), 'zone method')),
       p.zonesMode === 'manual' ? h('div', { class: 'row' }, h('div', { class: 'main' }, h('div', { class: 'title' }, 'Zone 2–5 start at'), h('div', { class: 'meta' }, 'Four numbers, low to high')),
         ...[0, 1, 2, 3].map(i => h('input', { type: 'number', 'aria-label': `zone ${i + 2} starts at`, style: { width: '62px' }, value: p.manualZones?.[i] || '', onchange: e => update(x => { const m = [...(x.profile.manualZones || [0, 0, 0, 0])]; m[i] = +e.target.value; x.profile.manualZones = m; }) }))) : null),
-      zl, h('div', { class: 'foot' }, h('a', { href: '#progress/zones' }, 'Check your zones against your runs'))));
+      zl, h('div', { class: 'foot' }, h('a', { href: '#progress/health' }, 'Check your zones against your runs'))));
 
     // Paces
     let pd = '5000', pt = '';

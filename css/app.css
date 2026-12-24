@@ -735,3 +735,19 @@ html[data-theme=dark] .seg button[aria-pressed=true] { background: #3a4554; colo
 .seg[aria-label=appearance] { flex: 1; }
 .seg[aria-label=appearance] button { flex: 1; white-space: nowrap; }
 .md ol { margin: 4px 0 10px; padding-left: 22px; } .md ol li::marker { font-weight: 700; color: var(--navy); }
+
+/* =====================================================================
+   v0.6: three tabs (Today · Plan · Progress)
+   ===================================================================== */
+.tabbar nav { max-width: 420px; }
+.nav .back { padding: 0; min-height: auto; display: inline-block; margin-bottom: 2px; }
+.filter-chips { margin: var(--s4) 0 0; }
+.chip[aria-pressed=true] { background: var(--solid); color: #fff; border-color: transparent; }
+a.chip { text-decoration: none; display: inline-flex; align-items: center; }
+.coach-card { background: var(--card); border-radius: 18px; padding: var(--s4); }
+.coach-card .chips { margin: 0 0 var(--s2); }
+.coach-card .btn.plain { padding-left: 0; }
+.empty .btn { margin-top: var(--s3); }
+.tab-body > :first-child { margin-top: var(--s4); }
+.filter-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+.filter-chips .chip { flex: none; min-height: 36px; padding: 4px 14px; font-size: 14px; }

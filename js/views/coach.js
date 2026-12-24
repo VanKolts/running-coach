@@ -3,10 +3,14 @@ import { h, icon, md, toast, section } from '../ui.js';
 import { ask, QUICK, promptForCopy } from '../ai.js';
 
 let busy = null; // AbortController while waiting
+let prefill = ''; // a question picked on Today when there is no key yet
 
-export function render(root) {
+export function render(root, params = []) {
   const st = get();
-  root.append(h('div', { class: 'nav' }, h('div', {}, h('h1', {}, 'Coach'), h('div', { class: 'sub' }, st.ai.key ? `Gemini · ${st.ai.model || 'no model picked'}` : 'Not connected')),
+  // #coach/q2 asks quick question 2 straight away (the chips on Today use this).
+  const q = /^q(\d+)$/.exec(params[0] || '');
+  if (q && QUICK[+q[1]]) { history.replaceState(null, '', '#coach'); if (st.ai.key) setTimeout(() => send(QUICK[+q[1]].text), 0); else prefill = QUICK[+q[1]].text; }
+  root.append(h('div', { class: 'nav' }, h('div', {}, h('a', { class: 'btn plain back', href: '#today' }, '‹ Today'), h('h1', {}, 'Coach'), h('div', { class: 'sub' }, st.ai.key ? `Gemini · ${st.ai.model || 'no model picked'}` : 'Not connected')),
     st.chat.length ? h('div', { class: 'nav-actions' }, h('button', { class: 'btn plain', type: 'button', onclick: () => { update(x => { x.chat = []; }); } }, 'Clear')) : null));
 
   const intro = h('div', { class: 'infobox' }, 'The coach reads your plan, runs, zones and health data, follows a built-in rulebook of training research, and quotes your numbers. It only estimates where the rules do not cover your case, and says so. It is not a doctor.');
@@ -25,6 +29,7 @@ export function render(root) {
 
   const ta = h('textarea', { rows: 1, placeholder: 'Ask about your training…', 'aria-label': 'Message', oninput: () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 160) + 'px'; },
     onkeydown: e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); go(); } } });
+  if (prefill) { ta.value = prefill; prefill = ''; }
   const go = () => { const t = ta.value.trim(); if (t) { ta.value = ''; send(t); } };
   root.append(h('div', { class: 'composer' }, ta,
     busy ? h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Stop', onclick: () => busy?.abort() }, icon('x'))

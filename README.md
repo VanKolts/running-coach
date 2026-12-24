@@ -6,6 +6,8 @@ Plain HTML, CSS and JavaScript modules: no build step, no server, no account. Ev
 
 ## What it does
 
+Three tabs: **Today** (the day's run, this week, and the coach), **Plan** (every week and why), and **Progress** (Runs, Training, Race, Health). The coach, Learn and Settings open from the buttons at the top of Today.
+
 **Today:** the session for today with your paces and heart-rate zones filled in, a readiness traffic light (resting heart rate, sleep, soreness, pain in one spot), the week at a glance, and things your data says (zones too low, easy runs too hard, a missed-runs rebuild, ready for one more run a week, backup reminder).
 
 **Plan:** plans for Couch to 5K, a comeback after a break, a base-building block, a busy-season maintenance block, 5K, 10K, 10 miles, half marathon, marathon and 50K. Every plan:
@@ -51,7 +53,7 @@ Tick sessions off, move them within the week, rebuild from this week after misse
 
 ## Getting your Apple Watch data in
 
-On your iPhone: **Health** app → your picture (top right) → **Export All Health Data** → **Save to Files**. In the app: **Log → Import → Choose export file** and pick `export.zip`. It is read on the device; nothing is uploaded. Tick "Heart rate, routes and form" to get time in zones, splits, routes, cadence, ground contact time and vertical oscillation.
+On your iPhone: **Health** app → your picture (top right) → **Export All Health Data** → **Save to Files**. In the app: **Progress → Import (the arrow button) → Choose export file** and pick `export.zip`. It is read on the device; nothing is uploaded. Tick "Heart rate, routes and form" to get time in zones, splits, routes, cadence, ground contact time and vertical oscillation.
 
 Single runs can also come in as GPX files (Strava, Garmin, exporter apps), or be typed in by hand.
 
@@ -64,7 +66,7 @@ The key is kept in this browser only, sent only to Google in a request header, a
 
 ## Your data
 
-Everything lives in `localStorage` on the device you use. **Settings → Export backup** saves a JSON file; load it on another device with **Log → Import → Backup file**. The `private/` folder is ignored by git: keep personal backups there.
+Everything lives in `localStorage` on the device you use. **Settings → Export backup** saves a JSON file; load it on another device with **Progress → Import (the arrow button) → Backup file**. The `private/` folder is ignored by git: keep personal backups there.
 
 ## Running it
 

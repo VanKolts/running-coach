@@ -27,7 +27,7 @@ export const LEARN = [
 ## What you do
 
 Run the plan, tick sessions off, and log how they felt. If you miss a week, the plan does not try to catch up: it picks up from where you are. Skipping a session is almost always better than doubling up the next day.`,
-    appHint: 'Where the app shows this: Plan → your current week, with the phase named at the top.',
+    appHint: 'Where the app shows this: Plan → the summary at the top and “How your plan builds”; each week says why it looks the way it does.',
     sources: [
       { title: 'Schuster Brandt Frandsen et al., BJSM 2025: single-session distance spikes and injury', url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC12421110' },
       { title: 'Bosquet et al. 2007, tapering meta-analysis', url: 'https://pubmed.ncbi.nlm.nih.gov/17762369/' },
@@ -48,7 +48,7 @@ Run the plan, tick sessions off, and log how they felt. If you miss a week, the 
 ## How to use it
 
 Log within an hour, while you still remember. Be honest: an effort of 5 on a run that felt like 7 only fools you. When the app suggests backing off, it is looking at these notes together with resting heart rate and HRV, so the more complete they are, the better the advice.`,
-    appHint: 'Where the app shows this: after you import or tick off a run, on the run detail sheet.',
+    appHint: 'Where the app shows this: the Log a run sheet (Today or Progress, the + button), and the run page when you open a run in Progress → Runs.',
     sources: [],
   },
   {
@@ -76,7 +76,7 @@ Your heart and lungs adapt in weeks. Bones, tendons and joints adapt over months
 - Mild muscle tiredness is normal. Pain at one spot is not (see "Soreness or pain?").
 
 There is no minimum pace. A run/walk 5K at 8:00 per km is a perfectly good 5K.`,
-    appHint: 'Where the app shows this: choose "Beginner" when setting up a goal and your first weeks use run/walk intervals.',
+    appHint: 'Where the app shows this: choose “New to running” when you make your plan; the first weeks use run/walk intervals.',
     sources: [],
   },
   {
@@ -103,7 +103,7 @@ There is no minimum pace. A run/walk 5K at 8:00 per km is a perfectly good 5K.`,
 Pace feels slower and heart rate runs higher at the same speed. This is temporary. Do not chase your old numbers: the app resets your pace estimate from a fresh time trial after 3–4 weeks.
 
 If you are coming back from an injury, get it checked first and ask a physio when running is safe.`,
-    appHint: 'Where the app shows this: if you have not logged a run for 14 days or more, the plan offers a "restart" week.',
+    appHint: 'Where the app shows this: if you miss 3 or more runs in two weeks, Today offers to rebuild the plan from what you can do now.',
     sources: [],
   },
 
@@ -129,7 +129,7 @@ A review by Stöggl and Sperlich (2015) found that a polarised distribution (lot
 ## The common mistake
 
 Running easy runs too fast because they feel too slow. A slow easy day is what lets you run a good hard day.`,
-    appHint: 'Where the app shows this: Progress → Training → Intensity split.',
+    appHint: 'Where the app shows this: Progress → Training → Easy vs hard, last 4 weeks.',
     sources: [
       { title: 'Silva Oliveira et al. 2024, meta-analysis', url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC11329428/' },
       { title: 'Stöggl & Sperlich 2015, training intensity distribution', url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC4621419/' },
@@ -169,7 +169,7 @@ Running easy runs too fast because they feel too slow. A slow easy day is what l
 - Making easy runs too fast.
 - Long runs that turn into races.
 - Making a recovery run as hard as a normal run.`,
-    appHint: 'Where the app shows this: tap any session in Plan to see its type, target pace and heart-rate zone.',
+    appHint: 'Where the app shows this: tap any session in Plan or Today to see its stages, target pace and heart-rate zone.',
     sources: [
       { title: 'Stöggl & Sperlich 2015, training intensity distribution', url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC4621419/' },
     ],
@@ -238,7 +238,7 @@ Strides and hill strides are not hard sessions. If you could do another set, you
 
 - Never more than two hard sessions a week, and not on consecutive days.
 - If you cannot hold the target in the last rep, stop. A good session leaves you with a couple of reps in reserve.`,
-    appHint: 'Where the app shows this: hard sessions are marked with a blue dot in Plan; the zone and pace are shown on the session sheet.',
+    appHint: 'Where the app shows this: hard sessions are orange in Plan and Today and marked Q; the session sheet gives the zone and pace.',
     sources: [
       { title: 'Silva Oliveira et al. 2024, meta-analysis', url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC11329428/' },
     ],
@@ -270,7 +270,7 @@ The weekly "10% rule" showed no link to injury, and the acute:chronic workload r
 ## The plan's rule
 
 Your plan applies this limit automatically. It also schedules a lighter week every fourth week, where the long run steps back.`,
-    appHint: 'Where the app shows this: the long-run target in Plan, with the 30-day longest run shown underneath.',
+    appHint: 'Where the app shows this: Plan → this week’s notes say how long the long run is and why; Progress → Training → Long run limit shows your 30-day longest.',
     sources: [
       { title: 'Schuster Brandt Frandsen et al., BJSM 2025: How much running is too much?', url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC12421110' },
     ],
@@ -303,7 +303,7 @@ Each week the app looks at your logs and gives a colour:
 - Your weekly time is already very full. A rushed run is worse than no run.
 
 Consistency beats volume. Running 3 times a week for a year beats running 6 times a week for two months and being injured.`,
-    appHint: 'Where the app shows this: Plan → this week shows the traffic light and any suggested extra run.',
+    appHint: 'Where the app shows this: Today → From your data suggests an extra run when your data says you are ready for one.',
     sources: [
       { title: 'Schuster Brandt Frandsen et al., BJSM 2025: How much running is too much?', url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC12421110' },
     ],
@@ -346,7 +346,7 @@ On your iPhone, open the Watch app → My Watch → Workout → Heart Rate Zones
 ## Caution
 
 Heart rate drifts up in heat, with poor sleep, caffeine or dehydration. On those days, use effort and pace as well.`,
-    appHint: 'Where the app shows this: Health → Heart-rate zones, where you can enter your maximum and resting rate.',
+    appHint: 'Where the app shows this: Progress → Health → Your zones; enter your resting and maximum heart rate in Settings → Heart rate.',
     sources: [
       { title: 'Apple Support: heart-rate zones on Apple Watch', url: 'https://support.apple.com/guide/watch/apd897dccddf/watchos' },
     ],
@@ -377,7 +377,7 @@ If a chest strap agrees and the run felt hard, your easy pace is too fast. Slow 
 ## Quick test
 
 Do you feel like effort 8 or more? If not, but the watch says zone 5, trust the effort rating and check the maximum and sensor.`,
-    appHint: 'Where the app shows this: run detail → Heart rate shows time in each zone, using the maximum you set in Health.',
+    appHint: 'Where the app shows this: open a run in Progress → Runs → Time in each heart-rate zone, using the maximum you set in Settings.',
     sources: [
       { title: 'Apple Support: heart-rate zones on Apple Watch', url: 'https://support.apple.com/guide/watch/apd897dccddf/watchos' },
     ],
@@ -406,7 +406,7 @@ Do you feel like effort 8 or more? If not, but the watch says zone 5, trust the 
 - Build a baseline over 2–4 weeks.
 - Never skip a run because of a single number. Use the trend, then check how you feel.
 - The best signal is when RHR, HRV, sleep and effort ratings all point the same way.`,
-    appHint: 'Where the app shows this: Health → Resting heart rate and HRV, with your 14-day baseline.',
+    appHint: 'Where the app shows this: Progress → Health → Resting heart rate and Heart rate variability, after you import from Apple Health.',
     sources: [],
   },
   {
@@ -434,7 +434,7 @@ Consistent easy mileage, one or two hard sessions a week, and enough sleep. Gain
 ## When it looks wrong
 
 If it drops for a week, check for heat, illness and low sleep before worrying. If readings are way off, check that your height, weight and date of birth in Health are correct.`,
-    appHint: 'Where the app shows this: Health → VO2max, a trend line with a 30-day average.',
+    appHint: 'Where the app shows this: Progress → Health → Apple VO₂max, a trend line with a 4-week average.',
     sources: [
       { title: 'Apple Support: track your cardio fitness levels', url: 'https://support.apple.com/en-gb/HT211856' },
     ],
@@ -467,7 +467,7 @@ It only makes sense for steady runs of about 40 minutes or more, on flat ground,
 - If decoupling is high on an easy run, slow down or shorten the next one.
 - If it is low on a long run, your aerobic base is good enough to take on a bit more.
 - Do not use either number on intervals or hilly runs.`,
-    appHint: 'Where the app shows this: Progress → Fitness → Efficiency, and on the run detail for steady runs of 40 minutes or longer.',
+    appHint: 'Where the app shows this: Progress → Training → Aerobic fitness (efficiency factor), from easy runs with heart rate.',
     sources: [],
   },
   {
@@ -499,7 +499,7 @@ Consider a higher cadence only if you overstride: your foot lands well ahead of 
 - **Stride length:** the result of cadence and speed. Do not try to change it directly.
 
 Look at trends, not single runs. All of these are estimates from a wrist sensor.`,
-    appHint: 'Where the app shows this: run detail → Form, with your average for each metric.',
+    appHint: 'Where the app shows this: open a run in Progress → Runs: cadence and running form are shown when your watch recorded them.',
     sources: [],
   },
   {
@@ -530,7 +530,7 @@ The HERITAGE Family Study put people through the same training programme and fou
 - Predictions are shown as a **range** (for example 24:10–25:20), not one time.
 - Your goal is checked against your current range. If it is far outside it, the app suggests a more realistic target or a longer plan.
 - Time trials and races update the numbers. Treat any old prediction as out of date after 8 weeks.`,
-    appHint: 'Where the app shows this: Progress → Predictions, and when you set a goal.',
+    appHint: 'Where the app shows this: Progress → Race, once you have logged a race or time trial.',
     sources: [],
   },
 
@@ -565,7 +565,7 @@ After the race, look at your splits. Even splits (within about 3–5 seconds per
 ## Practice it
 
 Run a 5 × 1 km session at goal pace in training, so you know what it feels like.`,
-    appHint: 'Where the app shows this: after a race or time trial, run detail → Splits compares each kilometre.',
+    appHint: 'Where the app shows this: after a race or time trial, open it in Progress → Runs → Splits to compare each kilometre.',
     sources: [],
   },
   {
@@ -601,7 +601,7 @@ Every 6–8 weeks, at the start of a new phase. More often than that, and you lo
 ## What to log
 
 Weather, wind, route, how you slept, and your effort rating. The app uses them to judge the result.`,
-    appHint: 'Where the app shows this: Plan → Time trial, and Progress → Predictions once one is logged.',
+    appHint: 'Where the app shows this: time trials sit in the lighter weeks of your Plan; Progress → Race shows what to expect from the next one.',
     sources: [],
   },
   {
@@ -636,7 +636,7 @@ No new shoes, kit, gels, breakfast or pace plan. Every disaster story starts wit
 ## If it goes wrong
 
 If you hit a bad patch, slow down 10–15 seconds per km for a few minutes. Many runners recover. Walk through water stations if needed. Stop if you feel chest pain, dizziness or sharp pain.`,
-    appHint: 'Where the app shows this: Plan → Race week, with your goal pace and split targets.',
+    appHint: 'Where the app shows this: Progress → Race gives A, B and C goals and the 5K checkpoints for your race.',
     sources: [],
   },
   {
@@ -670,7 +670,7 @@ For 5K and 10K races a taper of about a week is enough. For a half marathon, use
 ## After the race
 
 Take at least 2–3 easy days, then restart gradually.`,
-    appHint: 'Where the app shows this: the taper phase in Plan, with its reduced volume marked.',
+    appHint: 'Where the app shows this: the Taper phase at the end of your Plan, with less running and the same few hard bits.',
     sources: [
       { title: 'Bosquet et al. 2007, Effects of tapering on performance: a meta-analysis', url: 'https://pubmed.ncbi.nlm.nih.gov/17762369/' },
     ],
@@ -709,7 +709,7 @@ Take at least 2–3 easy days, then restart gradually.`,
 ## Remember
 
 A few days of rest costs almost no fitness. Running through a developing injury can cost months.`,
-    appHint: 'Where the app shows this: the pain field when you log a run, and the plan flags it if a niggle repeats.',
+    appHint: 'Where the app shows this: the daily check-in asks about pain in one spot; open niggles are listed in Progress → Health → Niggles.',
     sources: [],
   },
   {
@@ -747,7 +747,7 @@ Apple Watch records sleep duration and stages, but the stage breakdown is an est
 ## Rule of thumb
 
 If you got under 5 hours or feel ill, swap a hard session for an easy run or rest.`,
-    appHint: 'Where the app shows this: Health → Sleep, with the average for the last 7 nights.',
+    appHint: 'Where the app shows this: Progress → Health → Sleep, after you import from Apple Health.',
     sources: [],
   },
   {
@@ -784,7 +784,7 @@ About 1.4–1.8 g per kg per day, spread across 3–4 meals. That is 90–117 g 
 - Stress fractures.
 
 If you notice several of these, eat more and speak to a GP. This pattern is called relative energy deficiency in sport (RED-S), and it is common and treatable.`,
-    appHint: 'Where the app shows this: Health → Nutrition tips, scaled to the week\'s training load.',
+    appHint: 'Where the app shows this: nothing in the app tracks food; ask the coach if you want this applied to your week.',
     sources: [],
   },
   {
@@ -814,7 +814,7 @@ Age rules for race distances vary. Check your national federation's rules (for e
 ## Fuel and sleep
 
 Growing athletes need more food and sleep than adults. Do not restrict your diet to run faster.`,
-    appHint: 'Where the app shows this: set your age in Settings, and the plan caps race-distance advice for under-18s.',
+    appHint: 'Where the app shows this: set your age in Settings; the coach follows these limits for under-18s.',
     sources: [
       { title: 'NHS patient information: Osgood–Schlatter disease (Cambridge University Hospitals)', url: 'https://www.cuh.nhs.uk/patient-information/osgood-schlatter-disease/' },
     ],
@@ -849,7 +849,7 @@ EIB is a narrowing of the airways during or after exercise. It can happen to peo
 - **Emergency:** if you have severe breathlessness, chest pain with dizziness, or cannot speak, stop and get help straight away.
 
 If you already use an inhaler, take it as your GP advises.`,
-    appHint: 'Where the app shows this: when you log a breathing symptom, the app suggests this article and a GP check.',
+    appHint: 'Where the app shows this: write breathing symptoms in a run’s notes; the coach will point you to a GP check.',
     sources: [
       { title: 'Cambridge University Hospitals (NHS): exercise-induced bronchoconstriction', url: 'https://www.cuh.nhs.uk/patient-information/exercise-induced-bronchoconstriction-for-children-and-young-people/' },
       { title: 'Asthma + Lung UK: when exercise triggers your asthma', url: 'https://www.asthmaandlung.org.uk/conditions/asthma/asthma-triggers/when-exercise-triggers-your-asthma' },
@@ -884,7 +884,7 @@ Pogo hops and jumps are helpful for stiffness and economy, but only on **grass o
 ## Soreness
 
 Expect some muscle soreness after the first couple of sessions. It should fade within a few days, and not affect your running. Do not do strength work on the day before a race.`,
-    appHint: 'Where the app shows this: the Strength tab, with the stage, your starting dumbbell weight and a tick-off log.',
+    appHint: 'Where the app shows this: strength sessions are in your Plan on non-running days; their details are in Settings.',
     sources: [
       { title: 'Li et al. 2022, heavy resistance and plyometric training in distance runners (meta-analysis)', url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC9653533/' },
       { title: 'Strength training and running economy at different speeds (Sports Medicine 2024 meta-analysis)', url: 'https://www.ncbi.nlm.nih.gov/pmc/articles/PMC11052887/' },
@@ -922,7 +922,7 @@ Carbon-plated, high-stack racing shoes improve efficiency by a few per cent in s
 ## Socks and care
 
 Wear synthetic or wool running socks, not cotton. Do not machine-wash or tumble-dry shoes. Let them dry at room temperature.`,
-    appHint: 'Where the app shows this: Health → Shoes, which counts the kilometres in each pair you log.',
+    appHint: 'Where the app shows this: Progress → Training → Shoes counts the kilometres in each pair you add.',
     sources: [],
   },
   {
@@ -958,7 +958,7 @@ Run into the wind on the way out and with it on the way back. Wear a light water
 ## Log it
 
 Note the temperature in your run log. The app uses it to explain slow, high-heart-rate runs.`,
-    appHint: 'Where the app shows this: run detail → Conditions, and a note on runs logged above 22 °C.',
+    appHint: 'Where the app shows this: nothing automatic yet: note heat or wind in the run’s notes and the coach takes it into account.',
     sources: [],
   },
   {
@@ -993,7 +993,7 @@ If a route feels wrong, change it. It is fine to turn back or to end your run at
 ## Footing
 
 Slow down on uneven surfaces and wet leaves. A torch helps you to see potholes and kerbs.`,
-    appHint: 'Where the app shows this: Plan shows sunset time next to evening sessions in winter.',
+    appHint: 'Where the app shows this: nothing automatic: pick days for your long run when you make the plan so it can be run in daylight.',
     sources: [],
   },
   {
@@ -1030,7 +1030,7 @@ If your runs are mostly easy and your wrist readings look sensible, a strap is n
 ## Tip
 
 Run a few tests with both on at once. If they agree within a few beats at steady pace, your wrist sensor is fine for easy runs.`,
-    appHint: 'Where the app shows this: run detail flags runs where the heart-rate trace looks flat or jumpy.',
+    appHint: 'Where the app shows this: Progress → Health → Zone check flags when your heart-rate readings don’t fit the maximum you set.',
     sources: [
       { title: 'Apple Support: heart-rate zones on Apple Watch', url: 'https://support.apple.com/guide/watch/apd897dccddf/watchos' },
     ],

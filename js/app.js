@@ -7,7 +7,6 @@ applyTheme();
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyTheme);
 import * as today from './views/today.js';
 import * as plan from './views/plan.js';
-import * as log from './views/log.js';
 import * as progress from './views/progress.js';
 import * as coach from './views/coach.js';
 import * as settings from './views/settings.js';
@@ -16,17 +15,19 @@ import * as learn from './views/learn.js';
 const TABS = [
   ['today', 'Today', 'today', today],
   ['plan', 'Plan', 'plan', plan],
-  ['log', 'Log', 'log', log],
   ['progress', 'Progress', 'progress', progress],
-  ['coach', 'Coach', 'coach', coach],
 ];
-const EXTRA = { settings, learn };
+// Pages reached from a screen rather than the tab bar.
+const EXTRA = { settings, learn, coach };
+// Old tab addresses (bookmarks, links in notes) go to their new home.
+const MOVED = { log: 'progress/runs' };
 
 const root = document.getElementById('view');
 const tabs = document.getElementById('tabs');
 
 function route() {
-  const [name, ...rest] = (location.hash.slice(1) || 'today').split('/');
+  let [name, ...rest] = (location.hash.slice(1) || 'today').split('/');
+  if (MOVED[name]) { history.replaceState(null, '', '#' + [MOVED[name], ...rest].join('/')); return route(); }
   return { name, params: rest };
 }
 
@@ -34,7 +35,7 @@ let lastName = null;
 export function render({ animate = false } = {}) {
   const { name, params } = route();
   const mod = TABS.find(t => t[0] === name)?.[3] || EXTRA[name] || today;
-  tabs.replaceChildren(...TABS.map(([id, label, ic]) => h('a', { class: 'tab', href: '#' + id, 'aria-current': (id === name || (id === 'today' && !TABS.some(t => t[0] === name) && !EXTRA[name])) ? 'page' : null }, icon(ic), label)));
+  tabs.replaceChildren(...TABS.map(([id, label, ic]) => h('a', { class: 'tab', href: '#' + id, 'aria-current': (id === name || (id === 'today' && !TABS.some(t => t[0] === name))) ? 'page' : null }, icon(ic), label)));
   const y = name === lastName ? window.scrollY : 0;
   root.replaceChildren();
   try {
