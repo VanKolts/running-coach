@@ -190,9 +190,15 @@ for t in TARGETS:
                f'productName = {t["name"]}; productReference = {oid("product", t["name"])}; productType = {q(t["type"])}; }};\n')
 out.append('/* End PBXNativeTarget section */\n\n')
 
+# Capabilities Xcode registers with Apple when it makes the signing profiles.
+CAPS = {'RunCoach': ['com.apple.HealthKit', 'com.apple.Keychain'], 'RunCoachWidget': ['com.apple.Keychain']}
+target_attrs = ' '.join(
+    f'{oid("target", t["name"])} = {{CreatedOnToolsVersion = 27.3; SystemCapabilities = {{' + ' '.join(f'{c} = {{enabled = 1; }};' for c in CAPS.get(t['name'], [])) + '}; };'
+    for t in TARGETS)
+
 # Project.
 out.append('/* Begin PBXProject section */\n')
-out.append(f'\t\t{project} = {{isa = PBXProject; attributes = {{BuildIndependentTargetsInParallel = 1; LastSwiftUpdateCheck = 2730; LastUpgradeCheck = 2730; }}; '
+out.append(f'\t\t{project} = {{isa = PBXProject; attributes = {{BuildIndependentTargetsInParallel = 1; LastSwiftUpdateCheck = 2730; LastUpgradeCheck = 2730; TargetAttributes = {{{target_attrs}}}; }}; '
            f'buildConfigurationList = {oid("cfglist", "project")}; developmentRegion = en; hasScannedForEncodings = 0; knownRegions = (en, Base, ); '
            f'mainGroup = {main_group}; minimizedProjectReferenceProxies = 1; preferredProjectObjectVersion = 77; productRefGroup = {products_group}; '
            f'projectDirPath = ""; projectRoot = ""; targets = ({", ".join(oid("target", t["name"]) for t in TARGETS)}, ); }};\n')

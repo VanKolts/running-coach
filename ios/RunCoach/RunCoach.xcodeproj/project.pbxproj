@@ -78,7 +78,7 @@
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
-		46F86FAA6BBF9AC94A7E4595 = {isa = PBXProject; attributes = {BuildIndependentTargetsInParallel = 1; LastSwiftUpdateCheck = 2730; LastUpgradeCheck = 2730; }; buildConfigurationList = B61A476A5531CC175278BDCF; developmentRegion = en; hasScannedForEncodings = 0; knownRegions = (en, Base, ); mainGroup = 4EAE695AD1F489F78EA3E1C6; minimizedProjectReferenceProxies = 1; preferredProjectObjectVersion = 77; productRefGroup = 1D5F545FBA1B7116946BB4C6; projectDirPath = ""; projectRoot = ""; targets = (40B1FDD8E38BC52238D81DC7, 1E45480F4F6C5C11417A4F04, 13262CB8D09FA78A75FCBB67, ); };
+		46F86FAA6BBF9AC94A7E4595 = {isa = PBXProject; attributes = {BuildIndependentTargetsInParallel = 1; LastSwiftUpdateCheck = 2730; LastUpgradeCheck = 2730; TargetAttributes = {40B1FDD8E38BC52238D81DC7 = {CreatedOnToolsVersion = 27.3; SystemCapabilities = {com.apple.HealthKit = {enabled = 1; }; com.apple.Keychain = {enabled = 1; };}; }; 1E45480F4F6C5C11417A4F04 = {CreatedOnToolsVersion = 27.3; SystemCapabilities = {com.apple.Keychain = {enabled = 1; };}; }; 13262CB8D09FA78A75FCBB67 = {CreatedOnToolsVersion = 27.3; SystemCapabilities = {}; };}; }; buildConfigurationList = B61A476A5531CC175278BDCF; developmentRegion = en; hasScannedForEncodings = 0; knownRegions = (en, Base, ); mainGroup = 4EAE695AD1F489F78EA3E1C6; minimizedProjectReferenceProxies = 1; preferredProjectObjectVersion = 77; productRefGroup = 1D5F545FBA1B7116946BB4C6; projectDirPath = ""; projectRoot = ""; targets = (40B1FDD8E38BC52238D81DC7, 1E45480F4F6C5C11417A4F04, 13262CB8D09FA78A75FCBB67, ); };
 /* End PBXProject section */
 
 /* Begin XCBuildConfiguration section */

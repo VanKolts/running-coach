@@ -6,9 +6,12 @@
 	<true/>
 	<key>com.apple.developer.healthkit.access</key>
 	<array/>
-	<key>com.apple.security.application-groups</key>
+	<key>keychain-access-groups</key>
 	<array>
-		<string>group.io.github.vankolts.runcoach</string>
+		<!-- First = the app's own group (the Gemini key lives here, the widget can't read it) -->
+		<string>$(AppIdentifierPrefix)io.github.vankolts.runcoach</string>
+		<!-- Shared with the widget: only the plan summary -->
+		<string>$(AppIdentifierPrefix)io.github.vankolts.runcoach.shared</string>
 	</array>
 </dict>
 </plist>

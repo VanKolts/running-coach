@@ -2,6 +2,7 @@
 // and the Watch app show. It holds no health data: no heart rate, routes or weights.
 
 import Foundation
+import Security
 #if canImport(WidgetKit)
 import WidgetKit
 #endif
@@ -27,36 +28,65 @@ struct Snapshot: Codable {
     let week: Week?
     let next: [Run]
 
-    static let appGroup = "group.io.github.vankolts.runcoach"
-
+    // Where the summary is kept. On the iPhone: a Keychain item in a group shared only
+    // with the widget (a free Apple ID can't use App Groups). On the Watch: a file.
+    #if os(iOS)
+    private static var sharedGroup: String? {
+        guard let prefix = Bundle.main.object(forInfoDictionaryKey: "RCKeychainPrefix") as? String,
+              !prefix.isEmpty, !prefix.contains("$") else { return nil }
+        return prefix + "io.github.vankolts.runcoach.shared"
+    }
+    private static func query() -> [String: Any]? {
+        guard let group = sharedGroup else { return nil }
+        return [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "io.github.vankolts.runcoach.snapshot",
+                kSecAttrAccount as String: "snapshot", kSecAttrAccessGroup as String: group]
+    }
+    private static func readData() -> Data? {
+        guard var q = query() else { return nil }
+        q[kSecReturnData as String] = true
+        q[kSecMatchLimit as String] = kSecMatchLimitOne
+        var out: CFTypeRef?
+        return SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess ? out as? Data : nil
+    }
+    private static func writeData(_ data: Data) {
+        guard let q = query() else { return }
+        let attrs: [String: Any] = [kSecValueData as String: data,
+                                    // readable once the phone has been unlocked after a restart, so the Lock Screen widget works
+                                    kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly]
+        if SecItemUpdate(q as CFDictionary, attrs as CFDictionary) == errSecItemNotFound {
+            SecItemAdd(q.merging(attrs) { $1 } as CFDictionary, nil)
+        }
+    }
+    #else
     private static var file: URL {
-        let dir = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup)
-            ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir.appendingPathComponent("snapshot.json")
     }
+    private static func readData() -> Data? { try? Data(contentsOf: file) }
+    private static func writeData(_ data: Data) { try? data.write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]) }
+    #endif
 
     /// Raw JSON as last received (keeps the workout descriptions the Watch app needs).
     static func loadRaw() -> [String: Any]? {
-        guard let data = try? Data(contentsOf: file) else { return nil }
+        guard let data = readData() else { return nil }
         return (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
     }
 
     static func load() -> Snapshot? {
-        guard let data = try? Data(contentsOf: file) else { return nil }
+        guard let data = readData() else { return nil }
         return try? JSONDecoder().decode(Snapshot.self, from: data)
     }
 
     static func save(_ dict: [String: Any]) {
         guard JSONSerialization.isValidJSONObject(dict),
-              let data = try? JSONSerialization.data(withJSONObject: dict), data.count < 200_000,
+              let data = try? JSONSerialization.data(withJSONObject: dict), data.count < 64_000,
               (try? JSONDecoder().decode(Snapshot.self, from: data)) != nil else { return }
         save(data)
     }
 
     static func save(_ data: Data) {
-        // Readable once the phone has been unlocked after a restart, so the Lock Screen widget works.
-        try? data.write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        writeData(data)
         #if canImport(WidgetKit)
         WidgetCenter.shared.reloadAllTimelines()
         #endif
