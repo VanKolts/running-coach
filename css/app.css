@@ -1305,3 +1305,9 @@ details.closing > summary::after { transform: rotate(45deg) translateY(-2px); }
 .pr-short { margin-top: 10px; } .pr-short .chips { margin: 8px 0; }
 .pr-big-word { text-align: center; font-size: 20px; font-weight: 700; margin: 10px 0 6px; min-height: 26px; }
 @media (prefers-reduced-motion: reduce) { .pr-card { animation: none; } }
+
+/* The dial takes the width it's given and never sets it: its side padding comes from
+   its own width, so inside a box that sizes to its contents it would grow without end. */
+.dial { width: 100%; min-width: 0; max-width: 100%; contain: inline-size; overflow: hidden; }
+.rpe, .row.pick, .pr-short { min-width: 0; }
+.sheet { overflow-x: hidden; }

@@ -61,11 +61,17 @@ export function wheel({ values, value, format = String, itemClass, onchange, ons
   let tries = 0;
   const place = () => {
     if (!el.isConnected || !el.clientWidth) { if (tries++ < 60) requestAnimationFrame(place); return; }
-    if (horizontal) { const side = Math.max(0, (el.clientWidth - size) / 2); list.style.padding = `0 ${side}px`; }
+    if (horizontal) { const w = Math.min(el.clientWidth, innerWidth); list.style.padding = `0 ${Math.max(0, (w - size) / 2)}px`; }
     go(idx, false); paint();
   };
   requestAnimationFrame(place);
-  if ('ResizeObserver' in window && horizontal) new ResizeObserver(() => { if (el.clientWidth) { list.style.padding = `0 ${Math.max(0, (el.clientWidth - size) / 2)}px`; go(idx, false); paint(); } }).observe(el);
+  // Re-centre when the dial's own box changes size (the box, not its contents, sets it).
+  let lastW = 0;
+  if ('ResizeObserver' in window && horizontal) new ResizeObserver(() => {
+    const w = el.parentElement?.clientWidth || el.clientWidth;
+    if (!w || Math.abs(w - lastW) < 1) return;
+    lastW = w; list.style.padding = `0 ${Math.max(0, (Math.min(w, innerWidth) - size) / 2)}px`; go(idx, false); paint();
+  }).observe(el.parentElement || el);
   el.value = () => values[idx];
   el.set = v => { const i = values.indexOf(v); if (i >= 0) { idx = i; go(i, true); } };
   return el;
