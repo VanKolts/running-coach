@@ -122,12 +122,6 @@ export function render(root) {
       st.ai.key ? h('button', { class: 'btn secondary', type: 'button', onclick: () => { update(x => { x.ai = { key: '', model: '' }; }); models = null; } }, 'Remove key') : null),
     status));
 
-  // Data
-  root.append(section('Your data', list(
-    row({ title: native ? 'Load a backup or add files' : 'Import runs or a backup', onclick: importSheet }),
-    row({ title: native ? 'Delete everything in this app' : 'Delete everything on this device', cls: 'danger-row', onclick: () => confirmSheet('Delete all data?', native ? 'This removes your plan, runs, chat and AI key from Run Coach. Nothing in Apple Health is touched, and runs come back with the next sync.' : 'This removes your plan, runs, health data, chat and AI key from this browser. It cannot be undone unless you have a backup.', 'Delete everything', () => { reset(); location.hash = '#today'; toast('All data deleted'); }, true) })),
-    h('div', { class: 'foot' }, `${st.runs.length} runs · ${st.metrics.length} health values · stored only on this ${native ? 'iPhone' : 'device'}.`)));
-
   // What to wear: the only outside request besides the AI coach.
   root.append(section('Weather', h('div', { class: 'list' }, h('div', { class: 'row' },
     h('div', { class: 'main' }, h('div', { class: 'title' }, 'What to wear on Today'), h('div', { class: 'meta' }, 'Asks Open-Meteo for the forecast for central London. No location or account is sent.')),
@@ -140,6 +134,12 @@ export function render(root) {
       if (v === 'system') localStorage.removeItem('rc-theme'); else localStorage.setItem('rc-theme', v);
       applyTheme();
     }, 'appearance')))));
+
+  // Data
+  root.append(section('Your data', list(
+    row({ title: native ? 'Load a backup or add files' : 'Import runs or a backup', onclick: importSheet }),
+    row({ title: native ? 'Delete everything in this app' : 'Delete everything on this device', cls: 'danger-row', onclick: () => confirmSheet('Delete all data?', native ? 'This removes your plan, runs, chat and AI key from Run Coach. Nothing in Apple Health is touched, and runs come back with the next sync.' : 'This removes your plan, runs, health data, chat and AI key from this browser. It cannot be undone unless you have a backup.', 'Delete everything', () => { reset(); location.hash = '#today'; toast('All data deleted'); }, true) })),
+    h('div', { class: 'foot' }, `${st.runs.length} runs · ${st.metrics.length} health values · stored only on this ${native ? 'iPhone' : 'device'}.`)));
 
   root.append(section('About', h('div', { class: 'card small' },
     h('p', { style: { margin: 0 } }, 'Not medical advice. Stop and see a doctor for chest pain, fainting or pain that changes how you run.'))));
