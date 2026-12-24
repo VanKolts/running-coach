@@ -971,3 +971,6 @@ span.tick-btn { cursor: default; }
 .rpe-b.on.r1, .rpe-b.on.r2, .rpe-b.on.r3 { background: #2c9a52; } .rpe-b.on.r4, .rpe-b.on.r5 { background: #c8a400; }
 .rpe-b.on.r6, .rpe-b.on.r7 { background: #ef7d22; } .rpe-b.on.r8, .rpe-b.on.r9, .rpe-b.on.r10 { background: #e5484d; }
 .hero .rpe-b { background: rgba(255, 255, 255, .14); color: #fff; }
+
+/* An app, not a page: no double-tap zoom. */
+html { touch-action: manipulation; }

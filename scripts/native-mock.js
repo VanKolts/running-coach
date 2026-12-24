@@ -37,6 +37,7 @@
     'haptic': () => true,
     'notify.authorize': () => true,
     'notify.status': () => 'ask',
+    'print': () => { window.print(); return true; },
   };
   window.webkit = { messageHandlers: { rc: { postMessage(msg) {
     calls.push(msg);

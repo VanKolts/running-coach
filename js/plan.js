@@ -611,11 +611,23 @@ export function matchSession(plan, run, { otherDays = true } = {}) {
   return best;
 }
 
-// Link a logged run to its planned run (see matchSession).
+// Did this run do the session? Roughly: at least 3/4 of the planned time (20 of 25
+// minutes passes, 13 doesn't). A test or race needs its distance instead, since the
+// Watch may only have recorded the effort itself.
+export function completes(run, s) {
+  const dist = s.parts?.find(p => p.dist)?.dist;
+  if ((s.type === 'tt' || s.type === 'race') && dist && run.distance) return run.distance >= dist * 0.95;
+  if (!s.mins || !run.duration) return true; // nothing to compare
+  return (run.duration || 0) / 60 >= s.mins * 0.75;
+}
+
+// Link a logged run to its planned run (see matchSession). A run that falls short is
+// linked but marked partly done, not ticked.
 export function autoLink(plan, run) {
   const s = matchSession(plan, run);
   if (!s) return null;
-  s.done = true; s.runId = run.id; run.sessionId = s.id;
+  const ok = completes(run, s);
+  s.done = ok; s.partial = !ok; s.runId = run.id; run.sessionId = s.id;
   // A Watch run on a test or race day is that test, so its result can update the paces.
   if (run.kind === 'run' && (s.type === 'tt' || s.type === 'race')) run.kind = s.type === 'tt' ? 'time trial' : 'race';
   return s;

@@ -55,6 +55,10 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         webView.backgroundColor = Self.background
         webView.scrollView.backgroundColor = Self.background
         webView.scrollView.contentInsetAdjustmentBehavior = .never // the page handles the notch itself
+        // An app, not a page: no pinch or double-tap zoom (the viewport tag says so too).
+        webView.scrollView.minimumZoomScale = 1
+        webView.scrollView.maximumZoomScale = 1
+        webView.scrollView.bouncesZoom = false
         #if DEBUG
         webView.isInspectable = true
         #endif
@@ -212,6 +216,19 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
     }
 
     // MARK: Share sheet (backups and run images)
+
+    // AirPrint or "Save to Files" as PDF. The page's print styles decide what appears.
+    func printPage(title: String) async -> Bool {
+        let info = UIPrintInfo(dictionary: nil)
+        info.outputType = .general
+        info.jobName = String(title.prefix(60))
+        let pc = UIPrintInteractionController.shared
+        pc.printInfo = info
+        pc.printFormatter = webView.viewPrintFormatter()
+        return await withCheckedContinuation { cont in
+            pc.present(animated: true) { _, completed, _ in cont.resume(returning: completed) }
+        }
+    }
 
     func share(_ d: [String: Any]) async throws -> Bool {
         let raw = (d["name"] as? String) ?? "run-coach"

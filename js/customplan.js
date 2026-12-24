@@ -8,7 +8,7 @@
 //   phases?: { key: 'Label' },
 //   weeks: [{ phase, recovery?, note?, days: [[session…] × 7, Monday first] }] }
 // A session: { type, title, parts, mins?, hardMins?, noRun?, race?, note?, done? }.
-import { SESSION_INFO, HARD_TYPES, sessionsOn, matchSession } from './plan.js';
+import { SESSION_INFO, HARD_TYPES, sessionsOn, matchSession, completes } from './plan.js';
 import { addDays, uuid, parseYmd } from './util.js';
 
 export const PLAN_KIND = 'run-coach-plan';
@@ -111,7 +111,9 @@ export function relinkRuns(plan, runs, today) {
     if (r.sessionId) continue;
     const s = matchSession(plan, r, { otherDays });
     if (!s) continue;
-    s.done = true; s.runId = r.id; r.sessionId = s.id; n++;
+    const ok = completes(r, s);
+    // Marked done in the plan file stays done.
+    s.done = ok || !!s.done; s.partial = !s.done; s.runId = r.id; r.sessionId = s.id; n++;
   }
   return n;
 }

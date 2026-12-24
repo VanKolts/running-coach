@@ -105,7 +105,7 @@ function sessionHero(st, s, today, rd) {
   const run = s.runId && st.runs.find(r => r.id === s.runId);
   const auto = watchTicks(st);
   return h('div', { class: 'hero' + (s.done ? ' done' : ''), style: { marginBottom: '10px' } },
-    h('div', { class: 'kicker' }, s.done ? 'Done' : s.skipped ? 'Skipped' : (isHard(s) ? 'Today · quality session' : 'Today')),
+    h('div', { class: 'kicker' }, s.done ? 'Done' : s.partial ? 'Partly done' : s.skipped ? 'Skipped' : (isHard(s) ? 'Today · quality session' : 'Today')),
     h('h3', {}, s.title),
     s.noRun ? h('div', { class: 'why' }, s.parts[0]?.label) : null,
     run ? h('div', { class: 'hero-result' },

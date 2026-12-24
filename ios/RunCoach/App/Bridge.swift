@@ -79,6 +79,10 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
             else { controller?.setTab(tab, hidden: nil) }
             return true
 
+        case "print":
+            guard let controller else { throw BridgeError("Not ready") }
+            return await controller.printPage(title: d["title"] as? String ?? "Run Coach")
+
         case "haptic":
             Haptics.play(d["style"] as? String ?? "light")
             return true

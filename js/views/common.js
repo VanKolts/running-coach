@@ -7,7 +7,7 @@ import { get, update, addRuns, addMetrics, latestMetric, importJSON, exportJSON 
 import { h, icon, row, section, list, sheet, toast, seg, chips, inputRow, zoneBar, lineChart, confirmSheet, countUp, md, burst, expandable } from '../ui.js';
 import { stageBar, shareRun } from './widgets.js';
 import { paces, hrZones, zoneOf, zoneSeconds, vdotFromRace, predictTime, spikeFor, spikeLabel, efficiencyFactor, decoupling, PACE_NAMES } from '../science.js';
-import { SESSION_INFO, GOALS, findSession, sessionsOn, autoLink, HARD_TYPES, phaseName } from '../plan.js';
+import { SESSION_INFO, GOALS, findSession, sessionsOn, autoLink, completes, HARD_TYPES, phaseName } from '../plan.js';
 import { pacingAnalysis, compareRuns, bestComparable, projection } from '../analysis.js';
 import { importAppleHealth, importGpxFile, runFromHealthKit } from '../importers.js';
 import { native, call, healthSync, haptic, shareFile } from '../native.js';
@@ -118,7 +118,7 @@ export function openSession(id) {
     const info = SESSION_INFO[se.type] || {};
     const z = hrZones(st.profile);
     const run = se.runId ? st.runs.find(r => r.id === se.runId) : null;
-    const status = se.done ? 'Done' : se.skipped ? 'Skipped' : se.date < ymd() ? 'Missed' : se.date === ymd() ? 'Today' : 'Planned';
+    const status = se.done ? 'Done' : se.partial ? 'Partly done: the run was well short of the planned time' : se.skipped ? 'Skipped' : se.date < ymd() ? 'Missed' : se.date === ymd() ? 'Today' : 'Planned';
     const act = fn => () => { update(fn); s.refresh(); };
     return h('div', {},
       h('div', { class: 'hero' + (se.done ? ' done' : '') },
@@ -137,7 +137,7 @@ export function openSession(id) {
       run ? section('Logged run', list(row({ title: `${fmtKm(run.distance, 2)} in ${fmtTime(run.duration)}`, meta: `${fmtPace(run.distance ? run.duration / (run.distance / 1000) : null)}${run.avgHR ? ` · ${run.avgHR} bpm` : ''}`, onclick: () => openRun(run.id) }))) : null,
       h('div', { class: 'btn-row' },
         !se.done && !se.noRun ? h('button', { class: 'btn', type: 'button', onclick: () => logRunSheet({ date: se.date, sessionId: se.id, kind: se.type === 'tt' ? 'time trial' : se.type === 'race' ? 'race' : 'run' }) }, icon('plus'), 'Log this run') : null,
-        !se.done ? h('button', { class: 'btn secondary', type: 'button', onclick: () => { markSession(se.id, { done: true, skipped: false }); s.refresh(); } }, icon('check'), 'Mark done') : h('button', { class: 'btn secondary', type: 'button', onclick: act(() => { se.done = false; if (se.runId) { const r = get().runs.find(x => x.id === se.runId); if (r) r.sessionId = null; } se.runId = null; }) }, 'Undo done'),
+        !se.done && (se.noRun || se.partial || !watchTicks(get())) ? h('button', { class: 'btn secondary', type: 'button', onclick: () => { markSession(se.id, { done: true, skipped: false, partial: false }); s.refresh(); } }, icon('check'), 'Mark done') : h('button', { class: 'btn secondary', type: 'button', onclick: act(() => { se.done = false; if (se.runId) { const r = get().runs.find(x => x.id === se.runId); if (r) r.sessionId = null; } se.runId = null; }) }, 'Undo done'),
         !se.done && !se.skipped ? h('button', { class: 'btn plain', type: 'button', onclick: () => { markSession(se.id, { skipped: true }); s.refresh(); } }, 'Skip') : null,
         se.skipped ? h('button', { class: 'btn plain', type: 'button', onclick: () => { markSession(se.id, { skipped: false }); s.refresh(); } }, 'Unskip') : null),
       !se.done ? section('Move to another day this week', h('div', { class: 'list' }, inputRow('Date', h('input', { type: 'date', value: se.date, min: week.monday, max: addDays(week.monday, 6), onchange: e => {
@@ -252,7 +252,7 @@ export function openRun(id) {
         // Delete at once, with Undo: kinder than a confirm step for something reversible.
         const snap = JSON.parse(JSON.stringify(r));
         const linked = [];
-        update(x => { x.runs = x.runs.filter(y => y.id !== r.id); for (const w of x.plan?.weeks || []) for (const se of w.sessions) if (se.runId === r.id) { linked.push({ id: se.id, done: se.done }); se.runId = null; se.done = false; } });
+        update(x => { x.runs = x.runs.filter(y => y.id !== r.id); for (const w of x.plan?.weeks || []) for (const se of w.sessions) if (se.runId === r.id) { linked.push({ id: se.id, done: se.done }); se.runId = null; se.done = false; se.partial = false; } });
         s.close();
         toast('Run deleted', { action: 'Undo', onAction: () => update(x => {
           x.runs.push(snap); x.runs.sort((a, b) => (b.start || b.date).localeCompare(a.start || a.date));
@@ -331,7 +331,7 @@ export function logRunSheet(pre = {}) {
           else { run = { id: uuid(), source: 'manual', start: `${f.date}T12:00:00`, samples: [], splits: [], sessionId: null, ...data }; x.runs.push(run); x.runs.sort((a, b) => (b.start || b.date).localeCompare(a.start || a.date)); }
           // link to the chosen planned session
           for (const w of x.plan?.weeks || []) for (const se of w.sessions) if (se.runId === run.id && se.id !== f.sessionId) { se.runId = null; se.done = false; }
-          if (f.sessionId) { const fs = findSession(x.plan, f.sessionId); if (fs) { fs.session.done = true; fs.session.runId = run.id; run.sessionId = fs.session.id; } }
+          if (f.sessionId) { const fs = findSession(x.plan, f.sessionId); if (fs) { const ok = completes(run, fs.session); fs.session.done = ok; fs.session.partial = !ok; fs.session.runId = run.id; run.sessionId = fs.session.id; } }
           else run.sessionId = null;
           msg = afterNewRun(x, run);
         });

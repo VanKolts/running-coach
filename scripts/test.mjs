@@ -629,6 +629,17 @@ test('effort points: heart rate, rating, pace, and the weekly verdict', async ()
   eq(v.base, 135); eq(v.last7, 270); eq(v.level, 'too much');
 });
 
+test('a run only ticks a session when it did most of it', () => {
+  const { plan } = C.planFromFile(fakePlan());
+  const long = plan.weeks[0].sessions[4]; // 60 min on Sunday
+  const short = { id: 's', date: '2026-11-08', duration: 40 * 60, kind: 'run' };
+  P.autoLink(plan, short);
+  eq(long.runId, 's'); eq(long.done, false); eq(long.partial, true);
+  eq(P.completes({ duration: 20 * 60 }, { mins: 25 }), true);
+  eq(P.completes({ duration: 13 * 60 }, { mins: 25 }), false);
+  eq(P.completes({ duration: 25 * 60, distance: 5010 }, plan.weeks[0].sessions[3]), true); // the 5K test, effort only
+});
+
 // ---------- run ----------
 let pass = 0, fail = 0;
 const failures = [];

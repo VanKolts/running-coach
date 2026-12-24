@@ -1,4 +1,5 @@
 import { get, update } from '../store.js';
+import { native, call } from '../native.js';
 import { h, icon, row, section, list, toast, barChart, lineChart, confirmSheet, emptyState, tile, expandable, swipeable, sheet, chartFull } from '../ui.js';
 import { GOALS, SESSION_INFO, phaseName } from '../plan.js';
 import { paces, hrZones, PACE_NAMES, predictTime } from '../science.js';
@@ -54,7 +55,7 @@ export function render(root) {
     const body = h('div', { class: 'list', hidden: !isOpen });
     if (w.notes?.length) body.append(h('details', { class: 'week-notes' }, h('summary', {}, P.custom ? 'Notes for this week' : w.recovery ? 'Why this week is lighter' : 'Why this week looks like this'), h('ul', {}, ...w.notes.map(n => h('li', {}, n)))));
     for (const s of ss) {
-      const state = s.done ? 'done' : s.skipped ? 'skipped' : s.date < today && !s.noRun ? 'missed' : '';
+      const state = s.done ? 'done' : s.partial ? 'partly done' : s.skipped ? 'skipped' : s.date < today && !s.noRun ? 'missed' : '';
       const mk = s.done ? h('span', { class: 'tick on' + (s.id === justTicked ? ' just' : ''), 'aria-hidden': 'true' }, icon('check')) : h('span', { class: 'tick' + (state === 'missed' ? ' miss' : ''), 'aria-hidden': 'true' }, state === 'skipped' ? icon('minus') : state === 'missed' ? icon('x') : null);
       // While the Watch ticks runs off, the mark only shows the state (strength can still be ticked).
       const byHand = !auto || s.noRun;
@@ -236,6 +237,8 @@ function printPlan(st) {
   }
   document.body.append(wrap);
   const done = () => { wrap.remove(); window.removeEventListener('afterprint', done); };
+  // The iPhone app has no window.print(): it shows the system print sheet instead.
+  if (native) { call('print', { title: 'Training plan' }).catch(e => toast('Printing failed: ' + e.message)).finally(done); return; }
   window.addEventListener('afterprint', done);
   window.print();
   setTimeout(done, 60000);
