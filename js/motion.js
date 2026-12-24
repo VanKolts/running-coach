@@ -155,3 +155,110 @@ export function pageTransition(kind, update) {
   t.finished.catch(() => {}).then(() => { if (document.documentElement.dataset.vt === kind) delete document.documentElement.dataset.vt; });
   return true;
 }
+
+// ---------------- a dot that runs along a path ----------------
+// Moves `dot` (an SVG circle) along `path` over `ms`, the line drawing in behind it.
+export function runAlong(path, dot, { ms = 1800, line = path, delay = 0 } = {}) {
+  const L = path.getTotalLength?.() || 0;
+  if (!L) return;
+  const end = path.getPointAtLength(L);
+  if (reduceMotion()) { dot.setAttribute('cx', end.x); dot.setAttribute('cy', end.y); return; }
+  line.style.strokeDasharray = L; line.style.strokeDashoffset = L;
+  const t0 = performance.now() + delay;
+  const ease = k => k < .5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
+  const step = now => {
+    const k = Math.max(0, Math.min(1, (now - t0) / ms)), e = ease(k);
+    const p = path.getPointAtLength(L * e);
+    dot.setAttribute('cx', p.x); dot.setAttribute('cy', p.y);
+    line.style.strokeDashoffset = String(L * (1 - e));
+    if (k < 1 && dot.isConnected) requestAnimationFrame(step);
+    else { line.style.strokeDasharray = ''; line.style.strokeDashoffset = ''; dot.classList.add('arrived'); }
+  };
+  dot.classList.remove('arrived');
+  requestAnimationFrame(step);
+}
+
+// ---------------- confetti ----------------
+// Paper pieces fall from the top of the screen, turning as they go.
+const CONF = ['#ee7448', '#2c9a52', '#1d6fe0', '#f2b705', '#e2477a', '#7b5cff'];
+export function confetti({ n = 70, ms = 2400 } = {}) {
+  if (reduceMotion()) return;
+  const W = innerWidth, H = innerHeight;
+  for (let i = 0; i < n; i++) {
+    const w = 6 + Math.random() * 6, x = Math.random() * W, drift = (Math.random() - .5) * 160;
+    const p = h('i', { class: 'confetti', style: { left: x + 'px', width: w + 'px', height: w * (0.4 + Math.random() * 0.5) + 'px', background: CONF[i % CONF.length], borderRadius: Math.random() < .3 ? '50%' : '2px' } });
+    document.body.append(p);
+    const spin = (Math.random() < .5 ? -1 : 1) * (360 + Math.random() * 540);
+    p.animate([
+      { transform: `translate(0, -20px) rotate(0) rotateY(0)`, opacity: 1 },
+      { transform: `translate(${drift}px, ${H * 0.6}px) rotate(${spin / 2}deg) rotateY(540deg)`, opacity: 1, offset: .7 },
+      { transform: `translate(${drift * 1.3}px, ${H + 40}px) rotate(${spin}deg) rotateY(900deg)`, opacity: 0 },
+    ], { duration: ms * (0.7 + Math.random() * 0.6), delay: Math.random() * 400, easing: 'cubic-bezier(.2,.6,.4,1)' }).finished.then(() => p.remove(), () => p.remove());
+  }
+}
+
+// ---------------- swipe between the parts of a page ----------------
+// The content follows a sideways swipe; let go past a third and the next part slides in.
+export function swipeParts(holder, order, current, go) {
+  if (!('ontouchstart' in window) && !navigator.maxTouchPoints) return;
+  let s = null;
+  holder.addEventListener('touchstart', e => {
+    if (e.touches.length !== 1 || e.target.closest('.scroller, .wheel, .cmap-scroll, .chart, input, textarea, select, .filter-chips, [data-noswipe]')) { s = null; return; }
+    s = { x: e.touches[0].clientX, y: e.touches[0].clientY, dx: 0, on: false, t: performance.now() };
+  }, { passive: true });
+  holder.addEventListener('touchmove', e => {
+    if (!s) return;
+    const dx = e.touches[0].clientX - s.x, dy = e.touches[0].clientY - s.y;
+    if (!s.on) { if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { s = null; return; } if (Math.abs(dx) > 12) s.on = true; else return; }
+    const i = order.indexOf(current());
+    const edge = (dx > 0 && i === 0) || (dx < 0 && i === order.length - 1);
+    s.dx = edge ? dx * 0.25 : dx; // resist at the ends
+    holder.style.transition = 'none';
+    holder.style.transform = `translateX(${s.dx}px)`;
+    holder.style.opacity = String(1 - Math.min(.5, Math.abs(s.dx) / 600));
+  }, { passive: true });
+  const end = () => {
+    if (!s || !s.on) { s = null; return; }
+    const { dx, t } = s; s = null;
+    const i = order.indexOf(current());
+    const fast = Math.abs(dx) / Math.max(1, performance.now() - t) > 0.5;
+    const j = (Math.abs(dx) > holder.clientWidth / 3 || (fast && Math.abs(dx) > 40)) ? i + (dx < 0 ? 1 : -1) : i;
+    holder.style.transition = '';
+    if (j === i || j < 0 || j >= order.length) { holder.animate([{ transform: `translateX(${dx}px)` }, { transform: 'none' }], { duration: 380, easing: 'cubic-bezier(.3,1.35,.45,1)' }); holder.style.transform = ''; holder.style.opacity = ''; return; }
+    const dir = dx < 0 ? -1 : 1;
+    holder.animate([{ transform: `translateX(${dx}px)`, opacity: 1 - Math.min(.5, Math.abs(dx) / 600) }, { transform: `translateX(${dir * holder.clientWidth * 0.6}px)`, opacity: 0 }], { duration: 160, easing: 'ease-in' })
+      .finished.then(() => {
+        holder.style.transform = ''; holder.style.opacity = '';
+        go(order[j]);
+        holder.animate([{ transform: `translateX(${-dir * holder.clientWidth * 0.4}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 380, easing: 'cubic-bezier(.22,1,.36,1)' });
+      }, () => {});
+  };
+  holder.addEventListener('touchend', end, { passive: true });
+  holder.addEventListener('touchcancel', end, { passive: true });
+}
+
+// ---------------- cards that grow into their sheet ----------------
+// Remembers the card just tapped; sheet() asks for it and grows out of its shape.
+let tapped = null;
+document.addEventListener('click', e => {
+  const el = e.target.closest?.('.hero, .scard, .day, .hl, button.row, .week-card, .ready, .run-row, .tile-card');
+  tapped = el && !el.closest('.sheet') ? { el, t: performance.now(), r: el.getBoundingClientRect() } : null;
+}, true);
+export function growFrom(sh, body) {
+  const t = tapped; tapped = null;
+  if (!t || performance.now() - t.t > 500 || reduceMotion() || innerWidth >= 720) return false;
+  const card = t.r;
+  if (!card.width || card.height > innerHeight * 0.7) return false;
+  sh.style.transition = 'none';
+  sh.style.transform = 'none';
+  const end = sh.getBoundingClientRect();
+  const sx = card.width / end.width, sy = card.height / end.height;
+  const a = sh.animate([
+    { transform: `translate(${card.left - end.left}px, ${card.top - end.top}px) scale(${sx}, ${sy})`, borderRadius: '18px', opacity: .6 },
+    { transform: 'none', borderRadius: '14px 14px 0 0', opacity: 1 },
+  ], { duration: 520, easing: 'cubic-bezier(.2,1,.3,1)' });
+  sh.style.transformOrigin = '0 0';
+  body.animate([{ opacity: 0, transform: 'translateY(12px)' }, { opacity: 0, offset: .3 }, { opacity: 1, transform: 'none' }], { duration: 560, easing: 'ease-out' });
+  a.finished.then(() => { sh.style.transition = ''; sh.style.transformOrigin = ''; }, () => {});
+  return true;
+}

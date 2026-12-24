@@ -1256,3 +1256,18 @@ button.row:active { transform: scale(.985); transition-duration: .12s; }
 }
 /* The sheet title stays above spinning wheels (their 3D rows make their own layers). */
 .sheet-head { z-index: 5; }
+
+/* ---- v0.14b: route replay, track runner, finish lap, PB, confetti ---- */
+.route-dot { fill: var(--accent, #ee7448); stroke: #fff; stroke-width: 3; filter: drop-shadow(0 2px 4px rgba(11, 37, 69, .35)); }
+.route-dot.arrived { animation: dot-arrive 1.6s var(--flow) 1; transform-box: fill-box; transform-origin: center; }
+@keyframes dot-arrive { 0% { transform: scale(1); } 25% { transform: scale(1.5); } 100% { transform: scale(1); } }
+.tr-tip { fill: #fff; stroke: var(--accent, #ee7448); stroke-width: 3.5; filter: drop-shadow(0 1px 3px rgba(11, 37, 69, .35)); }
+.week-card.celebrate .ring-mid b { animation: lap-num .8s var(--bounce); display: inline-block; }
+@keyframes lap-num { 0% { transform: scale(1); } 40% { transform: scale(1.25); color: var(--accent, #ee7448); } 100% { transform: scale(1); } }
+.pb-trophy { animation: trophy-in 1s cubic-bezier(.2, 1.3, .4, 1) both; }
+@keyframes trophy-in { 0% { transform: perspective(500px) rotateY(-540deg) scale(.3); opacity: 0; } 60% { opacity: 1; } 100% { transform: perspective(500px) rotateY(0) scale(1); } }
+.pb-title { animation: fade-up .6s .35s var(--flow) both; } .pb-sub { animation: fade-up .6s .45s var(--flow) both; } .pb-vdot { animation: fade-up .6s .55s var(--flow) both; }
+@keyframes fade-up { from { opacity: 0; transform: translateY(12px); } }
+.pb-new { color: var(--accent, #ee7448); }
+.confetti { position: fixed; top: 0; z-index: 400; pointer-events: none; will-change: transform; }
+@media (prefers-reduced-motion: reduce) { .pb-trophy, .pb-title, .pb-sub, .pb-vdot, .route-dot.arrived, .week-card.celebrate .ring-mid b { animation: none; } }

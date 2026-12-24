@@ -6,7 +6,7 @@ import { applyTheme } from './theme.js';
 import { native, call, syncWatch, sendSnapshot } from './native.js';
 import { syncHealth, maybePB } from './views/common.js';
 import { installErrorLog } from './labcore.js';
-import { pageTransition, revealBelowFold } from './motion.js';
+import { pageTransition, revealBelowFold, confetti } from './motion.js';
 installErrorLog();
 applyTheme();
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyTheme);
@@ -151,6 +151,7 @@ document.addEventListener('week-complete', () => setTimeout(() => {
   const c = document.querySelector('.week-card'); if (!c) return;
   c.classList.remove('celebrate'); void c.offsetWidth; c.classList.add('celebrate');
   burst(c.querySelector('.ring-wrap'), { n: 18, spread: 80, size: 7 });
+  confetti({ n: 50, ms: 2000 });
 }, 60));
 
 // Offline: cache the app so it opens without signal (network first, so updates still arrive).

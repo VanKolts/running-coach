@@ -3,6 +3,7 @@
 
 import { esc } from './util.js';
 import { haptic, native, call } from './native.js';
+import { growFrom } from './motion.js';
 
 export const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -214,6 +215,8 @@ export function sheet(title, build, { onClose, wide, closeLabel = 'Done', tall =
   // For multi-step sheets: back to the top, with the new step sliding in.
   api.step = (dir = 1) => { fill(); sh.scrollTo({ top: 0 }); if (!reduceMotion()) body.animate([{ opacity: 0, transform: `translateX(${dir * 18}px)` }, { opacity: 1, transform: 'none' }], { duration: 240, easing: 'cubic-bezier(.2,.8,.2,1)' }); };
   fill();
+  // Opened from a card: the sheet grows out of that card instead of sliding up.
+  if (!stack.slice(0, -1).length) growFrom(sh, body);
   requestAnimationFrame(() => ov.classList.add('open'));
   // Focus goes into the sheet (its close button), not a field: no jump to the bottom, no keyboard popping up.
   setTimeout(() => head.querySelector('button').focus({ preventScroll: true, focusVisible: false }), 50);

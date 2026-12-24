@@ -14,6 +14,8 @@ import { openRun, importSheet, logRunSheet, syncHealth } from './common.js';
 import { native } from '../native.js';
 import * as runsView from './log.js';
 import { icon } from '../ui.js';
+import { swipeParts } from '../motion.js';
+import { haptic } from '../native.js';
 import { scroller, milestones, bib, consistencyMap, trends, trendTile } from './widgets.js';
 import { ymd, fmtDate, fmtTime, fmtPace, fmtKm, mondayOf, addDays, daysBetween, parseTime, parseYmd, MONTHS, mean, uuid } from '../util.js';
 
@@ -58,6 +60,8 @@ export function render(root, params) {
     if (!matchMedia('(prefers-reduced-motion: reduce)').matches) holder.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200 });
   };
   draw();
+  // Swipe sideways on the content to move between Runs, Effort, Fitness, Health and Journey.
+  swipeParts(holder, ['runs', 'effort', 'fitness', 'health', 'journey'], () => tab, v => { haptic('selection'); segEl.querySelector(`[data-v="${v}"]`)?.click(); });
 }
 
 // ---------- Training ----------

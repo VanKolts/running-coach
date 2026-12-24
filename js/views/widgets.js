@@ -119,6 +119,20 @@ export function trackRing(done, planned, { size = 148, complete = false } = {}) 
   const prog = svg('path', { d: path(0), class: 'tr-prog', 'stroke-width': sw, fill: 'none', pathLength: 100, 'stroke-dasharray': `${k * 100} 100`, 'stroke-linecap': 'round' });
   if (k > 0) el.append(prog);
   if (!reduceMotion() && k > 0) prog.animate([{ strokeDasharray: '0 100' }, { strokeDasharray: `${k * 100} 100` }], { duration: 1100, easing: 'cubic-bezier(.22,1,.36,1)' });
+  // A runner on the track: a dot that runs round with the line and stops where the week is.
+  if (k > 0) {
+    const tip = svg('circle', { r: sw * 0.62, class: 'tr-tip' });
+    el.append(tip);
+    let tries = 0;
+    const go = () => {
+      if (!el.isConnected) { if (tries++ < 60) requestAnimationFrame(go); return; }
+      const L = prog.getTotalLength(), t0 = performance.now(), ms = reduceMotion() ? 0 : 1100;
+      const at = f => { const p = prog.getPointAtLength(L * f); tip.setAttribute('cx', p.x); tip.setAttribute('cy', p.y); };
+      const step = now => { const q = ms ? Math.min(1, (now - t0) / ms) : 1; at(k * (1 - Math.pow(1 - q, 4))); if (q < 1) requestAnimationFrame(step); };
+      requestAnimationFrame(step);
+    };
+    requestAnimationFrame(go);
+  }
   const num = h('b', {}, '0');
   countUp(num, done, x => String(Math.round(x)), 900);
   return h('div', { class: 'ring-wrap', style: { width: W + 'px' } }, el,

@@ -25,7 +25,7 @@ import { skipSheet, kmh } from './review.js';
 import { runExtras, paceRoute } from './runextras.js';
 import { parseFeel } from './extras.js';
 import { lighterSheet } from './lighter.js';
-import { durationWheels, distanceWheels, wheel, dial } from '../motion.js';
+import { durationWheels, distanceWheels, wheel, dial, runAlong, confetti, roll } from '../motion.js';
 
 // ---------- paces ----------
 export function goalPace(st = get()) {
@@ -106,7 +106,12 @@ export function markSession(id, patch) {
   justTicked = patch.done ? id : null;
   update(() => Object.assign(f0.session, patch));
   haptic(patch.done ? 'success' : 'light');
-  if (patch.done) setTimeout(() => { document.querySelectorAll('.just').forEach(el => burst(el, { n: 9, spread: 28, size: 5 })); }, 40);
+  if (patch.done) setTimeout(() => {
+    document.querySelectorAll('.just').forEach(el => burst(el, { n: 9, spread: 28, size: 5 }));
+    // The week ring takes a lap: it pops, and dots fly off the runner.
+    const c = document.querySelector('.week-card');
+    if (c) { c.classList.remove('celebrate'); void c.offsetWidth; c.classList.add('celebrate'); setTimeout(() => burst(c.querySelector('.tr-tip') || c.querySelector('.ring-wrap'), { n: 12, spread: 40, size: 5 }), 1000); }
+  }, 40);
   setTimeout(() => { if (justTicked === id) justTicked = null; }, 1200);
   const f = findSession(get().plan, id);
   const runs = f.week.sessions.filter(x => !x.noRun);
@@ -413,7 +418,16 @@ export function routeSvg(route, { thumb = false } = {}) {
   const [sx, sy] = pt(first), [ex, ey] = pt(last);
   svg.innerHTML = `<path d="${d}" fill="none" stroke="var(--z1)" stroke-width="9" stroke-linejoin="round" stroke-linecap="round"/><path class="route-line" d="${d}" fill="none" stroke="var(--navy)" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${sx}" cy="${sy}" r="6" fill="var(--good)" stroke="var(--card)" stroke-width="2.5"/><circle cx="${ex}" cy="${ey}" r="6" fill="var(--accent)" stroke="var(--card)" stroke-width="2.5"/>`;
   const line = svg.querySelector('.route-line');
-  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) requestAnimationFrame(() => { const L = line.getTotalLength(); line.style.strokeDasharray = L; line.animate([{ strokeDashoffset: L }, { strokeDashoffset: 0 }], { duration: 1400, easing: 'cubic-bezier(.3,.7,.2,1)' }).finished.then(() => { line.style.strokeDasharray = ''; }).catch(() => {}); });
+  // A runner dot replays the run: the line draws in behind it, start to finish. Tap to replay.
+  const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+  dot.setAttribute('r', '7'); dot.setAttribute('class', 'route-dot'); dot.setAttribute('cx', sx); dot.setAttribute('cy', sy);
+  svg.append(dot);
+  const ms = Math.min(3200, 1400 + route.length * 2);
+  let tries = 0;
+  const go = () => { if (!svg.isConnected) { if (tries++ < 60) requestAnimationFrame(go); return; } runAlong(line, dot, { ms, delay: 250 }); };
+  requestAnimationFrame(go);
+  svg.style.cursor = 'pointer';
+  svg.addEventListener('click', () => { haptic('light'); runAlong(line, dot, { ms }); });
   return svg;
 }
 
@@ -487,8 +501,10 @@ export function maybePB(msg, date) {
       h('div', { class: 'pb-trophy' }, icon('trophy')),
       h('div', { class: 'pb-title' }, from.replace(/ on .*$/, '')),
       h('div', { class: 'pb-sub' }, `${fmtDate(date, { day: true })} · your fastest yet`),
-      h('div', { class: 'pb-vdot' }, h('span', {}, 'Fitness'), h('b', {}, `${(+m[1]).toFixed(1)} → ${(+m[2]).toFixed(1)}`)));
-    setTimeout(() => burst(card.querySelector('.pb-trophy'), { n: 22, spread: 110, size: 8 }), 260);
+      h('div', { class: 'pb-vdot' }, h('span', {}, 'Fitness'), h('b', {}, `${(+m[1]).toFixed(1)} → `), roll(h('b', { class: 'pb-new' }), (+m[2]).toFixed(1))));
+    // The trophy spins in, a burst from it, then confetti falls over the whole screen.
+    setTimeout(() => burst(card.querySelector('.pb-trophy'), { n: 22, spread: 110, size: 8 }), 700);
+    setTimeout(() => confetti({ n: 90 }), 350);
     return h('div', {}, card,
       section('Your new paces', list(
         row({ title: 'Easy', val: `${fmtPace(p.E[1], false)}–${fmtPace(p.E[0])}` }),
