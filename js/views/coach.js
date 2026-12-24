@@ -3,7 +3,13 @@ import { h, icon, md, toast, section } from '../ui.js';
 import { ask, QUICK, promptForCopy } from '../ai.js';
 import { isOn } from '../features.js';
 import { askData } from './lab.js';
-import { openRun } from './common.js';
+import { openRun, exportForAI } from './common.js';
+import { h as _h, row, list, tile, sheet, seg } from '../ui.js';
+import { handbookList } from './learn.js';
+import { aiPreviewSheet, WHY } from './extras.js';
+import { buildContext } from '../ai.js';
+import { ankiText } from '../deck.js';
+import { native, shareFile } from '../native.js';
 
 let busy = null; // AbortController while waiting
 let prefill = ''; // a question picked on Today when there is no key yet
@@ -11,10 +17,13 @@ let prefill = ''; // a question picked on Today when there is no key yet
 export function render(root, params = []) {
   const st = get();
   // #coach/q2 asks quick question 2 straight away (the chips on Today use this).
+  const part = params[0] === 'learn' ? 'learn' : 'ask';
   const q = /^q(\d+)$/.exec(params[0] || '');
   if (q && QUICK[+q[1]]) { history.replaceState(null, '', '#coach'); if (st.ai.key) setTimeout(() => send(QUICK[+q[1]].text), 0); else prefill = QUICK[+q[1]].text; }
-  root.append(h('div', { class: 'nav' }, h('div', {}, h('a', { class: 'btn plain back', href: '#today' }, '‹ Today'), h('h1', {}, 'Coach'), h('div', { class: 'sub' }, st.ai.key ? `Gemini · ${st.ai.model || 'no model picked'}` : 'Not connected')),
-    st.chat.length ? h('div', { class: 'nav-actions' }, h('button', { class: 'btn plain', type: 'button', onclick: () => { update(x => { x.chat = []; }); } }, 'Clear')) : null));
+  root.append(h('div', { class: 'nav' }, h('div', {}, h('h1', {}, 'Coach'), h('div', { class: 'sub' }, part === 'learn' ? 'How training works, in plain words' : st.ai.key ? `Gemini · ${st.ai.model || 'no model picked'}` : 'Ask about your training')),
+    part === 'ask' && st.chat.length ? h('div', { class: 'nav-actions' }, h('button', { class: 'btn plain', type: 'button', onclick: () => { update(x => { x.chat = []; }); } }, 'Clear')) : null));
+  root.append(h('div', { style: { marginBottom: '14px' } }, seg([['ask', 'Ask'], ['learn', 'Learn']], part, v => { location.hash = v === 'ask' ? '#coach' : '#coach/learn'; }, 'coach section')));
+  if (part === 'learn') return learnPart(root);
 
   const intro = h('div', { class: 'infobox' }, 'The coach reads your plan, runs, zones and health data, follows a built-in rulebook of training research, and quotes your numbers. It only estimates where the rules do not cover your case, and says so. It is not a doctor.');
   if (!st.ai.key) {
@@ -41,6 +50,10 @@ export function render(root, params = []) {
     const q = ta.value.trim() || 'Review my training and tell me what to change.';
     navigator.clipboard.writeText(promptForCopy(q)).then(() => toast('Prompt with your data copied. Paste it into any AI chat.'), () => toast('Copy failed'));
   } }, icon('copy'), 'Copy as a prompt instead')));
+  root.append(section('Your data and the AI', list(
+    row({ left: tile('doc', 'blue'), title: 'Export for an AI', meta: 'All your runs and health data as one file for Claude or another assistant', onclick: exportForAI }),
+    isOn('aiprev') ? row({ left: tile('info', 'indigo'), title: 'What the AI sees', meta: 'The exact summary sent with each question, with switches', onclick: () => aiPreviewSheet(buildContext) }) : null,
+    row({ left: tile('gear', 'gray'), title: 'AI settings', meta: 'Your Gemini key, model and coach tone are under You', onclick: () => { location.hash = '#settings'; } }))));
   if (st.chat.length) requestAnimationFrame(() => msgs.lastElementChild?.scrollIntoView({ block: 'end', behavior: 'smooth' }));
 }
 
@@ -73,4 +86,14 @@ async function send(text) {
     busy = null;
     update(x => { x.chat.push({ role: 'model', text: aborted ? 'Stopped.' : e.message, error: true, at: new Date().toISOString() }); });
   }
+}
+
+// Coach → Learn: the Handbook, the running deck and where the app's numbers come from.
+function learnPart(root) {
+  const extras = [
+    isOn('anki') ? row({ left: tile('book', 'teal'), title: 'Running Anki deck', meta: '40 cards on training science, as a file Anki imports', onclick: () => { const t = ankiText(), name = 'run-coach-deck.txt'; if (native) { shareFile(name, 'text/plain', t).catch(() => {}); return; } const a = _h('a', { href: URL.createObjectURL(new Blob([t], { type: 'text/plain' })), download: name }); document.body.append(a); a.click(); a.remove(); } }) : null,
+    isOn('askwhy') ? row({ left: tile('info', 'indigo'), title: 'Where the numbers come from', meta: 'Effort points, readiness, VDOT, efficiency, drift, race model, guardrails', onclick: () => sheet('Where the numbers come from', () => list(...Object.values(WHY).map(([t, d]) => _h('div', { class: 'row stack' }, _h('div', { class: 'title' }, t), _h('div', { class: 'meta' }, d))))) }) : null,
+  ].filter(Boolean);
+  if (extras.length) root.append(section('', list(...extras)));
+  handbookList(root);
 }

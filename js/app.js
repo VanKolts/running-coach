@@ -20,9 +20,12 @@ const TABS = [
   ['today', 'Today', 'today', today],
   ['plan', 'Plan', 'plan', plan],
   ['progress', 'Progress', 'progress', progress],
+  ['coach', 'Coach', 'coach', coach],
 ];
 // Pages reached from a screen rather than the tab bar.
-const EXTRA = { settings, learn, coach };
+const EXTRA = { settings, learn };
+// Pages that belong to a tab without being one (the Handbook is part of Coach).
+const TAB_OF = { learn: 'coach' };
 // Old tab addresses (bookmarks, links in notes) go to their new home.
 const MOVED = { log: 'progress/runs' };
 
@@ -39,7 +42,8 @@ let lastName = null;
 export function render({ animate = false } = {}) {
   const { name, params } = route();
   const mod = TABS.find(t => t[0] === name)?.[3] || EXTRA[name] || today;
-  tabs.replaceChildren(...TABS.map(([id, label, ic]) => h('a', { class: 'tab', href: '#' + id, 'aria-current': (id === name || (id === 'today' && !TABS.some(t => t[0] === name))) ? 'page' : null }, icon(ic), label)));
+  const tabName = TAB_OF[name] || name;
+  tabs.replaceChildren(...TABS.map(([id, label, ic]) => h('a', { class: 'tab', href: '#' + id, 'aria-current': (id === tabName || (id === 'today' && !TABS.some(t => t[0] === tabName) && name !== 'settings')) ? 'page' : null }, icon(ic), label)));
   const y = name === lastName ? window.scrollY : 0;
   root.replaceChildren();
   try {
@@ -48,11 +52,22 @@ export function render({ animate = false } = {}) {
     console.error(e);
     root.append(h('div', { class: 'warnbox' }, 'Something went wrong drawing this page: ' + e.message));
   }
+  youButton(name);
   if (animate) enter(root);
   window.scrollTo(0, y);
-  if (native && name !== lastName) call('ui.tab', { tab: TABS.some(t => t[0] === name) ? name : (EXTRA[name] ? null : 'today') }).catch(() => {});
+  if (native && name !== lastName) call('ui.tab', { tab: TABS.some(t => t[0] === tabName) ? tabName : (EXTRA[name] ? null : 'today') }).catch(() => {});
   lastName = name;
   watchTitle();
+}
+
+// The same You button at the top right of every tab: settings, data and your things.
+function youButton(name) {
+  if (name === 'settings') return;
+  const nav = root.querySelector('.nav');
+  if (!nav || nav.querySelector('.you-btn')) return;
+  let acts = nav.querySelector('.nav-actions');
+  if (!acts) { acts = h('div', { class: 'nav-actions' }); nav.append(acts); }
+  acts.append(h('a', { class: 'icon-btn you-btn', href: '#settings', 'aria-label': 'You: settings and your data' }, icon('user')));
 }
 
 // iOS-style collapsing title: a small bar fades in once the large title scrolls off.

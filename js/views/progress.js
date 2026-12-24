@@ -5,7 +5,7 @@ import { projection, potential, byDate, raceGoals, zoneCheck, LEVELS, SCENARIOS,
 import { effortTab } from './effort.js';
 import { guardSection, nigglePatterns, calm } from './safety.js';
 import { isOn } from '../features.js';
-import { labSection } from './lab.js';
+import { labSection, postcardSection } from './lab.js';
 import { effortCharts, fitnessCharts, sleepCards, timelineSheet } from './charts.js';
 import { normalBand, sleepHeadline, trendHeadline } from '../insights.js';
 import { streakBadge } from './today.js';
@@ -35,7 +35,7 @@ const fmtXd = x => { const d = new Date(x * 864e5); return `${d.getDate()} ${MON
 
 export function render(root, params) {
   if (params[0]) { tab = OLD[params[0]] || params[0]; if (OLD[params[0]]) history.replaceState(null, '', '#progress/' + tab); }
-  if (!['runs', 'effort', 'fitness', 'health'].includes(tab)) tab = 'runs';
+  if (!['runs', 'effort', 'fitness', 'health', 'journey'].includes(tab)) tab = 'runs';
   const st = get();
   root.append(h('div', { class: 'nav' }, h('div', {}, h('h1', {}, 'Progress'), h('div', { class: 'sub' }, st.runs.length ? `${st.runs.length} run${st.runs.length === 1 ? '' : 's'} logged` : 'Nothing logged yet')),
     h('div', { class: 'nav-actions' },
@@ -46,14 +46,14 @@ export function render(root, params) {
   const hl = highlights(st);
   if (hl.length) root.append(h('div', { class: 'highlights' }, ...hl.map(x => h('button', { class: 'hl', type: 'button', onclick: () => { segEl.querySelector(`[data-v="${x.tab}"]`)?.click(); holder.scrollIntoView?.({ behavior: 'smooth', block: 'start' }); } },
     tile(x.icon, x.tone), h('div', {}, h('b', {}, x.title), h('span', {}, x.meta))))));
-  const segEl = seg([['runs', 'Runs'], ['effort', 'Effort'], ['fitness', 'Fitness'], ['health', 'Health']], tab, v => { tab = v; history.replaceState(null, '', '#progress/' + v); draw(); }, 'progress section');
+  const segEl = seg([['runs', 'Runs'], ['effort', 'Effort'], ['fitness', 'Fitness'], ['health', 'Health'], ['journey', 'Journey']], tab, v => { tab = v; history.replaceState(null, '', '#progress/' + v); draw(); }, 'progress section');
   root.append(segEl);
   const holder = h('div', { class: 'tab-body' });
   root.append(holder);
   const draw = () => {
     holder.replaceChildren();
     if (tab === 'runs') { training(holder, st); if (st.runs.length) runsList(holder, params[0] === 'runs' && params[1] ? [params[1]] : []); }
-    else ({ effort: effortTabFull, fitness: predict, health })[tab]?.(holder, st);
+    else ({ effort: effortTabFull, fitness: predict, health, journey })[tab]?.(holder, st);
     params = [];
     if (!matchMedia('(prefers-reduced-motion: reduce)').matches) holder.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200 });
   };
@@ -77,8 +77,6 @@ function training(el, st) {
     h('div', { class: 'cmap-key', 'aria-hidden': 'true' }, 'less ', ...['', 'l1', 'l2', 'l3', 'l4'].map(c => h('i', { class: 'cmap-keyi ' + c, style: { background: { '': 'var(--fill)', l1: 'var(--z1)', l2: 'var(--z2)', l3: 'var(--z3)', l4: 'var(--navy)' }[c] } })), ' more')),
     streak.best >= 2 && streak.best > streak.weeks ? h('div', { class: 'foot' }, `Best streak: ${streak.best} weeks.`) : null));
 
-  if (isOn('timeline')) el.append(section('', list(row({ left: tile('log', 'indigo'), title: 'Timeline', meta: 'Races, long runs, niggles, illness and plan changes on one line', onclick: () => timelineSheet(get()) }))));
-  labSection(el, st);
 
   // Trends: the last 4 weeks against the 12 before.
   const tr = trends(st.runs, today);
@@ -425,4 +423,14 @@ export function recapSheet(ym) {
       r.longest ? h('button', { class: 'stat', type: 'button', onclick: () => openRun(r.longest.id) }, h('div', { class: 'k' }, 'Longest'), h('div', { class: 'v' }, r.longest.distance ? fmtKm(r.longest.distance) : fmtTime(r.longest.duration)), h('div', { class: 'sub' }, fmtDate(r.longest.date))) : null,
       r.quick ? h('button', { class: 'stat', type: 'button', onclick: () => openRun(r.quick.id) }, h('div', { class: 'k' }, 'Quickest pace'), h('div', { class: 'v' }, fmtPace(r.quick.duration / (r.quick.distance / 1000), false)), h('div', { class: 'sub' }, `per km, ${fmtDate(r.quick.date)}`)) : null),
     lines.length ? h('ul', { class: 'recap-lines' }, ...lines.map(l => h('li', {}, l))) : null));
+}
+
+// Journey: the story of your running rather than the numbers. Timeline, last week's
+// postcard, experiments, journeys and badges, the landscape, the street explorer, the season.
+function journey(el, st) {
+  const before = el.childElementCount;
+  if (isOn('timeline')) el.append(section('', list(row({ left: tile('log', 'indigo'), title: 'Timeline', meta: 'Races, long runs, niggles, illness and plan changes on one line', onclick: () => timelineSheet(get()) }))));
+  labSection(el, st);
+  if (isOn('postcard')) { const pc = postcardSection(st, addDays(mondayOf(ymd()), -7)); if (pc) el.append(pc); }
+  if (el.childElementCount === before) el.append(emptyState({ title: 'Your journey shows up here', text: 'The timeline, badges, landscape and street explorer fill in as you run. Some may be switched off under You \u2192 New features.' }));
 }

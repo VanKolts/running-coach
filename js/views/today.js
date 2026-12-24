@@ -38,10 +38,7 @@ export function render(root) {
   const g = st.goal, G = g && GOALS[g.type];
   const countdown = G?.race && g.date && g.date >= today ? ` · ${G.label.replace(/^Solo /, '').replace(/ marathon$/i, '')} in ${daysBetween(today, g.date)} days` : '';
   root.append(h('div', { class: 'nav' },
-    h('div', {}, h('h1', {}, 'Today'), h('div', { class: 'sub' }, `${DAY_NAMES[d.getDay()]} ${fmtDate(today)}${countdown}`)),
-    h('div', { class: 'nav-actions' },
-      h('a', { class: 'icon-btn', href: '#coach', 'aria-label': 'Coach' }, icon('coach')),
-      h('a', { class: 'icon-btn', href: '#settings', 'aria-label': 'You and settings' }, icon('gear')))));
+    h('div', {}, h('h1', {}, 'Today'), h('div', { class: 'sub' }, `${DAY_NAMES[d.getDay()]} ${fmtDate(today)}${countdown}`))));
 
   if (!st.profile) {
     root.append(h('div', { class: 'hero' },

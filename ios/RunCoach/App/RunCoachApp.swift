@@ -22,6 +22,6 @@ struct RunCoachApp: App {
 }
 
 struct WebScreen: UIViewControllerRepresentable {
-    func makeUIViewController(context: Context) -> WebViewController { WebViewController() }
-    func updateUIViewController(_ controller: WebViewController, context: Context) {}
+    func makeUIViewController(context: Context) -> RootTabs { RootTabs() }
+    func updateUIViewController(_ controller: RootTabs, context: Context) {}
 }

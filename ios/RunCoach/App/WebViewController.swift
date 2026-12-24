@@ -8,16 +8,12 @@
 import UIKit
 import WebKit
 
-final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDelegate, UITabBarDelegate {
+final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDelegate {
     private var webView: WKWebView!
     // The real iOS tab bar (with SF Symbols and the system glass look) over the page;
     // the page hides its own copy and tells us which tab it is on.
-    private let tabBar = UITabBar()
-    private static let tabs: [(id: String, title: String, symbol: String)] = [
-        ("today", "Today", "sun.max"),
-        ("plan", "Plan", "calendar"),
-        ("progress", "Progress", "chart.line.uptrend.xyaxis"),
-    ]
+    /// The tab bar this page sits in (none for a headless page).
+    weak var tabs: RootTabs?
     private let bridge = Bridge()
 
     /// The page on screen, if the app has one; a headless page (RunWatcher) is never it.
@@ -72,59 +68,31 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         container.backgroundColor = Self.background
         webView.translatesAutoresizingMaskIntoConstraints = false
         container.addSubview(webView)
-        tabBar.items = Self.tabs.enumerated().map { i, t in
-            let item = UITabBarItem(title: t.title, image: UIImage(systemName: t.symbol), selectedImage: UIImage(systemName: t.symbol + ".fill") ?? UIImage(systemName: t.symbol))
-            item.tag = i
-            return item
-        }
-        tabBar.selectedItem = tabBar.items?.first
-        tabBar.delegate = self
-        tabBar.translatesAutoresizingMaskIntoConstraints = false
-        container.addSubview(tabBar)
         NSLayoutConstraint.activate([
             webView.topAnchor.constraint(equalTo: container.topAnchor),
             webView.bottomAnchor.constraint(equalTo: container.bottomAnchor),
             webView.leadingAnchor.constraint(equalTo: container.leadingAnchor),
             webView.trailingAnchor.constraint(equalTo: container.trailingAnchor),
-            tabBar.leadingAnchor.constraint(equalTo: container.leadingAnchor),
-            tabBar.trailingAnchor.constraint(equalTo: container.trailingAnchor),
-            tabBar.bottomAnchor.constraint(equalTo: container.bottomAnchor),
         ])
         view = container
     }
 
-    // MARK: Tab bar
+    // MARK: Tab bar (drawn by RootTabs)
 
     private var tabBarHeight: CGFloat = 0
-    override func viewDidLayoutSubviews() {
-        super.viewDidLayoutSubviews()
-        let h = (view.bounds.height - tabBar.frame.minY).rounded()
-        if h != tabBarHeight { tabBarHeight = h; sendTabBarHeight() }
-    }
+    func setTabBarHeight(_ h: CGFloat) { tabBarHeight = h; sendTabBarHeight() }
     private func sendTabBarHeight() {
         guard tabBarHeight > 0 else { return }
         webView.evaluateJavaScript("document.documentElement.style.setProperty('--native-tabbar', '\(Int(tabBarHeight))px')")
     }
 
-    func tabBar(_ tabBar: UITabBar, didSelect item: UITabBarItem) {
-        let id = Self.tabs[item.tag].id
-        // Tapping the tab you're on scrolls to the top, as in other iPhone apps.
+    /// A tab was tapped. Tapping the tab you're on scrolls to the top, as in other iPhone apps.
+    func showTab(_ id: String) {
         webView.evaluateJavaScript("if ((location.hash.slice(1) || 'today').split('/')[0] === '\(id)') window.scrollTo({ top: 0, behavior: 'smooth' }); else location.hash = '#\(id)';")
     }
 
-    /// From the page: which tab it is on (nil on pages outside the tabs), and whether a
-    /// sheet or full-screen chart covers it (then the bar slides away).
-    func setTab(_ id: String?, hidden: Bool?) {
-        if let id, let i = Self.tabs.firstIndex(where: { $0.id == id }) { tabBar.selectedItem = tabBar.items?[i] }
-        else if id == nil, hidden == nil { tabBar.selectedItem = nil }
-        if let hidden {
-            if !hidden { tabBar.isHidden = false }
-            UIView.animate(withDuration: 0.25, delay: 0, options: [.beginFromCurrentState, .curveEaseOut]) {
-                self.tabBar.alpha = hidden ? 0 : 1
-                self.tabBar.transform = hidden ? CGAffineTransform(translationX: 0, y: 24) : .identity
-            } completion: { _ in if hidden && self.tabBar.alpha == 0 { self.tabBar.isHidden = true } }
-        }
-    }
+    /// From the page: which tab it is on, and whether a sheet covers it (the bar slides away).
+    func setTab(_ id: String?, hidden: Bool?) { tabs?.setTab(id, hidden: hidden) }
 
     override func viewDidLoad() {
         super.viewDidLoad()
