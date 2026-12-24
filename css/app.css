@@ -1417,3 +1417,69 @@ html:not([data-theme=light]) .wk-days i.k-long { background: var(--z4); }
 .mv { height: 42px; border-radius: 10px; border: 0; font: inherit; font-weight: 700; background: color-mix(in srgb, var(--tint) 14%, var(--card)); color: var(--text); cursor: pointer; transition: transform .25s var(--spring); }
 .mv:active { transform: scale(.9); } .mv.here { background: var(--accent); color: #fff; } .mv.off { background: var(--fill); color: var(--muted); opacity: .6; }
 .wr-actions { flex-wrap: wrap; gap: 8px; margin: 0; }
+
+/* ---- v0.17: Progress tidy ---- */
+/* The section switch stays pinned under the title bar. */
+.prog-switch { position: sticky; top: calc(44px + var(--safe-t)); z-index: 30; margin: 0 -16px; padding: 6px 16px 8px; background: color-mix(in srgb, var(--bg) 94%, transparent); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+.prog-switch .seg button { font-size: 14px; min-height: 34px; padding: 0 2px; }
+[data-sec] { scroll-margin-top: calc(44px + var(--safe-t) + 56px); }
+.tab-body > .section:first-child { margin-top: 6px; }
+/* Latest run: navy, like Plan's top card. */
+.latest-run { width: 100%; display: flex; flex-direction: column; gap: 10px; text-align: left; border: 0; font: inherit; cursor: pointer; background: var(--navy); color: #fff; border-radius: 20px; padding: 16px; }
+html:not([data-theme=light]) .latest-run, html:not([data-theme=light]) .race-card { background: #14284a; }
+.lr-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.lr-kicker, .rc-kicker { font-size: 12px; font-weight: 700; letter-spacing: .6px; text-transform: uppercase; color: #ffb08f; }
+.lr-open { font-size: 13px; opacity: .75; }
+.lr-title { font-size: 22px; font-weight: 700; line-height: 1.2; }
+.lr-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.lr-stats b { display: block; font-family: var(--num); font-size: 20px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.lr-stats span { font-size: 12px; opacity: .75; }
+.lr-foot { font-size: 13px; opacity: .9; border-top: 1px solid rgba(255, 255, 255, .15); padding-top: 10px; }
+/* Training: one card, three views. */
+.training-card { display: flex; flex-direction: column; gap: 12px; }
+.seg.mini button { min-height: 30px; font-size: 13px; }
+.tc-big b { font-family: var(--num); font-size: 30px; font-variant-numeric: tabular-nums; }
+.tc-big > span { color: var(--muted); font-size: 15px; }
+.tc-body { display: flex; flex-direction: column; gap: 10px; min-height: 170px; }
+.tc-body > .btn { align-self: flex-start; }
+.tc-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; border-top: 1px solid var(--sep); padding-top: 10px; }
+.tc-foot:empty { display: none; }
+.tc-chip { font-size: 13px; background: var(--fill); border-radius: 8px; padding: 5px 9px; }
+/* Effort: plan line and guardrail boxes inside the verdict card. */
+.eh-plan { position: relative; display: flex; justify-content: space-between; gap: 8px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--sep); font-size: 14px; }
+.eh-plan span { color: var(--muted); } .eh-plan b { font-weight: 600; text-align: right; }
+.eh-plan i { position: absolute; left: 0; bottom: -6px; height: 3px; border-radius: 2px; background: var(--tone, #2c9a52); }
+.eh-guards { margin-top: 14px; }
+.eh-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.eh-g { display: flex; flex-direction: column; gap: 1px; text-align: left; border: 0; font: inherit; cursor: pointer; background: var(--fill); border-radius: 12px; padding: 10px; min-height: 44px; }
+.eh-gk { display: flex; justify-content: space-between; gap: 6px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.eh-gk em { font-style: normal; color: var(--good); } .eh-g.warn .eh-gk em { color: var(--warn); }
+.eh-g.warn { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--warn) 55%, transparent); }
+.eh-g b { font-family: var(--num); font-size: 18px; font-variant-numeric: tabular-nums; }
+.eh-gs { font-size: 12px; color: var(--muted); }
+.eh-warn { font-size: 14px; margin: 10px 0 0; }
+/* Charts that need more data. */
+.fills-in { display: flex; flex-direction: column; gap: 8px; }
+.fills-in b { font-size: 15px; } .fills-in p { margin: 0; }
+.fi-row { display: flex; align-items: center; gap: 10px; }
+.fi-bar { flex: 1; height: 6px; border-radius: 3px; background: var(--fill); overflow: hidden; }
+.fi-bar i { display: block; height: 100%; border-radius: 3px; background: var(--solid); min-width: 3px; }
+.fi-n { font-size: 13px; color: var(--muted); white-space: nowrap; }
+/* Fitness: the race first. */
+.race-card { width: 100%; display: flex; flex-direction: column; gap: 10px; text-align: left; border: 0; font: inherit; cursor: pointer; background: var(--navy); color: #fff; border-radius: 20px; padding: 16px; }
+.rc-row { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; }
+.rc-row span { display: block; font-size: 13px; opacity: .75; }
+.rc-row b { font-family: var(--num); font-variant-numeric: tabular-nums; font-size: 22px; }
+.rc-row .rc-now { font-size: 32px; } .rc-right { text-align: right; }
+.rc-bar { position: relative; height: 10px; border-radius: 5px; background: rgba(255, 255, 255, .15); }
+.rc-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 5px; background: linear-gradient(90deg, #7fb2ff, #ee7448); }
+.rc-tick { position: absolute; top: -4px; width: 3px; height: 18px; margin-left: -1.5px; border-radius: 2px; background: #fff; }
+.rc-sub { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; opacity: .85; }
+.rc-goals { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; border-top: 1px solid rgba(255, 255, 255, .15); padding-top: 10px; }
+.rc-goals span { display: block; font-size: 12px; opacity: .75; } .rc-goals b { font-family: var(--num); font-size: 17px; }
+/* Health: three tiles on top. */
+.body-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.body-tile { display: flex; flex-direction: column; gap: 2px; text-align: left; border: 0; font: inherit; cursor: pointer; background: var(--card); border-radius: 16px; padding: 12px; min-width: 0; }
+.body-tile span { font-size: 12px; font-weight: 600; color: var(--muted); }
+.body-tile b { font-family: var(--num); font-size: 22px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.body-tile em { font-style: normal; font-size: 12px; color: var(--muted); } .body-tile em.good { color: var(--good); } .body-tile em.warn { color: var(--warn); }

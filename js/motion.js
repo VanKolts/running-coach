@@ -247,7 +247,7 @@ export function swipeParts(holder, order, current, go) {
 // Remembers the card just tapped; sheet() asks for it and grows out of its shape.
 let tapped = null;
 document.addEventListener('click', e => {
-  const el = e.target.closest?.('.hero, .scard, .day, .hl, button.row, .week-card, .wk-card, .plan-top, .ready, .run-row, .tile-card');
+  const el = e.target.closest?.('.hero, .scard, .day, .hl, button.row, .week-card, .wk-card, .plan-top, .latest-run, .race-card, .body-tile, .eh-g, .ready, .run-row, .tile-card');
   tapped = el && !el.closest('.sheet') ? { el, t: performance.now(), r: el.getBoundingClientRect() } : null;
 }, true);
 export function growFrom(sh, body) {

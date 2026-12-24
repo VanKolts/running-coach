@@ -5,6 +5,8 @@ import { h, row, section, list, sheet, barChart, expandable, icon } from '../ui.
 import { haptic } from '../native.js';
 import { runEffort, weeklyEffort, effortVerdict, RPE_WORDS, estimateRpe } from '../effort.js';
 import { fmtDate, fmtTime, ymd, daysBetween, parseYmd } from '../util.js';
+import { loadGuard, KM_CEILING } from '../guards.js';
+import { isOn } from '../features.js';
 import { openRun, rpeDial } from './common.js';
 
 const VERDICT = {
@@ -15,7 +17,7 @@ const VERDICT = {
   'too much': ['red', 'Too much, too soon', 'A big jump on your last four weeks. Big jumps are when injuries happen: ease off.'],
 };
 
-export function effortTab(el, st) {
+export function effortTab(el, st, { detail = el } = {}) {
   const today = ymd();
   const v = effortVerdict(st, today);
   let [tone, title, text] = VERDICT[v.level];
@@ -35,11 +37,10 @@ export function effortTab(el, st) {
       v.base ? h('i', { class: 'eh-band', style: { left: pct(v.lo), width: `calc(${pct(v.hi)} - ${pct(v.lo)})` } }) : null,
       h('i', { class: 'eh-fill', style: { width: pct(v.last7) } })),
     v.base ? h('div', { class: 'eh-scale' }, h('span', {}, '0'), h('span', { style: { left: pct(v.lo) } }, v.lo), h('span', { style: { left: pct(v.hi) } }, v.hi)) : null,
-    h('div', { class: 'eh-verdict' }, h('b', {}, title), h('span', {}, text))));
-
-  // This week against the plan.
-  const wk = v.cur;
-  if (wk.planned) el.append(section('This week', list(row({ title: 'Against your plan', meta: `${wk.pts} of about ${wk.planned} planned points`, val: Math.round(wk.pts / wk.planned * 100) + '%' }))));
+    h('div', { class: 'eh-verdict' }, h('b', {}, title), h('span', {}, text)),
+    // This week against the plan, then the guardrails as four boxes.
+    v.cur?.planned ? h('div', { class: 'eh-plan' }, h('span', {}, 'This week'), h('b', {}, `${v.cur.pts} of about ${v.cur.planned} planned points`), h('i', { style: { width: Math.min(100, Math.round(v.cur.pts / v.cur.planned * 100)) + '%' } })) : null,
+    guardTiles(st, today)));
 
   // Twelve weeks.
   const weeks = weeklyEffort(st, 12, today);
@@ -49,10 +50,31 @@ export function effortTab(el, st) {
 
   // Runs this fortnight, with their points; unrated ones can be rated here.
   const recent = st.runs.filter(r => daysBetween(r.date, today) >= 0 && daysBetween(r.date, today) < 14);
-  if (recent.length) el.append(section('Recent runs', list(...recent.map(r => {
+  if (recent.length) detail.append(section('Recent runs', list(...recent.map(r => {
     const e = runEffort(r, st.profile);
     return row({ title: fmtDate(r.date, { day: true }), meta: `${r.distance ? (r.distance / 1000).toFixed(1) + ' km · ' : ''}${fmtTime(r.duration)}${r.rpe ? ` · felt ${r.rpe}/10` : ' · tap to rate'}`, val: `${e.pts} pts`, onclick: () => r.rpe ? openRun(r.id) : rateSheet(r.id) });
   }))));
+}
+
+// The four guardrails as small boxes inside the verdict card; tap one for why it matters.
+function guardTiles(st, today) {
+  if (!isOn('guards')) return null;
+  const g = loadGuard(st, today);
+  const warn = id => g.lines.some(l => l.id === id);
+  const T = [
+    { k: 'This week vs last', v: `${g.w0} / ${g.w1}`, sub: 'effort points', ok: !warn('week') && !warn('two'),
+      why: ['Effort points in the last 7 days against the 7 before.', 'Big jumps from one week to the next are linked with more injuries in studies of runners. Keep jumps under about 20%, unless the plan is stepping up on purpose.'] },
+    { k: 'Average week', v: g.base != null ? String(g.base) : '–', sub: 'the 4 weeks before', ok: true,
+      why: ['Your average week over the four weeks before this one, in effort points.', 'The verdict above compares the last 7 days with this.'] },
+    { k: 'Distance, 7 days', v: `${g.km.toFixed(1)} km`, sub: `ceiling about ${KM_CEILING} km`, ok: !warn('ceiling'),
+      why: [`A soft ceiling of about ${KM_CEILING} km a week for a teenage runner.`, 'Above it, the risk of bone stress injuries rises while bones are still growing.'] },
+    { k: 'Longest in 30 days', v: g.longest ? `${Math.round(g.longest)} min` : '–', sub: g.longest ? `next long run under ${Math.round(g.longest * 1.1)} min` : 'no runs yet', ok: !warn('long'),
+      why: ['Your longest run in the last 30 days, by time.', 'In a 2025 study of 5,205 runners, single runs more than 10% longer than this raised injury rates by about half.'] },
+  ];
+  return h('div', { class: 'eh-guards' },
+    h('div', { class: 'eh-grid' }, ...T.map(t => h('button', { class: 'eh-g' + (t.ok ? '' : ' warn'), type: 'button', onclick: () => sheet(t.k, () => h('div', { class: 'prose' }, ...t.why.map(p => h('p', {}, p)), h('p', { class: 'small muted' }, 'A guide, not a prediction: no number makes a week safe or unsafe.'))) },
+      h('span', { class: 'eh-gk' }, t.k, h('em', {}, t.ok ? '\u2713' : '!')), h('b', {}, t.v), h('span', { class: 'eh-gs' }, t.sub)))),
+    ...g.lines.map(l => h('p', { class: 'eh-warn' }, h('span', { class: 'badge warn' }, '!'), ' ', l.text)));
 }
 
 function explain() {

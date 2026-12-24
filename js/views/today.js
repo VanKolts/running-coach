@@ -111,7 +111,7 @@ export function render(root) {
 }
 
 /** The + at the top of Today: everything you can add. */
-function addSheet(st, today) {
+export function addSheet(st, today) {
   sheet('Add', s => list(
     native ? row({ left: tile('sync', 'blue'), title: 'Read Apple Health now', meta: st.sync?.health ? `Last read ${fmtDate(st.sync.health.slice(0, 10), { day: true })} at ${new Date(st.sync.health).toTimeString().slice(0, 5)}` : 'Runs, heart rate and sleep', onclick: () => { s.close(); syncHealth(); } }) : null,
     row({ left: tile('run', 'green'), title: native ? 'Add a run by hand' : 'Log a run', meta: native ? 'A run without the Watch, like a treadmill' : 'Distance, time and how it felt', onclick: () => { s.close(); logRunSheet({ date: today }); } }),

@@ -3,7 +3,10 @@ import { h, row, section, list, seg, barChart, lineChart, zoneBar, toast, sheet,
 import { hrZones, intensitySplit, efficiencyFactor, predictTime, vdotFromRace } from '../science.js';
 import { projection, potential, byDate, raceGoals, zoneCheck, LEVELS, SCENARIOS, highlights, weekStreak, monthRecap } from '../analysis.js';
 import { effortTab } from './effort.js';
-import { guardSection, nigglePatterns, calm } from './safety.js';
+import { runEffort } from '../effort.js';
+import { allSessions } from '../plan.js';
+import { typeName } from './common.js';
+import { nigglePatterns, calm } from './safety.js';
 import { isOn } from '../features.js';
 import { labSection, postcardSection } from './lab.js';
 import { effortCharts, fitnessCharts, sleepCards, timelineSheet } from './charts.js';
@@ -15,7 +18,7 @@ import { native } from '../native.js';
 import * as runsView from './log.js';
 import { icon } from '../ui.js';
 import { swipeParts } from '../motion.js';
-import { weekReview, journeyNews } from './today.js';
+import { weekReview, journeyNews, addSheet } from './today.js';
 import { haptic } from '../native.js';
 import { scroller, milestones, bib, consistencyMap, trends, trendTile } from './widgets.js';
 import { ymd, fmtDate, fmtTime, fmtPace, fmtKm, mondayOf, addDays, daysBetween, parseTime, parseYmd, MONTHS, mean, uuid } from '../util.js';
@@ -41,21 +44,23 @@ export function render(root, params) {
   if (!['runs', 'effort', 'fitness', 'health', 'journey'].includes(tab)) tab = 'runs';
   const st = get();
   root.append(h('div', { class: 'nav' }, h('div', {}, h('h1', {}, 'Progress'), h('div', { class: 'sub' }, st.runs.length ? `${st.runs.length} run${st.runs.length === 1 ? '' : 's'} logged` : 'Nothing logged yet')),
-    h('div', { class: 'nav-actions' },
-      native ? h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Sync with Apple Health', onclick: () => syncHealth() }, icon('sync'))
-        : h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Import from Apple Health', onclick: () => importSheet() }, icon('import')),
-      h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Log a run', onclick: () => logRunSheet() }, icon('plus')))));
-  // The two or three things worth knowing, above the tabs; each opens its tab.
-  const hl = highlights(st);
-  if (hl.length) root.append((hl.length > 1 ? (items => scroller(items, { label: 'Highlights, swipe for more', cls: 'hl-scroll' })) : (items => h('div', { class: 'highlights' }, ...items)))(hl.map(x => h('button', { class: 'hl', type: 'button', onclick: () => { segEl.querySelector(`[data-v="${x.tab}"]`)?.click(); holder.scrollIntoView?.({ behavior: 'smooth', block: 'start' }); } },
-    tile(x.icon, x.tone), h('div', {}, h('b', {}, x.title), h('span', {}, x.meta))))));
-  const segEl = seg([['runs', 'Runs'], ['effort', 'Effort'], ['fitness', 'Fitness'], ['health', 'Health'], ['journey', journeyNews(st).any ? h('span', { class: 'has-dot' }, 'Journey') : 'Journey']], tab, v => { tab = v; history.replaceState(null, '', '#progress/' + v); draw(); }, 'progress section');
-  root.append(segEl);
+    // The same + as Today: Read Apple Health, add a run, another sport.
+    h('div', { class: 'nav-actions' }, h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Add: a run, an import or another sport', onclick: () => addSheet(st, ymd()) }, icon('plus')))));
+  const segEl = seg([['runs', 'Runs'], ['effort', 'Effort'], ['fitness', 'Fitness'], ['health', 'Health'], ['journey', journeyNews(st).any ? h('span', { class: 'has-dot' }, 'Journey') : 'Journey']], tab, v => { tab = v; history.replaceState(null, '', '#progress/' + v); draw(); toTop(); }, 'progress section');
+  // The switch stays pinned under the title bar, so changing section never needs a scroll back up.
+  const switchEl = h('div', { class: 'prog-switch' }, segEl);
+  const anchor = h('div', { class: 'prog-anchor', 'aria-hidden': 'true' });
+  // After a switch while pinned, start the new section at its top, just under the switch.
+  const toTop = () => {
+    const pin = parseFloat(getComputedStyle(switchEl).top) || 0, y = anchor.getBoundingClientRect().top;
+    if (y < pin) window.scrollTo({ top: window.scrollY + y - pin, behavior: 'instant' });
+  };
+  root.append(anchor, switchEl);
   const holder = h('div', { class: 'tab-body' });
   root.append(holder);
   const draw = () => {
     holder.replaceChildren();
-    if (tab === 'runs') { training(holder, st); if (st.runs.length) runsList(holder, params[0] === 'runs' && params[1] ? [params[1]] : []); }
+    if (tab === 'runs') { if (st.runs.length) { latestRun(holder, st); runsList(holder, params[0] === 'runs' && params[1] ? [params[1]] : []); } training(holder, st); }
     else ({ effort: effortTabFull, fitness: predict, health, journey })[tab]?.(holder, st);
     params = [];
     if (!matchMedia('(prefers-reduced-motion: reduce)').matches) holder.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200 });
@@ -65,61 +70,89 @@ export function render(root, params) {
   swipeParts(holder, ['runs', 'effort', 'fitness', 'health', 'journey'], () => tab, v => { haptic('selection'); segEl.querySelector(`[data-v="${v}"]`)?.click(); });
 }
 
-// ---------- Training ----------
+// ---------- Runs ----------
+// The run you did last, big, at the top of Runs: the one you most often come to look at.
+function latestRun(el, st) {
+  const r = [...st.runs].sort((x, y) => (y.start || y.date).localeCompare(x.start || x.date))[0];
+  if (!r) return;
+  const se = r.sessionId ? allSessions(st.plan).find(x => x.id === r.sessionId) : null;
+  const today = ymd(), ago = daysBetween(r.date, today);
+  const when = ago === 0 ? 'Today' : ago === 1 ? 'Yesterday' : fmtDate(r.date, { day: true });
+  const title = se ? (se.partial ? `${typeName(se)} · lighter` : se.title) : r.kind === 'time trial' ? 'Time trial' : r.kind === 'race' ? 'Race' : r.distance ? fmtKm(r.distance, 1) + ' run' : 'Run';
+  const pace = r.distance ? r.duration / (r.distance / 1000) : null;
+  const stats = [
+    r.distance ? [(r.distance / 1000).toFixed(r.distance < 10000 ? 2 : 1), 'km'] : null,
+    [fmtTime(r.duration), 'time'],
+    pace ? [fmtPace(pace, false), '/km'] : null,
+    r.avgHR ? [String(r.avgHR), 'avg bpm'] : r.rpe ? [r.rpe + '/10', 'felt'] : null,
+  ].filter(Boolean);
+  const foot = [
+    se ? (se.partial ? `Counted as a lighter ${typeName(se).toLowerCase()}` : `Counted for ${se.date === r.date ? 'the' : fmtDate(se.date, { day: true }) + '\u2019s'} ${se.title.toLowerCase()}`) : 'Not a planned run',
+    r.rpe ? `felt ${r.rpe}/10` : null,
+    `${runEffort(r, st.profile).pts} effort points`,
+  ].filter(Boolean).join(' · ');
+  el.append(h('div', { class: 'section' }, h('button', { class: 'latest-run', type: 'button', 'aria-label': `Latest run, ${when}: ${title}. Open it`, onclick: () => openRun(r.id) },
+    h('div', { class: 'lr-top' }, h('span', { class: 'lr-kicker' }, `Latest run · ${when}`), h('span', { class: 'lr-open' }, 'Open ›')),
+    h('div', { class: 'lr-title' }, title),
+    h('div', { class: 'lr-stats' }, ...stats.map(([v, k]) => h('div', {}, h('b', {}, v), h('span', {}, k)))),
+    h('div', { class: 'lr-foot' }, foot))));
+}
+
+// Distance per week, this month against last, and a year of run days: one card, three views.
+let trainView = 'weeks';
 function training(el, st) {
   const today = ymd();
-  if (!st.runs.length) { el.append(emptyState({ title: 'Your training shows up here', text: `A year of run days, trends, this month against last, and milestones. ${native ? 'They fill in as runs arrive from Apple Health.' : 'They fill in as you log or import runs.'}`, actions: native ? [['Sync with Apple Health', () => syncHealth()]] : [['Import Apple Watch runs', () => importSheet()], ['Log a run', () => logRunSheet()]] })); return; }
-  const z = hrZones(st.profile);
+  if (!st.runs.length) { el.append(emptyState({ title: 'Your training shows up here', text: `Your runs, a year of run days, this month against last, and milestones. ${native ? 'They fill in as runs arrive from Apple Health.' : 'They fill in as you log or import runs.'}`, actions: native ? [['Sync with Apple Health', () => syncHealth()]] : [['Import Apple Watch runs', () => importSheet()], ['Log a run', () => logRunSheet()]] })); return; }
 
-  // Consistency: a year of run days, and the weekly streak.
-  const streak = weekStreak(st, today);
-  const yearRuns = st.runs.filter(r => daysBetween(r.date, today) < 364 && r.date <= today);
-  el.append(section('Consistency', h('div', { class: 'cmap-card' },
-    h('div', { class: 'cmap-head' },
-      streakBadge(streak) || h('div', { class: 'big-num' }, h('b', {}, '0'), h('span', {}, ' weeks'), h('div', { class: 'small muted' }, 'streak')),
-      h('div', { class: 'big-num' }, h('b', {}, String(yearRuns.length)), h('span', {}, ' runs'), h('div', { class: 'small muted' }, 'in the last year'))),
-    expandable('Consistency', o => consistencyMap(st.runs, { today, cell: o.full ? 22 : undefined }), { note: 'Hold a day to see it. Swipe sideways for earlier weeks.' }),
-    h('div', { class: 'cmap-key', 'aria-hidden': 'true' }, 'less ', ...['', 'l1', 'l2', 'l3', 'l4'].map(c => h('i', { class: 'cmap-keyi ' + c, style: { background: { '': 'var(--fill)', l1: 'var(--z1)', l2: 'var(--z2)', l3: 'var(--z3)', l4: 'var(--navy)' }[c] } })), ' more')),
-    streak.best >= 2 && streak.best > streak.weeks ? h('div', { class: 'foot' }, `Best streak: ${streak.best} weeks.`) : null));
-
-
-  // Trends: the last 4 weeks against the 12 before.
-  const tr = trends(st.runs, today);
-  if (tr) el.append(isec('Last 4 weeks', `Each number is the last 4 weeks; the arrow compares it with the ${tr.weeksB} weeks before (the longest run with the 4 weeks before).`, scroller(tr.map(trendTile), { label: 'Trends, last 4 weeks against the weeks before', dots: false })));
-
-  // This month against last month, distance added up day by day.
-  const mStart = today.slice(0, 8) + '01';
-  const pmD = parseYmd(mStart); pmD.setMonth(pmD.getMonth() - 1);
-  const pmStart = ymd(pmD);
-  const cum = (from, toDay) => { const pts = []; let tot = 0; for (let d = 1; d <= toDay; d++) { const date = addDays(from, d - 1); if (date.slice(0, 7) !== from.slice(0, 7)) break; tot += st.runs.filter(r => r.date === date).reduce((a, r) => a + (r.distance || 0), 0) / 1000; pts.push({ x: d, y: tot }); } return pts; };
-  const thisM = cum(mStart, parseYmd(today).getDate()), lastM = cum(pmStart, 31);
-  if (lastM.length && (thisM[thisM.length - 1]?.y || lastM[lastM.length - 1].y)) {
-    const a = thisM[thisM.length - 1]?.y || 0, b = lastM[Math.min(lastM.length, thisM.length) - 1]?.y || 0;
-    el.append(section('This month', h('div', { class: 'card' },
-      h('button', { class: 'btn plain small recap-link', type: 'button', onclick: () => recapSheet(today.slice(0, 7)) }, 'Month recap'),
-      h('div', { class: 'big-num' }, h('b', {}, a.toFixed(1)), h('span', {}, ' km'), h('div', { class: 'small muted' }, b ? `${a >= b ? (a - b).toFixed(1) + ' km ahead of' : (b - a).toFixed(1) + ' km behind'} last month by this date` : 'Nothing logged last month')),
-      lastM[lastM.length - 1].y > 0 && thisM.length > 1 ? expandable('This month against last', o => lineChart([{ points: lastM, color: 'var(--z2)', dash: '4 4', width: 1.8, name: MONTHS[pmD.getMonth()] }, { points: thisM, color: 'var(--accent)', width: 2.6, name: MONTHS[parseYmd(mStart).getMonth()] }], { xFmt: v => String(Math.round(v)), tipX: v => 'Day ' + Math.round(v), yFmt: v => v.toFixed(1) + ' km', yMin: 0, label: 'distance this month against last month', ...o })) : null,
-      lastM[lastM.length - 1].y > 0 && thisM.length > 1 ? h('div', { class: 'legend' }, h('span', {}, h('i', { style: { background: 'var(--accent)' } }), MONTHS[parseYmd(mStart).getMonth()]), h('span', {}, h('i', { style: { background: 'var(--z2)' } }), MONTHS[pmD.getMonth()])) : null)));
-  }
-
-  // Milestones, as race bibs.
-  el.append(section('Milestones', scroller(milestones(st).map(bib), { label: 'Milestones: the closest first, swipe for more' })));
-
-  // Weekly distance, last 16 weeks
+  // Weeks: distance per week, last 16 weeks.
   const m0 = mondayOf(today);
   const weeks = [];
   for (let i = 15; i >= 0; i--) {
     const mon = addDays(m0, -7 * i), sun = addDays(mon, 6);
     const rs = st.runs.filter(r => r.date >= mon && r.date <= sun);
-    weeks.push({ mon, km: rs.reduce((a, r) => a + (r.distance || 0), 0) / 1000, n: rs.length, mins: rs.reduce((a, r) => a + r.duration, 0) / 60 });
+    weeks.push({ mon, km: rs.reduce((a, r) => a + (r.distance || 0), 0) / 1000, n: rs.length });
   }
-  const kmTot = weeks.slice(-4).reduce((a, w) => a + w.km, 0);
-  el.append(section('Distance per week', h('div', { class: 'card' },
-    expandable('Distance per week', o => barChart(weeks.map(w => ({ label: String(parseYmd(w.mon).getDate()), value: w.km, title: `Week of ${fmtDate(w.mon)}: ${w.km.toFixed(1)} km, ${w.n} run${w.n === 1 ? '' : 's'}` })), { fmt: v => v.toFixed(0) + ' km', label: 'km per week, last 16 weeks', ...o })),
-    h('p', { class: 'small muted', style: { margin: '6px 0 0' } }, `Last 4 weeks: ${kmTot.toFixed(1)} km in ${(n => `${n} run${n === 1 ? '' : 's'}`)(weeks.slice(-4).reduce((a, w) => a + w.n, 0))}.`))));
+  const last4 = weeks.slice(-4), kmTot = last4.reduce((a, w) => a + w.km, 0), nTot = last4.reduce((a, w) => a + w.n, 0);
 
+  // Month: distance added up day by day, against last month.
+  const mStart = today.slice(0, 8) + '01';
+  const pmD = parseYmd(mStart); pmD.setMonth(pmD.getMonth() - 1);
+  const pmStart = ymd(pmD);
+  const cum = (from, toDay) => { const pts = []; let tot = 0; for (let d = 1; d <= toDay; d++) { const date = addDays(from, d - 1); if (date.slice(0, 7) !== from.slice(0, 7)) break; tot += st.runs.filter(r => r.date === date).reduce((a, r) => a + (r.distance || 0), 0) / 1000; pts.push({ x: d, y: tot }); } return pts; };
+  const thisM = cum(mStart, parseYmd(today).getDate()), lastM = cum(pmStart, 31);
+  const mA = thisM[thisM.length - 1]?.y || 0, mB = lastM[Math.min(lastM.length, thisM.length) - 1]?.y || 0;
+  const monthName = MONTHS_LONG[parseYmd(mStart).getMonth()], prevName = MONTHS_LONG[pmD.getMonth()];
+  const vsLast = mB ? (mA >= mB ? `${(mA - mB).toFixed(1)} km ahead of ${prevName} by this date` : `${(mB - mA).toFixed(1)} km behind ${prevName} by this date`) : `Nothing logged in ${prevName}`;
+
+  // Year: run days, and the weekly streak.
+  const streak = weekStreak(st, today);
+  const yearRuns = st.runs.filter(r => daysBetween(r.date, today) < 364 && r.date <= today);
+
+  const VIEWS = {
+    weeks: () => [h('div', { class: 'tc-big' }, h('b', {}, weeks[15].km.toFixed(1)), h('span', {}, ' km this week'), h('div', { class: 'small muted' }, `Last 4 weeks: ${kmTot.toFixed(1)} km in ${nTot} run${nTot === 1 ? '' : 's'}`)),
+      expandable('Distance per week', o => barChart(weeks.map((w, i) => ({ label: String(parseYmd(w.mon).getDate()), value: w.km, color: i === 15 ? 'var(--accent)' : null, title: `Week of ${fmtDate(w.mon)}: ${w.km.toFixed(1)} km, ${w.n} run${w.n === 1 ? '' : 's'}` })), { fmt: v => v.toFixed(0) + ' km', label: 'km per week, last 16 weeks', ...o }))],
+    month: () => [h('div', { class: 'tc-big' }, h('b', {}, mA.toFixed(1)), h('span', {}, ` km in ${monthName}`), h('div', { class: 'small muted' }, vsLast)),
+      thisM.length > 1 && (lastM[lastM.length - 1]?.y || mA) ? expandable('This month against last', o => lineChart([{ points: lastM, color: 'var(--z2)', dash: '4 4', width: 1.8, name: prevName }, { points: thisM, color: 'var(--accent)', width: 2.6, name: monthName }], { xFmt: v => String(Math.round(v)), tipX: v => 'Day ' + Math.round(v), yFmt: v => v.toFixed(1) + ' km', yMin: 0, label: 'distance this month against last month', ...o })) : h('p', { class: 'small muted' }, 'The line fills in from the second day of the month.'),
+      h('div', { class: 'legend' }, h('span', {}, h('i', { style: { background: 'var(--accent)' } }), monthName), h('span', {}, h('i', { style: { background: 'var(--z2)' } }), prevName)),
+      h('button', { class: 'btn plain small', type: 'button', onclick: () => recapSheet(today.slice(0, 7)) }, `${monthName} recap`)],
+    year: () => [h('div', { class: 'tc-big' }, h('b', {}, String(yearRuns.length)), h('span', {}, ` run${yearRuns.length === 1 ? '' : 's'} in a year`), h('div', { class: 'small muted' }, 'Each square is a day. Hold one to see it.')),
+      expandable('Consistency', o => consistencyMap(st.runs, { today, cell: o.full ? 22 : undefined }), { note: 'Hold a day to see it. Swipe sideways for earlier weeks.' }),
+      h('div', { class: 'cmap-key', 'aria-hidden': 'true' }, 'less ', ...['', 'l1', 'l2', 'l3', 'l4'].map(c => h('i', { class: 'cmap-keyi ' + c, style: { background: { '': 'var(--fill)', l1: 'var(--z1)', l2: 'var(--z2)', l3: 'var(--z3)', l4: 'var(--navy)' }[c] } })), ' more')],
+  };
+  const body = h('div', { class: 'tc-body' });
+  const show = () => { body.replaceChildren(...VIEWS[trainView]().filter(Boolean)); };
+  const sw = seg([['weeks', 'Weeks'], ['month', 'Month'], ['year', 'Year']], trainView, v => { trainView = v; show(); if (!matchMedia('(prefers-reduced-motion: reduce)').matches) body.animate([{ opacity: 0, transform: 'translateY(4px)' }, { opacity: 1, transform: 'none' }], { duration: 220, easing: 'ease-out' }); }, 'Training view');
+  sw.classList.add('mini');
+  show();
+  const badge = streakBadge(streak);
+  el.append(section('Training', h('div', { class: 'card training-card' }, sw, body,
+    h('div', { class: 'tc-foot' }, badge, streak.best >= 2 && streak.best > streak.weeks ? h('span', { class: 'tc-chip' }, `Best streak ${streak.best} weeks`) : null, mB || mA ? h('span', { class: 'tc-chip' }, `${mA >= mB ? '+' : '\u2212'}${Math.abs(mA - mB).toFixed(1)} km on ${prevName} so far`) : null))));
+
+  // Trends: the last 4 weeks against the 12 before.
+  const tr = trends(st.runs, today);
+  if (tr) el.append(isec('Last 4 weeks', `Each number is the last 4 weeks; the arrow compares it with the ${tr.weeksB} weeks before (the longest run with the 4 weeks before).`, scroller(tr.map(trendTile), { label: 'Trends, last 4 weeks against the weeks before', dots: false })));
 }
-
+const MONTHS_LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
 // Easy against hard, and the long-run limit: detail behind the Effort tab.
 function effortDetail(st) {
@@ -168,20 +201,21 @@ function aerobic(el, st) {
 }
 
 function effortTabFull(el, st) {
-  effortTab(el, st);
-  effortCharts(el, st);
-  const g = guardSection(st);
-  if (g) el.append(g);
+  // The verdict (with the guardrails), the weekly bars and the easy/hard split stay on top;
+  // the day-by-day chart, recent runs and the long-run limit go behind More detail.
+  const detail = h('div');
+  effortTab(el, st, { detail });
+  effortCharts(el, st, { dailyInto: detail });
   const d = effortDetail(st);
-  if (d) el.append(more(d));
+  if (d) detail.append(d);
+  if (detail.children.length) el.append(more(detail));
 }
 
 function runsList(el, params) {
-  const box = h('div', { class: 'section' }, h('h2', {}, 'All runs'));
-  runsView.render(box, params);
-  el.append(box);
+  const box = h('div', { class: 'section' }, h('h2', {}, 'Your runs'));
   const odd = (get().doubtful || []).filter(r => !r.dropped);
-  if (odd.length) el.append(section('', list(row({ left: tile('x', 'gray'), title: `${odd.length} workout${odd.length === 1 ? '' : 's'} set aside`, meta: 'Saved as runs, but the numbers can\u2019t be right. Not counted anywhere.', onclick: doubtfulSheet }))));
+  runsView.render(box, params, { compact: 6, aside: odd.length ? { count: odd.length, open: doubtfulSheet } : null });
+  el.append(box);
 }
 
 function doubtfulSheet() {
@@ -222,6 +256,22 @@ function health(el, st) {
   if (!any) el.append(native
     ? emptyState({ title: 'No health data yet', text: 'Resting heart rate, HRV, VO₂max and sleep come from your Apple Watch. If they stay empty after a sync, allow them in the Settings app → Health → Data Access & Devices → Run Coach.', actions: [['Sync now', () => syncHealth()]] })
     : emptyState({ title: 'No health data yet', text: 'Resting heart rate, HRV, VO₂max and sleep come from your Apple Health export. Readiness on Today uses resting heart rate.', actions: [['Import from Apple Health', () => importSheet()]] }));
+  // Three tiles on top: resting heart rate, sleep and niggles. Each jumps to its section.
+  const jump = k => () => el.querySelector(`[data-sec="${k}"]`)?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+  const rhrS = metricSeries('rhr').filter(m => daysBetween(m.date, today) <= 35).sort((a, b) => a.date.localeCompare(b.date));
+  const sleepS = metricSeries('sleep').filter(m => daysBetween(m.date, today) < 7);
+  const openN = st.niggles.filter(n => !n.resolved);
+  const hidden = calm(st);
+  const rhrNow = rhrS.length ? rhrS[rhrS.length - 1].value : null, rhrThen = rhrS.find(m => daysBetween(m.date, today) >= 21)?.value;
+  const rhrCh = rhrNow != null && rhrThen != null ? Math.round(rhrNow - rhrThen) : null;
+  const hmS = v => { const m = Math.round(v * 60); return `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}`; };
+  if (any || openN.length) el.append(h('div', { class: 'section body-tiles' },
+    h('button', { class: 'body-tile', type: 'button', onclick: jump('rhr') }, h('span', {}, 'Resting HR'), h('b', {}, hidden || rhrNow == null ? '–' : String(Math.round(rhrNow))),
+      h('em', { class: rhrCh != null && rhrCh <= -1 ? 'good' : rhrCh >= 4 ? 'warn' : '' }, hidden ? 'hidden this week' : rhrCh == null ? (rhrNow == null ? 'no data yet' : 'bpm') : rhrCh === 0 ? 'same as 3 weeks ago' : `${rhrCh < 0 ? '\u2193' : '\u2191'} ${Math.abs(rhrCh)} in 3 weeks`)),
+    h('button', { class: 'body-tile', type: 'button', onclick: jump('sleep') }, h('span', {}, 'Sleep'), h('b', {}, hidden || !sleepS.length ? '–' : hmS(mean(sleepS.map(m => m.value)))),
+      h('em', {}, hidden ? 'hidden this week' : sleepS.length ? `average, ${sleepS.length} night${sleepS.length === 1 ? '' : 's'}` : 'no data yet')),
+    h('button', { class: 'body-tile', type: 'button', onclick: jump('niggles') }, h('span', {}, 'Niggles'), h('b', {}, String(openN.length)),
+      h('em', { class: openN.length ? 'warn' : 'good' }, openN.length ? 'open' : 'none open'))));
   const chart = (kind, title, unit, note, days = 120, dp = 0) => {
     const s = metricSeries(kind).filter(m => daysBetween(m.date, today) <= days).sort((a, b) => a.date.localeCompare(b.date));
     if (s.length < 3) return;
@@ -252,8 +302,9 @@ function health(el, st) {
         { note: `Solid line: each day. Dashed: the average of the 7 days up to it.${nb.length ? ' Shaded: your usual range over the 4 weeks before each day.' : ''}` });
     }
     const hl = isOn('headlines') ? (kind === 'sleep' ? sleepHeadline(s, today) : kind === 'rhr' || kind === 'hrv' ? trendHeadline(s, unit, today) : null) : null;
-    if (calm(st) && (kind === 'sleep' || kind === 'hrv' || kind === 'rhr')) { el.append(isec(title, note, h('div', { class: 'card small muted' }, `Numbers hidden until ${fmtDate(st.prefs.calmUntil, { day: true })}. ${kind === 'sleep' ? 'Aim for a regular bedtime; one short night doesn\u2019t matter.' : 'Your body is doing its thing.'}`))); return; }
-    el.append(isec(title, note, h('div', { class: 'card' },
+    const put = x => { x.dataset.sec = kind; el.append(x); };
+    if (calm(st) && (kind === 'sleep' || kind === 'hrv' || kind === 'rhr')) { put(isec(title, note, h('div', { class: 'card small muted' }, `Numbers hidden until ${fmtDate(st.prefs.calmUntil, { day: true })}. ${kind === 'sleep' ? 'Aim for a regular bedtime; one short night doesn\u2019t matter.' : 'Your body is doing its thing.'}`))); return; }
+    put(isec(title, note, h('div', { class: 'card' },
       h('div', { class: 'big-num' }, h('b', {}, kind === 'sleep' ? hm(last.value) : last.value.toFixed(dp)), kind === 'sleep' ? '' : ` ${unit}`,
         h('span', { class: 'small muted' }, `  ${fmtDate(last.date)} · 4-week average ${kind === 'sleep' ? hm(avg) : avg.toFixed(dp)}`)),
       hl ? h('p', { class: 'chart-headline' }, hl) : null,
@@ -268,9 +319,11 @@ function health(el, st) {
   chart('weight', 'Weight', 'kg', null, 365, 1);
 
   const open = st.niggles.filter(n => !n.resolved);
-  el.append(section('Niggles', list(
+  const nigEl = section('Niggles', list(
     ...open.map(n => row({ title: `${n.where} · pain ${n.pain}/10`, meta: `Since ${fmtDate(n.date, { year: true })} (${daysBetween(n.date, today)} days)${daysBetween(n.date, today) > 10 ? ' · lasting over 10 days: get it looked at' : ''}. Tap when it's gone.`, left: h('span', { class: 'badge ' + (n.pain >= 4 ? 'bad' : 'warn') }, '!'), onclick: () => { update(x => { x.niggles.find(q => q.id === n.id).resolved = ymd(); }); toast('Marked as better'); } })),
-    !open.length ? row({ title: 'None open', meta: 'Report pain in one spot in the daily check-in.' }) : null)));
+    !open.length ? row({ title: 'None open', meta: 'Report pain in one spot in the daily check-in.' }) : null));
+  nigEl.dataset.sec = 'niggles';
+  el.append(nigEl);
   const pat = isOn('bone') ? nigglePatterns(st) : [];
   if (pat.length) el.append(section('Patterns', list(...pat.map(p => row({ title: `${p.where[0].toUpperCase() + p.where.slice(1)}: ${p.n} times`, meta: `Last ${fmtDate(p.last, { year: true })}${p.note ? ' · ' + p.note : ''}. A place that keeps coming back is worth showing a physio.` })))));
   const z = h('div');
@@ -280,6 +333,7 @@ function health(el, st) {
 
 // ---------- Predictions ----------
 function predict(el, st) {
+  raceCard(el, st);
   const pr = projection(st, { weeks: 130 });
   if (!pr) {
     fitnessCharts(el, st);
@@ -329,18 +383,40 @@ function predict(el, st) {
 }
 const fmtMonth = s => { const d = parseYmd(s); return `${['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][d.getMonth()]} ${d.getFullYear()}`; };
 
+// The race, first on Fitness: today's prediction against the target, the gap, A/B/C goals,
+// and the next time trial that checks it.
+function raceCard(el, st) {
+  const rg = raceGoals(st);
+  if (!rg || !st.goal?.date) return;
+  const G = GOALS[st.goal.type], today = ymd();
+  const days = daysBetween(today, st.goal.date);
+  if (days < 0) return;
+  const target = st.goal.targetSec || rg.B;
+  const slow = Math.max(rg.now, rg.C, target) + 120, fast = Math.min(rg.A, target) - 120;
+  const pos = t => Math.max(0, Math.min(100, (slow - t) / (slow - fast) * 100));
+  const gap = rg.now - target, weeks = Math.max(1, Math.round(days / 7));
+  const pace = t => fmtPace(t / (rg.D / 1000));
+  const fit = target >= rg.B ? 'Your target is within the realistic goal.' : target >= rg.A ? 'Your target is between the realistic and everything-right goals.' : 'Your target is faster than everything going right.';
+  el.append(h('div', { class: 'section' }, h('button', { class: 'race-card', type: 'button', 'aria-label': `${G.label} in ${days} days. If you raced today about ${fmtTime(rg.now)}${st.goal.targetSec ? ', target ' + fmtTime(target) : ''}. Open pacing`, onclick: () => sheet(`${G.label} on ${fmtDate(st.goal.date, { day: true, year: true })}`, () => h('div', {},
+      h('table', { class: 't' }, h('tbody', {},
+        ...[['A goal', 'everything goes right', rg.A], ['B goal', 'realistic', rg.B], ['C goal', 'a bad day', rg.C]].map(([k, m, t]) => h('tr', {}, h('td', {}, h('b', {}, k), h('div', { class: 'small muted' }, m)), h('td', { class: 'n' }, fmtTime(t)), h('td', { class: 'n' }, pace(t)))),
+        st.goal.targetSec ? h('tr', {}, h('td', {}, h('b', {}, 'Your target')), h('td', { class: 'n' }, fmtTime(target)), h('td', { class: 'n' }, pace(target))) : null)),
+      h('p', { class: 'small muted' }, `If you raced today: about ${fmtTime(rg.now)}. ${fit} Start 5\u201310 s/km slower than goal pace.`))) },
+    h('div', { class: 'rc-kicker' }, `${G.label} · ${days} day${days === 1 ? '' : 's'}`),
+    h('div', { class: 'rc-row' }, h('div', {}, h('span', {}, 'If you raced today'), h('b', { class: 'rc-now' }, fmtTime(rg.now))),
+      h('div', { class: 'rc-right' }, h('span', {}, st.goal.targetSec ? 'Your target' : 'Realistic goal'), h('b', {}, fmtTime(target)))),
+    h('div', { class: 'rc-bar', 'aria-hidden': 'true' }, h('i', { class: 'rc-fill', style: { width: pos(rg.now) + '%' } }), h('i', { class: 'rc-tick', style: { left: pos(target) + '%' } })),
+    h('div', { class: 'rc-sub' }, h('span', {}, gap > 0 ? `${fmtTime(gap)} to find in ${weeks} week${weeks === 1 ? '' : 's'}` : 'At your target already'), h('span', {}, 'Pacing ›')),
+    h('div', { class: 'rc-goals' }, ...[['A · all goes right', rg.A], ['B · realistic', rg.B], ['C · a bad day', rg.C]].map(([k, t]) => h('div', {}, h('span', {}, k), h('b', {}, fmtTime(t))))))));
+  const next = rg.checkpoints.find(c => c.date >= today);
+  if (next) el.append(section('', list(row({ left: tile('trophy', 'orange'), title: `Next check: 5K time trial, ${fmtDate(next.date, { day: true })}`, meta: `${fmtTime(next.faster)} or faster: ahead of the target`, val: fmtTime(next.fiveK) }))));
+}
+
 function raceSection(el, st, detail = el) {
   const rg = raceGoals(st);
   if (!rg) return;
   const G = GOALS[st.goal.type];
   const pace = t => fmtPace(t / (rg.D / 1000));
-  el.append(section(`${G.label} on ${fmtDate(st.goal.date, { day: true, year: true })}`, h('div', { class: 'card' },
-    h('table', { class: 't' }, h('tbody', {},
-      h('tr', {}, h('td', {}, h('b', {}, 'A goal'), h('div', { class: 'small muted' }, 'everything goes right')), h('td', { class: 'n' }, fmtTime(rg.A)), h('td', { class: 'n' }, pace(rg.A))),
-      h('tr', {}, h('td', {}, h('b', {}, 'B goal'), h('div', { class: 'small muted' }, 'realistic')), h('td', { class: 'n' }, fmtTime(rg.B)), h('td', { class: 'n' }, pace(rg.B))),
-      h('tr', {}, h('td', {}, h('b', {}, 'C goal'), h('div', { class: 'small muted' }, 'a bad day')), h('td', { class: 'n' }, fmtTime(rg.C)), h('td', { class: 'n' }, pace(rg.C))),
-      st.goal.targetSec ? h('tr', {}, h('td', {}, h('b', {}, 'Your target')), h('td', { class: 'n' }, fmtTime(st.goal.targetSec)), h('td', { class: 'n' }, pace(st.goal.targetSec))) : null)),
-    h('p', { class: 'small muted', style: { margin: '8px 0 0' } }, `If you raced today: about ${fmtTime(rg.now)}. Start 5–10 s/km slower than goal pace.`))));
   if (rg.checkpoints.length) detail.append(section(`Checkpoints for ${fmtTime(rg.target)}`, list(...rg.checkpoints.map(c => row({ title: `5K time trial ${fmtDate(c.date, { day: true })}`, meta: `${fmtTime(c.faster)} or faster: ahead · ${fmtTime(c.slower)} or slower: aim lower`, val: fmtTime(c.fiveK) }))),
     h('div', { class: 'foot' }, 'The 5K you need at each test to stay on course for your target.')));
   detail.append(section('If your 5K by race day is…', list(...rg.table.map(t => row({ title: `5K ${fmtTime(t.fiveK)}`, val: `${G.label.split(' ')[0]} ${fmtTime(t.race)}` })))));
@@ -441,6 +517,9 @@ function journey(el, st) {
   const rv = weekReview(st, ymd(), { always: true });
   if (rv) el.append(section('', rv));
   if (st.runs.some(r => r.date.slice(0, 7) === news.prevYm)) el.append(section('', list(row({ left: tile('star', 'orange'), title: `Your ${parseYmd(news.prevYm + '-01').toLocaleDateString('en-GB', { month: 'long' })} in running`, meta: news.month ? 'New: last month in one page' : 'Last month in one page', onclick: () => { update(x => { x.ui = { ...(x.ui || {}), recapDone: news.prevYm }; }); recapSheet(news.prevYm); } }))));
+  // Moved here from Runs: milestones and your running so far, the motivation side of the numbers.
+  if (st.runs.length) el.append(section('Milestones', scroller(milestones(st).map(bib), { label: 'Milestones: the closest first, swipe for more' })));
+  runsView.soFar(el, st);
   if (isOn('timeline')) el.append(section('', list(row({ left: tile('log', 'indigo'), title: 'Timeline', meta: 'Races, long runs, niggles, illness and plan changes on one line', onclick: () => timelineSheet(get()) }))));
   labSection(el, st);
   if (el.childElementCount === before) el.append(emptyState({ title: 'Your journey shows up here', text: 'The timeline, badges, landscape and street explorer fill in as you run. Some may be switched off under You \u2192 New features.' }));

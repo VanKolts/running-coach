@@ -11,12 +11,20 @@ import { bestEfforts, paceAtHR, driftTrend, predictors, sleepDebt, sleepLink, ra
 import { openRun } from './common.js';
 import { ymd, fmtDate, fmtTime, fmtPace, addDays, daysBetween, parseYmd, mean, MONTHS } from '../util.js';
 
+// A chart that needs more data: what it waits for, and how close it is.
+export function fillsIn(have, need, unit, title, note) {
+  const n = Math.min(have, need);
+  return h('div', { class: 'card fills-in' },
+    h('b', {}, title),
+    h('div', { class: 'fi-row' }, h('span', { class: 'fi-bar', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': String(need), 'aria-valuenow': String(n), 'aria-label': title }, h('i', { style: { width: Math.round(n / need * 100) + '%' } })), h('span', { class: 'fi-n' }, `${n} of ${need} ${unit}`)),
+    note ? h('p', { class: 'small muted' }, note) : null);
+}
 const headline = text => text ? h('p', { class: 'chart-headline' }, text) : null;
 const info = (title, ...paras) => h('button', { class: 'info-i', type: 'button', 'aria-label': 'About ' + title, onclick: () => sheet(title, () => h('div', { class: 'prose' }, ...paras.map(t => h('p', {}, t)))) }, icon('info'));
 const isec = (title, why, ...kids) => { const el = section(title, ...kids); if (why) el.querySelector('h2')?.append(info(title, ...[].concat(why))); return el; };
 
 // ---- Effort: one bar a day, and the river ----
-export function effortCharts(el, st) {
+export function effortCharts(el, st, { dailyInto = el } = {}) {
   const today = ymd();
   if (isOn('headlines')) {
     const days = 28;
@@ -26,16 +34,21 @@ export function effortCharts(el, st) {
       const p = runs.reduce((a, r) => a + runEffort(r, st.profile).pts, 0) + cross.reduce((a, c) => a + c.pts, 0);
       return { label: String(parseYmd(d).getDate()), value: p, color: cross.length && !runs.length ? 'var(--tint)' : null, title: `${fmtDate(d, { day: true })}: ${p ? Math.round(p) + ' points' : 'rest'}${runs.length ? ` (${runs.length} run${runs.length > 1 ? 's' : ''})` : ''}${cross.length ? ' + other sport' : ''}` };
     });
-    const wk = data.slice(-7).reduce((a, d) => a + d.value, 0), before = mean([0, 1, 2].map(k => data.slice(days - 14 - 7 * k, days - 7 - 7 * k).reduce((a, d) => a + d.value, 0)));
-    const ch = before ? wk / before - 1 : null;
-    el.append(section('Effort each day', h('div', { class: 'card' }, whyBtn('effort'),
-      headline(ch == null ? null : Math.abs(ch) < 0.1 ? 'This week\u2019s effort is about your usual.' : `This week\u2019s effort is ${Math.round(Math.abs(ch) * 100)}% ${ch > 0 ? 'above' : 'below'} your 3-week average.`),
+    const prior = [0, 1, 2].map(k => data.slice(days - 14 - 7 * k, days - 7 - 7 * k).reduce((a, d) => a + d.value, 0));
+    const wk = data.slice(-7).reduce((a, d) => a + d.value, 0), before = mean(prior);
+    // Only compare with an average made of at least two weeks that had running in them.
+    const ch = prior.filter(Boolean).length >= 2 && before ? wk / before - 1 : null;
+    dailyInto.append(section('Effort each day', h('div', { class: 'card' }, whyBtn('effort'),
+      headline(!wk ? 'No effort points in the last 7 days.' : ch == null ? null : Math.abs(ch) < 0.1 ? 'The last 7 days are about your usual.' : `The last 7 days are ${Math.round(Math.abs(ch) * 100)}% ${ch > 0 ? 'above' : 'below'} your 3-week average.`),
       expandable('Effort each day', o => barChart(data, { fmt: v => Math.round(v) + ' pts', label: 'effort points each day, last 4 weeks', labelEvery: o.width ? 2 : 4, ref: before ? { value: before / 7, label: 'average day' } : null, ...o }),
         { note: 'One bar per day. Light bars: other sport only. Gaps are rest days, which is where fitness is built.' }))));
   }
   if (isOn('river')) {
     const w = riverWeeks(st, 12, today);
-    if (w.some(x => x.easy + x.mod + x.hard > 0)) {
+    const weeksWith = w.filter(x => x.easy + x.mod + x.hard > 0).length;
+    // One or two weeks of heart rate make a misleading split ("0% easy"): say how close it is instead.
+    if (weeksWith < 3 && st.runs.length) el.append(section('Easy, moderate and hard', fillsIn(weeksWith, 3, 'weeks', 'Fills in after 3 weeks of runs with heart rate', 'Until then one or two runs would decide the split.')));
+    else if (weeksWith) {
       const tot = w.reduce((a, x) => a + x.easy + x.mod + x.hard, 0), easy = w.reduce((a, x) => a + x.easy, 0);
       el.append(isec('Easy, moderate and hard', ['Twelve weeks of running minutes, split by heart-rate zone: easy (zones 1–2), moderate (zone 3) and hard (zones 4–5).', 'Both pyramidal and polarised training beat lots of moderate running. There is no strict 80/20 rule for you to hit: the thing to avoid is easy runs drifting into zone 3.'],
         h('div', { class: 'card' }, headline(`${Math.round(easy / tot * 100)}% of the last 12 weeks was easy.`), river(w),
@@ -120,7 +133,7 @@ export function fitnessCharts(el, st) {
     const p = predictors(st);
     el.append(isec('What predicts a good run', ['A good run here is one that felt easier than your heart rate says (your rating against the heart-rate estimate). For each factor, the app compares runs with and without it.', 'With a few dozen runs this is a hint, not proof: small samples often show differences that aren\u2019t real.'],
       p.factors.length ? list(...p.factors.map(f => row({ title: f.name, meta: `Runs after ${f.yes} felt ${Math.abs(f.d).toFixed(1)} points ${f.d < 0 ? 'easier' : 'harder'} than after ${f.no} (${f.n[0]} against ${f.n[1]} runs).` })))
-        : h('div', { class: 'card small muted' }, `Needs 12 rated runs with heart rate; you have ${p.n}. Rate each run after you finish.`)));
+        : fillsIn(p.n, 12, 'rated runs', 'Unlocks after 12 rated runs with heart rate', 'Rate how each run felt when you finish it.')));
   }
 }
 
