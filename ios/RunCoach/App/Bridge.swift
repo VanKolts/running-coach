@@ -64,13 +64,15 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
             guard let controller else { throw BridgeError("Not ready") }
             return try await controller.share(d)
 
+        case "ui.tab":
+            let hidden = d["hidden"] as? Bool
+            let tab = d["tab"] as? String
+            if hidden != nil { controller?.setTab(tab, hidden: hidden) }
+            else { controller?.setTab(tab, hidden: nil) }
+            return true
+
         case "haptic":
-            switch d["style"] as? String {
-            case "success": UINotificationFeedbackGenerator().notificationOccurred(.success)
-            case "warning": UINotificationFeedbackGenerator().notificationOccurred(.warning)
-            case "medium": UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-            default: UIImpactFeedbackGenerator(style: .light).impactOccurred()
-            }
+            Haptics.play(d["style"] as? String ?? "light")
             return true
 
         default:

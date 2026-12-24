@@ -1,5 +1,5 @@
 import { get, update, metricSeries } from '../store.js';
-import { h, row, section, list, seg, barChart, lineChart, zoneBar, toast, sheet, inputRow, emptyState } from '../ui.js';
+import { h, row, section, list, seg, barChart, lineChart, zoneBar, toast, sheet, inputRow, emptyState, expandable } from '../ui.js';
 import { hrZones, intensitySplit, efficiencyFactor, predictTime, vdotFromRace } from '../science.js';
 import { projection, potential, byDate, raceGoals, zoneCheck, LEVELS, SCENARIOS } from '../analysis.js';
 import { GOALS } from '../plan.js';
@@ -15,6 +15,7 @@ let tab = 'runs';
 const OLD = { predict: 'race', zones: 'health' };
 const dateX = s => parseYmd(s).getTime() / 864e5; // days since epoch, as chart x
 const fmtX = x => { const d = new Date(x * 864e5); return `${MONTHS[d.getMonth()]} ${String(d.getFullYear()).slice(2)}`; };
+const fmtDay = x => { const d = new Date(x * 864e5); return `${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`; };
 const fmtXd = x => { const d = new Date(x * 864e5); return `${d.getDate()} ${MONTHS[d.getMonth()]}`; };
 
 export function render(root, params) {
@@ -53,7 +54,7 @@ function training(el, st) {
       streak.current ? h('div', { class: 'big-num' }, h('b', {}, String(streak.current)), h('span', {}, streak.current === 1 ? ' week' : ' weeks'), h('div', { class: 'small muted' }, 'in a row with 2+ runs'))
         : h('div', { class: 'big-num' }, h('b', {}, 'New'), h('span', {}, ' streak'), h('div', { class: 'small muted' }, 'starts with 2 runs this week')),
       h('div', { class: 'big-num' }, h('b', {}, String(yearRuns.length)), h('span', {}, ' runs'), h('div', { class: 'small muted' }, 'in the last year'))),
-    consistencyMap(st.runs, { today }),
+    expandable('Consistency', o => consistencyMap(st.runs, { today, cell: o.full ? 22 : undefined }), { note: 'Hold a day to see it. Swipe sideways for earlier weeks.' }),
     h('div', { class: 'cmap-key', 'aria-hidden': 'true' }, 'less ', ...['', 'l1', 'l2', 'l3', 'l4'].map(c => h('i', { class: 'cmap-keyi ' + c, style: { background: { '': 'var(--fill)', l1: 'var(--z1)', l2: 'var(--z2)', l3: 'var(--z3)', l4: 'var(--navy)' }[c] } })), ' more')),
     h('div', { class: 'foot' }, `${streak.best >= 2 ? `Your best: ${streak.best} weeks in a row. ` : ''}Steady weeks build the aerobic base better than the odd big one.`)));
 
@@ -71,7 +72,7 @@ function training(el, st) {
     const a = thisM[thisM.length - 1]?.y || 0, b = lastM[Math.min(lastM.length, thisM.length) - 1]?.y || 0;
     el.append(section('This month', h('div', { class: 'card' },
       h('div', { class: 'big-num' }, h('b', {}, a.toFixed(1)), h('span', {}, ' km'), h('div', { class: 'small muted' }, b ? `${a >= b ? (a - b).toFixed(1) + ' km ahead of' : (b - a).toFixed(1) + ' km behind'} last month by this date` : 'Nothing logged last month')),
-      lastM[lastM.length - 1].y > 0 && thisM.length > 1 ? lineChart([{ points: lastM, color: 'var(--z2)', dash: '4 4', width: 1.8 }, { points: thisM, color: 'var(--accent)', width: 2.6 }], { xFmt: v => String(Math.round(v)), yFmt: v => Math.round(v) + ' km', yMin: 0, label: 'distance this month against last month' }) : null,
+      lastM[lastM.length - 1].y > 0 && thisM.length > 1 ? expandable('This month against last', o => lineChart([{ points: lastM, color: 'var(--z2)', dash: '4 4', width: 1.8, name: MONTHS[pmD.getMonth()] }, { points: thisM, color: 'var(--accent)', width: 2.6, name: MONTHS[parseYmd(mStart).getMonth()] }], { xFmt: v => String(Math.round(v)), tipX: v => 'Day ' + Math.round(v), yFmt: v => v.toFixed(1) + ' km', yMin: 0, label: 'distance this month against last month', ...o })) : null,
       lastM[lastM.length - 1].y > 0 && thisM.length > 1 ? h('div', { class: 'legend' }, h('span', {}, h('i', { style: { background: 'var(--accent)' } }), MONTHS[parseYmd(mStart).getMonth()]), h('span', {}, h('i', { style: { background: 'var(--z2)' } }), MONTHS[pmD.getMonth()])) : null)));
   }
 
@@ -88,7 +89,7 @@ function training(el, st) {
   }
   const kmTot = weeks.slice(-4).reduce((a, w) => a + w.km, 0);
   el.append(section('Distance per week', h('div', { class: 'card' },
-    barChart(weeks.map(w => ({ label: String(parseYmd(w.mon).getDate()), value: w.km, title: `Week of ${fmtDate(w.mon)}: ${w.km.toFixed(1)} km, ${w.n} runs` })), { fmt: v => v.toFixed(0) + ' km', label: 'km per week, last 16 weeks' }),
+    expandable('Distance per week', o => barChart(weeks.map(w => ({ label: String(parseYmd(w.mon).getDate()), value: w.km, title: `Week of ${fmtDate(w.mon)}: ${w.km.toFixed(1)} km, ${w.n} run${w.n === 1 ? '' : 's'}` })), { fmt: v => v.toFixed(0) + ' km', label: 'km per week, last 16 weeks', ...o })),
     h('p', { class: 'small muted', style: { margin: '6px 0 0' } }, `Last 4 weeks: ${kmTot.toFixed(1)} km, ${(n => `${n} run${n === 1 ? '' : 's'}`)(weeks.slice(-4).reduce((a, w) => a + w.n, 0))}. Weeks start on the Monday shown.`))));
 
   // Intensity split, last 28 days
@@ -122,7 +123,7 @@ function training(el, st) {
     const first = mean(pts.slice(0, k).map(p => p.y)), last = mean(pts.slice(-k).map(p => p.y));
     const ch = last / first - 1;
     el.append(section('Aerobic fitness (efficiency factor)', h('div', { class: 'card' },
-      lineChart([{ points: pts, dotsOnly: true, color: 'var(--z2)', r: 2.5 }, { points: smooth, color: 'var(--navy)' }], { xFmt: fmtX, yFmt: v => v.toFixed(2), label: 'efficiency factor trend' }),
+      expandable('Aerobic fitness', o => lineChart([{ points: pts, dotsOnly: true, color: 'var(--z2)', r: 2.5, name: 'That run' }, { points: smooth, color: 'var(--navy)', name: 'Trend' }], { xFmt: fmtX, tipX: fmtDay, yFmt: v => v.toFixed(2), label: 'efficiency factor trend', ...o })),
       h('p', { class: 'small', style: { margin: '6px 0 0' } }, `Speed per heartbeat on easy and steady runs. ${Math.abs(ch) < 0.02 ? 'Flat so far.' : ch > 0 ? `Up ${Math.round(ch * 100)}%: you run faster at the same heart rate.` : `Down ${Math.round(-ch * 100)}%: heat, fatigue or a break can do this.`}`))));
   }
 
@@ -163,7 +164,7 @@ function health(el, st) {
     const last = s[s.length - 1], avg = mean(s.slice(-28).map(m => m.value));
     el.append(section(title, h('div', { class: 'card' },
       h('div', { class: 'big-num' }, h('b', {}, last.value.toFixed(dp)), ` ${unit}`, h('span', { class: 'small muted' }, `  ${fmtDate(last.date)} · 4-week average ${avg.toFixed(dp)}`)),
-      lineChart([{ points: pts, dotsOnly: true, color: 'var(--z2)', r: 2 }, { points: smooth, color: 'var(--navy)' }], { xFmt: fmtXd, yFmt: v => v.toFixed(dp), label: title }),
+      expandable(title, o => lineChart([{ points: pts, dotsOnly: true, color: 'var(--z2)', r: 2, name: 'That day' }, { points: smooth, color: 'var(--navy)', name: 'Trend' }], { xFmt: fmtXd, tipX: fmtDay, yFmt: v => v.toFixed(dp) + ' ' + unit, label: title, ...o })),
       note ? h('p', { class: 'small muted', style: { margin: '6px 0 0' } }, note) : null)));
   };
   chart('rhr', 'Resting heart rate', 'bpm', 'A rise of 5+ bpm over your normal for several days often means illness, poor sleep or too much load: readiness turns amber or red.');
@@ -210,10 +211,10 @@ function predict(el, st) {
     milestones.push({ t: target, r: r?.date, b: bb?.date });
   }
   el.append(section('5K projection, next 2½ years', h('div', { class: 'card' },
-    lineChart([
-      { points: real, band: bandPts, color: 'var(--navy)' },
-      { points: best, color: 'var(--z4)', dash: '5 4', width: 1.6 },
-    ], { invert: true, xFmt: fmtX, yFmt: v => fmtTime(v * 60), yNice: [0.5, 1, 2, 5], markers: tests, label: '5K projection' }),
+    expandable('5K projection', o => lineChart([
+      { points: real, band: bandPts, color: 'var(--navy)', name: 'Realistic' },
+      { points: best, color: 'var(--z4)', dash: '5 4', width: 1.6, name: 'Everything right' },
+    ], { invert: true, xFmt: fmtX, tipX: fmtDay, yFmt: v => fmtTime(v * 60), yNice: [0.5, 1, 2, 5], markers: tests, label: '5K projection', ...o })),
     h('div', { class: 'legend' }, h('span', {}, h('i', { style: { background: 'var(--navy)' } }), 'realistic'), h('span', {}, h('i', { style: { background: 'var(--z4)' } }), 'everything right'), h('span', {}, h('i', { style: { background: 'var(--z1)' } }), 'likely range'), tests.length ? h('span', {}, '○ your tests') : null),
     h('table', { class: 't', style: { marginTop: '10px' } },
       h('thead', {}, h('tr', {}, h('th', {}, 'When'), h('th', { class: 'n' }, 'Realistic'), h('th', { class: 'n' }, 'Everything right'))),

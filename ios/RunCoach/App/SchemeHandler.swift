@@ -10,6 +10,7 @@
 import Foundation
 import WebKit
 import UniformTypeIdentifiers
+import UIKit
 
 final class SchemeHandler: NSObject, WKURLSchemeHandler {
     static let scheme = "runcoach"
@@ -38,6 +39,7 @@ final class SchemeHandler: NSObject, WKURLSchemeHandler {
             return fail(task, 400)
         }
         var path = url.path
+        if path.hasPrefix("/sf/") { return serveSymbol(String(path.dropFirst(4)), url: url, task: task) }
         if path.isEmpty || path == "/" { path = "/index.html" }
         let file = root.appendingPathComponent(String(path.dropFirst())).standardizedFileURL.resolvingSymlinksInPath()
         // Refuse anything outside the web folder.
@@ -60,6 +62,29 @@ final class SchemeHandler: NSObject, WKURLSchemeHandler {
     }
 
     func webView(_ webView: WKWebView, stop task: WKURLSchemeTask) {}
+
+    // MARK: SF Symbols for the page
+    // runcoach://app/sf/heart.fill.png → that system symbol as a black PNG, which the
+    // page uses as a CSS mask (so it takes the text colour). Only plain symbol names.
+    private let symbols = NSCache<NSString, NSData>()
+
+    private func serveSymbol(_ file: String, url: URL, task: WKURLSchemeTask) {
+        guard file.hasSuffix(".png") else { return fail(task, 404) }
+        let name = String(file.dropLast(4))
+        guard (1...60).contains(name.count), name.allSatisfy({ $0.isLowercase || $0.isNumber || $0 == "." }) else { return fail(task, 400) }
+        var data = symbols.object(forKey: name as NSString) as Data?
+        if data == nil {
+            let config = UIImage.SymbolConfiguration(pointSize: 44, weight: .medium)
+            guard let img = UIImage(systemName: name, withConfiguration: config)?.withTintColor(.black, renderingMode: .alwaysOriginal) else { return fail(task, 404) }
+            let format = UIGraphicsImageRendererFormat(); format.scale = 2; format.opaque = false
+            data = UIGraphicsImageRenderer(size: img.size, format: format).pngData { _ in img.draw(at: .zero) }
+            symbols.setObject(data! as NSData, forKey: name as NSString)
+        }
+        let headers = ["Content-Type": "image/png", "Content-Length": String(data!.count), "X-Content-Type-Options": "nosniff", "Cache-Control": "max-age=86400"]
+        task.didReceive(HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: headers)!)
+        task.didReceive(data!)
+        task.didFinish()
+    }
 
     private func fail(_ task: WKURLSchemeTask, _ code: Int) {
         let response = HTTPURLResponse(url: task.request.url ?? Self.startURL, statusCode: code, httpVersion: "HTTP/1.1", headerFields: nil)!

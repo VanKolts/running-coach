@@ -6,83 +6,448 @@
 	objectVersion = 77;
 	objects = {
 
-/* Begin PBXFileReference section */
-		DE90E9D3527A9BB70013BF72 = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = RunCoach.app; sourceTree = BUILT_PRODUCTS_DIR; };
-		57296D5BE622FD0C53F59644 = {isa = PBXFileReference; explicitFileType = wrapper.app-extension; includeInIndex = 0; path = RunCoachWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
-		2FC822101D242CA0F5801169 = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = RunCoachWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
-		8E11D659B5FD1C88E290E95D = {isa = PBXFileReference; path = RunCoach.entitlements; sourceTree = "<group>"; };
-		9F9A4E9287494E9F3FCBAF97 = {isa = PBXFileReference; path = RunCoachWidget.entitlements; sourceTree = "<group>"; };
-		36DD783887A777B6FC6904DD = {isa = PBXFileReference; path = App-Info.plist; sourceTree = "<group>"; };
-		4625E7C9CB8BC04B3D8FE234 = {isa = PBXFileReference; path = Widget-Info.plist; sourceTree = "<group>"; };
-		1E4B07E4ACEF5BEACACDDA51 = {isa = PBXFileReference; path = make_project.py; sourceTree = "<group>"; };
-/* End PBXFileReference section */
-
-/* Begin PBXFileSystemSynchronizedRootGroup section */
-		ECABC4D8A4F8F1C91A0F0A17 = {isa = PBXFileSystemSynchronizedRootGroup; path = App; sourceTree = "<group>"; };
-		D879CD73C217CE75E4CCD454 = {isa = PBXFileSystemSynchronizedRootGroup; path = Shared; sourceTree = "<group>"; };
-		5E64876E56944BCBE1F6B2FD = {isa = PBXFileSystemSynchronizedRootGroup; path = Watch; sourceTree = "<group>"; };
-		596A5A4AFE9178836A419C15 = {isa = PBXFileSystemSynchronizedRootGroup; path = Widget; sourceTree = "<group>"; };
-/* End PBXFileSystemSynchronizedRootGroup section */
-
 /* Begin PBXBuildFile section */
-		E4E2CAE061ABA40F6685107E = {isa = PBXBuildFile; fileRef = 57296D5BE622FD0C53F59644; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
-		3723AEE0574511C64BB0090A = {isa = PBXBuildFile; fileRef = 2FC822101D242CA0F5801169; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		3723AEE0574511C64BB0090A /* RunCoachWatch.app in Embed RunCoachWatch */ = {isa = PBXBuildFile; fileRef = 2FC822101D242CA0F5801169 /* RunCoachWatch.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		E4E2CAE061ABA40F6685107E /* RunCoachWidget.appex in Embed RunCoachWidget */ = {isa = PBXBuildFile; fileRef = 57296D5BE622FD0C53F59644 /* RunCoachWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
-		33F0DEBA23E1789C68D61215 = {isa = PBXContainerItemProxy; containerPortal = 46F86FAA6BBF9AC94A7E4595; proxyType = 1; remoteGlobalIDString = 1E45480F4F6C5C11417A4F04; remoteInfo = RunCoachWidget; };
-		A69A1E90A453841DF02FC70A = {isa = PBXContainerItemProxy; containerPortal = 46F86FAA6BBF9AC94A7E4595; proxyType = 1; remoteGlobalIDString = 13262CB8D09FA78A75FCBB67; remoteInfo = RunCoachWatch; };
+		33F0DEBA23E1789C68D61215 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 46F86FAA6BBF9AC94A7E4595 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 1E45480F4F6C5C11417A4F04;
+			remoteInfo = RunCoachWidget;
+		};
+		A69A1E90A453841DF02FC70A /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 46F86FAA6BBF9AC94A7E4595 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 13262CB8D09FA78A75FCBB67;
+			remoteInfo = RunCoachWatch;
+		};
 /* End PBXContainerItemProxy section */
 
-/* Begin PBXTargetDependency section */
-		8BCE08E6D66107B10B7602A3 = {isa = PBXTargetDependency; target = 1E45480F4F6C5C11417A4F04; targetProxy = 33F0DEBA23E1789C68D61215; };
-		D74DC9B87299A2E3DDC18907 = {isa = PBXTargetDependency; target = 13262CB8D09FA78A75FCBB67; targetProxy = A69A1E90A453841DF02FC70A; };
-/* End PBXTargetDependency section */
-
 /* Begin PBXCopyFilesBuildPhase section */
-		E1D5A1EA35472E956441D978 = {isa = PBXCopyFilesBuildPhase; buildActionMask = 2147483647; dstPath = ""; dstSubfolderSpec = 13; files = (E4E2CAE061ABA40F6685107E, ); name = "Embed RunCoachWidget"; runOnlyForDeploymentPostprocessing = 0; };
-		F5190993D16F6DECE716BC89 = {isa = PBXCopyFilesBuildPhase; buildActionMask = 2147483647; dstPath = "$(CONTENTS_FOLDER_PATH)/Watch"; dstSubfolderSpec = 16; files = (3723AEE0574511C64BB0090A, ); name = "Embed RunCoachWatch"; runOnlyForDeploymentPostprocessing = 0; };
+		E1D5A1EA35472E956441D978 /* Embed RunCoachWidget */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				E4E2CAE061ABA40F6685107E /* RunCoachWidget.appex in Embed RunCoachWidget */,
+			);
+			name = "Embed RunCoachWidget";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F5190993D16F6DECE716BC89 /* Embed RunCoachWatch */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "$(CONTENTS_FOLDER_PATH)/Watch";
+			dstSubfolderSpec = 16;
+			files = (
+				3723AEE0574511C64BB0090A /* RunCoachWatch.app in Embed RunCoachWatch */,
+			);
+			name = "Embed RunCoachWatch";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXCopyFilesBuildPhase section */
 
-/* Begin PBXSourcesBuildPhase section */
-		F3CA8038CAA12F5A4B73B693 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = ( ); runOnlyForDeploymentPostprocessing = 0; };
-		57AC8E41EB86F85D6858B2EF = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = ( ); runOnlyForDeploymentPostprocessing = 0; };
-		ADD81FD3B97F702E89BCEF16 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = ( ); runOnlyForDeploymentPostprocessing = 0; };
-/* End PBXSourcesBuildPhase section */
+/* Begin PBXFileReference section */
+		1E4B07E4ACEF5BEACACDDA51 /* make_project.py */ = {isa = PBXFileReference; lastKnownFileType = text.script.python; path = make_project.py; sourceTree = "<group>"; };
+		2FC822101D242CA0F5801169 /* RunCoachWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = RunCoachWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		36DD783887A777B6FC6904DD /* App-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "App-Info.plist"; sourceTree = "<group>"; };
+		4625E7C9CB8BC04B3D8FE234 /* Widget-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Widget-Info.plist"; sourceTree = "<group>"; };
+		57296D5BE622FD0C53F59644 /* RunCoachWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = RunCoachWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		8E11D659B5FD1C88E290E95D /* RunCoach.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = RunCoach.entitlements; sourceTree = "<group>"; };
+		9F9A4E9287494E9F3FCBAF97 /* RunCoachWidget.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = RunCoachWidget.entitlements; sourceTree = "<group>"; };
+		DE90E9D3527A9BB70013BF72 /* RunCoach.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = RunCoach.app; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		596A5A4AFE9178836A419C15 /* Widget */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Widget;
+			sourceTree = "<group>";
+		};
+		5E64876E56944BCBE1F6B2FD /* Watch */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Watch;
+			sourceTree = "<group>";
+		};
+		D879CD73C217CE75E4CCD454 /* Shared */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Shared;
+			sourceTree = "<group>";
+		};
+		ECABC4D8A4F8F1C91A0F0A17 /* App */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = App;
+			sourceTree = "<group>";
+		};
+/* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
-		F79925AEB2F09513CC01FFD1 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = ( ); runOnlyForDeploymentPostprocessing = 0; };
-		B103B2FF9A83A6E7FDBCF76B = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = ( ); runOnlyForDeploymentPostprocessing = 0; };
-		84C7EC15428D9BB177173349 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = ( ); runOnlyForDeploymentPostprocessing = 0; };
+		84C7EC15428D9BB177173349 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B103B2FF9A83A6E7FDBCF76B /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F79925AEB2F09513CC01FFD1 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
-/* Begin PBXResourcesBuildPhase section */
-		F392CF5285AFFA1527EB3D75 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = ( ); runOnlyForDeploymentPostprocessing = 0; };
-		5287F399F93CA761275FBE86 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = ( ); runOnlyForDeploymentPostprocessing = 0; };
-		EA2538FA5670F4B719AE0792 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = ( ); runOnlyForDeploymentPostprocessing = 0; };
-/* End PBXResourcesBuildPhase section */
-
-/* Begin PBXShellScriptBuildPhase section */
-		026B1DAB3D004FE5DA9A0A4C = {isa = PBXShellScriptBuildPhase; alwaysOutOfDate = 1; buildActionMask = 2147483647; files = ( ); inputPaths = ( ); name = "Copy web app"; outputPaths = ( ); runOnlyForDeploymentPostprocessing = 0; shellPath = /bin/sh; shellScript = "set -euo pipefail\n# Copies the web app into the iPhone app. Allow-list only: index.html, the manifest,\n# css/, js/ and icons/. Nothing else from the repo (never private/ or scripts/).\nSRC=\"${SRCROOT}/../..\"\nDST=\"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/web\"\nrm -rf \"${DST}\"\nmkdir -p \"${DST}\"\nfor item in index.html manifest.webmanifest css js icons; do\n  cp -R \"${SRC}/${item}\" \"${DST}/\"\ndone\nif [ -e \"${DST}/private\" ] || [ -e \"${DST}/sw.js\" ]; then echo \"error: unexpected file in web bundle\"; exit 1; fi\n"; };
-/* End PBXShellScriptBuildPhase section */
-
 /* Begin PBXGroup section */
-		4EAE695AD1F489F78EA3E1C6 = {isa = PBXGroup; children = (ECABC4D8A4F8F1C91A0F0A17, D879CD73C217CE75E4CCD454, 5E64876E56944BCBE1F6B2FD, 596A5A4AFE9178836A419C15, 8E11D659B5FD1C88E290E95D, 9F9A4E9287494E9F3FCBAF97, 36DD783887A777B6FC6904DD, 4625E7C9CB8BC04B3D8FE234, 1E4B07E4ACEF5BEACACDDA51, 1D5F545FBA1B7116946BB4C6, ); sourceTree = "<group>"; };
-		1D5F545FBA1B7116946BB4C6 = {isa = PBXGroup; children = (DE90E9D3527A9BB70013BF72, 57296D5BE622FD0C53F59644, 2FC822101D242CA0F5801169, ); name = Products; sourceTree = "<group>"; };
+		1D5F545FBA1B7116946BB4C6 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				DE90E9D3527A9BB70013BF72 /* RunCoach.app */,
+				57296D5BE622FD0C53F59644 /* RunCoachWidget.appex */,
+				2FC822101D242CA0F5801169 /* RunCoachWatch.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		4EAE695AD1F489F78EA3E1C6 = {
+			isa = PBXGroup;
+			children = (
+				ECABC4D8A4F8F1C91A0F0A17 /* App */,
+				D879CD73C217CE75E4CCD454 /* Shared */,
+				5E64876E56944BCBE1F6B2FD /* Watch */,
+				596A5A4AFE9178836A419C15 /* Widget */,
+				8E11D659B5FD1C88E290E95D /* RunCoach.entitlements */,
+				9F9A4E9287494E9F3FCBAF97 /* RunCoachWidget.entitlements */,
+				36DD783887A777B6FC6904DD /* App-Info.plist */,
+				4625E7C9CB8BC04B3D8FE234 /* Widget-Info.plist */,
+				1E4B07E4ACEF5BEACACDDA51 /* make_project.py */,
+				1D5F545FBA1B7116946BB4C6 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
-		40B1FDD8E38BC52238D81DC7 = {isa = PBXNativeTarget; buildConfigurationList = FFE89DF6DA48EE13AA35A2E3; buildPhases = (F3CA8038CAA12F5A4B73B693, F79925AEB2F09513CC01FFD1, F392CF5285AFFA1527EB3D75, 026B1DAB3D004FE5DA9A0A4C, E1D5A1EA35472E956441D978, F5190993D16F6DECE716BC89, ); buildRules = ( ); dependencies = (8BCE08E6D66107B10B7602A3, D74DC9B87299A2E3DDC18907, ); fileSystemSynchronizedGroups = (ECABC4D8A4F8F1C91A0F0A17, D879CD73C217CE75E4CCD454, ); name = RunCoach; productName = RunCoach; productReference = DE90E9D3527A9BB70013BF72; productType = com.apple.product-type.application; };
-		1E45480F4F6C5C11417A4F04 = {isa = PBXNativeTarget; buildConfigurationList = 87D8E6A9EBD16DF8AE1BEB5B; buildPhases = (57AC8E41EB86F85D6858B2EF, B103B2FF9A83A6E7FDBCF76B, 5287F399F93CA761275FBE86, ); buildRules = ( ); dependencies = (); fileSystemSynchronizedGroups = (596A5A4AFE9178836A419C15, D879CD73C217CE75E4CCD454, ); name = RunCoachWidget; productName = RunCoachWidget; productReference = 57296D5BE622FD0C53F59644; productType = com.apple.product-type.app-extension; };
-		13262CB8D09FA78A75FCBB67 = {isa = PBXNativeTarget; buildConfigurationList = DCAD1226CDC6274C53A8FF7B; buildPhases = (ADD81FD3B97F702E89BCEF16, 84C7EC15428D9BB177173349, EA2538FA5670F4B719AE0792, ); buildRules = ( ); dependencies = (); fileSystemSynchronizedGroups = (5E64876E56944BCBE1F6B2FD, D879CD73C217CE75E4CCD454, ); name = RunCoachWatch; productName = RunCoachWatch; productReference = 2FC822101D242CA0F5801169; productType = com.apple.product-type.application; };
+		13262CB8D09FA78A75FCBB67 /* RunCoachWatch */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = DCAD1226CDC6274C53A8FF7B /* Build configuration list for PBXNativeTarget "RunCoachWatch" */;
+			buildPhases = (
+				ADD81FD3B97F702E89BCEF16 /* Sources */,
+				84C7EC15428D9BB177173349 /* Frameworks */,
+				EA2538FA5670F4B719AE0792 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				5E64876E56944BCBE1F6B2FD /* Watch */,
+				D879CD73C217CE75E4CCD454 /* Shared */,
+			);
+			name = RunCoachWatch;
+			productName = RunCoachWatch;
+			productReference = 2FC822101D242CA0F5801169 /* RunCoachWatch.app */;
+			productType = "com.apple.product-type.application";
+		};
+		1E45480F4F6C5C11417A4F04 /* RunCoachWidget */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 87D8E6A9EBD16DF8AE1BEB5B /* Build configuration list for PBXNativeTarget "RunCoachWidget" */;
+			buildPhases = (
+				57AC8E41EB86F85D6858B2EF /* Sources */,
+				B103B2FF9A83A6E7FDBCF76B /* Frameworks */,
+				5287F399F93CA761275FBE86 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				596A5A4AFE9178836A419C15 /* Widget */,
+				D879CD73C217CE75E4CCD454 /* Shared */,
+			);
+			name = RunCoachWidget;
+			productName = RunCoachWidget;
+			productReference = 57296D5BE622FD0C53F59644 /* RunCoachWidget.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+		40B1FDD8E38BC52238D81DC7 /* RunCoach */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = FFE89DF6DA48EE13AA35A2E3 /* Build configuration list for PBXNativeTarget "RunCoach" */;
+			buildPhases = (
+				F3CA8038CAA12F5A4B73B693 /* Sources */,
+				F79925AEB2F09513CC01FFD1 /* Frameworks */,
+				F392CF5285AFFA1527EB3D75 /* Resources */,
+				026B1DAB3D004FE5DA9A0A4C /* Copy web app */,
+				E1D5A1EA35472E956441D978 /* Embed RunCoachWidget */,
+				F5190993D16F6DECE716BC89 /* Embed RunCoachWatch */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				8BCE08E6D66107B10B7602A3 /* PBXTargetDependency */,
+				D74DC9B87299A2E3DDC18907 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				D879CD73C217CE75E4CCD454 /* Shared */,
+				ECABC4D8A4F8F1C91A0F0A17 /* App */,
+			);
+			name = RunCoach;
+			productName = RunCoach;
+			productReference = DE90E9D3527A9BB70013BF72 /* RunCoach.app */;
+			productType = "com.apple.product-type.application";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
-		46F86FAA6BBF9AC94A7E4595 = {isa = PBXProject; attributes = {BuildIndependentTargetsInParallel = 1; LastSwiftUpdateCheck = 2730; LastUpgradeCheck = 2730; TargetAttributes = {40B1FDD8E38BC52238D81DC7 = {CreatedOnToolsVersion = 27.3; SystemCapabilities = {com.apple.HealthKit = {enabled = 1; }; com.apple.Keychain = {enabled = 1; };}; }; 1E45480F4F6C5C11417A4F04 = {CreatedOnToolsVersion = 27.3; SystemCapabilities = {com.apple.Keychain = {enabled = 1; };}; }; 13262CB8D09FA78A75FCBB67 = {CreatedOnToolsVersion = 27.3; SystemCapabilities = {}; };}; }; buildConfigurationList = B61A476A5531CC175278BDCF; developmentRegion = en; hasScannedForEncodings = 0; knownRegions = (en, Base, ); mainGroup = 4EAE695AD1F489F78EA3E1C6; minimizedProjectReferenceProxies = 1; preferredProjectObjectVersion = 77; productRefGroup = 1D5F545FBA1B7116946BB4C6; projectDirPath = ""; projectRoot = ""; targets = (40B1FDD8E38BC52238D81DC7, 1E45480F4F6C5C11417A4F04, 13262CB8D09FA78A75FCBB67, ); };
+		46F86FAA6BBF9AC94A7E4595 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 2730;
+				LastUpgradeCheck = 2730;
+				TargetAttributes = {
+					13262CB8D09FA78A75FCBB67 = {
+						CreatedOnToolsVersion = 27.3;
+						SystemCapabilities = {
+						};
+					};
+					1E45480F4F6C5C11417A4F04 = {
+						CreatedOnToolsVersion = 27.3;
+						SystemCapabilities = {
+							com.apple.Keychain = {
+								enabled = 1;
+							};
+						};
+					};
+					40B1FDD8E38BC52238D81DC7 = {
+						CreatedOnToolsVersion = 27.3;
+						SystemCapabilities = {
+							com.apple.HealthKit = {
+								enabled = 1;
+							};
+							com.apple.Keychain = {
+								enabled = 1;
+							};
+						};
+					};
+				};
+			};
+			buildConfigurationList = B61A476A5531CC175278BDCF /* Build configuration list for PBXProject "RunCoach" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = 4EAE695AD1F489F78EA3E1C6;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 1D5F545FBA1B7116946BB4C6 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				40B1FDD8E38BC52238D81DC7 /* RunCoach */,
+				1E45480F4F6C5C11417A4F04 /* RunCoachWidget */,
+				13262CB8D09FA78A75FCBB67 /* RunCoachWatch */,
+			);
+		};
 /* End PBXProject section */
 
+/* Begin PBXResourcesBuildPhase section */
+		5287F399F93CA761275FBE86 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		EA2538FA5670F4B719AE0792 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F392CF5285AFFA1527EB3D75 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		026B1DAB3D004FE5DA9A0A4C /* Copy web app */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputPaths = (
+			);
+			name = "Copy web app";
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "set -euo pipefail\n# Copies the web app into the iPhone app. Allow-list only: index.html, the manifest,\n# css/, js/ and icons/. Nothing else from the repo (never private/ or scripts/).\nSRC=\"${SRCROOT}/../..\"\nDST=\"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/web\"\nrm -rf \"${DST}\"\nmkdir -p \"${DST}\"\nfor item in index.html manifest.webmanifest css js icons; do\n  cp -R \"${SRC}/${item}\" \"${DST}/\"\ndone\nif [ -e \"${DST}/private\" ] || [ -e \"${DST}/sw.js\" ]; then echo \"error: unexpected file in web bundle\"; exit 1; fi\n";
+		};
+/* End PBXShellScriptBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		57AC8E41EB86F85D6858B2EF /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		ADD81FD3B97F702E89BCEF16 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F3CA8038CAA12F5A4B73B693 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		8BCE08E6D66107B10B7602A3 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 1E45480F4F6C5C11417A4F04 /* RunCoachWidget */;
+			targetProxy = 33F0DEBA23E1789C68D61215 /* PBXContainerItemProxy */;
+		};
+		D74DC9B87299A2E3DDC18907 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 13262CB8D09FA78A75FCBB67 /* RunCoachWatch */;
+			targetProxy = A69A1E90A453841DF02FC70A /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
 /* Begin XCBuildConfiguration section */
-		80DB6ACE13380ADC3D86D6C5 = {
+		08723DE70035A45CE7E33CC1 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		10B30E3C9651ED3BB3150E8D /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = RunCoachWidget.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Widget-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "Run Coach";
+				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.vankolts.runcoach.widget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		28EABAA2DAE1C323A42A2F87 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = RunCoachWidget.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Widget-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "Run Coach";
+				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.vankolts.runcoach.widget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		39B77CA5715F7A7508FA03E5 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = RunCoach.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "App-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "Run Coach";
+				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
+				INFOPLIST_KEY_NSHealthShareUsageDescription = "Run Coach reads your runs, heart rate, routes and daily health values to fill in your training log. It never changes anything in Health.";
+				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Run Coach does not write to Health. It sends your planned runs to the Workout app on your Apple Watch.";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.vankolts.runcoach;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		80DB6ACE13380ADC3D86D6C5 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
@@ -98,20 +463,7 @@
 			};
 			name = Debug;
 		};
-		08723DE70035A45CE7E33CC1 = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				ALWAYS_SEARCH_USER_PATHS = NO;
-				CLANG_ENABLE_MODULES = YES;
-				COPY_PHASE_STRIP = NO;
-				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
-				ENABLE_STRICT_OBJC_MSGSEND = YES;
-				SWIFT_COMPILATION_MODE = wholemodule;
-				VALIDATE_PRODUCT = YES;
-			};
-			name = Release;
-		};
-		39B77CA5715F7A7508FA03E5 = {
+		D5A5A16E50BAF5B87491C7F4 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
@@ -121,7 +473,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_FILE = App-Info.plist;
+				INFOPLIST_FILE = "App-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "Run Coach";
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_NSHealthShareUsageDescription = "Run Coach reads your runs, heart rate, routes and daily health values to fill in your training log. It never changes anything in Health.";
@@ -129,36 +481,10 @@
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
-				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks");
-				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = io.github.vankolts.runcoach;
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				SDKROOT = iphoneos;
-				SWIFT_EMIT_LOC_STRINGS = NO;
-				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = 1;
-			};
-			name = Debug;
-		};
-		D5A5A16E50BAF5B87491C7F4 = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
-				CODE_SIGN_ENTITLEMENTS = RunCoach.entitlements;
-				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
-				ENABLE_USER_SCRIPT_SANDBOXING = NO;
-				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_FILE = App-Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = "Run Coach";
-				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
-				INFOPLIST_KEY_NSHealthShareUsageDescription = "Run Coach reads your runs, heart rate, routes and daily health values to fill in your training log. It never changes anything in Health.";
-				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Run Coach does not write to Health. It sends your planned runs to the Workout app on your Apple Watch.";
-				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
-				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
-				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
-				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks");
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = io.github.vankolts.runcoach;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -169,55 +495,7 @@
 			};
 			name = Release;
 		};
-		28EABAA2DAE1C323A42A2F87 = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				APPLICATION_EXTENSION_API_ONLY = YES;
-				CODE_SIGN_ENTITLEMENTS = RunCoachWidget.entitlements;
-				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
-				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_FILE = Widget-Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = "Run Coach";
-				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
-				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
-				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks");
-				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = io.github.vankolts.runcoach.widget;
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				SDKROOT = iphoneos;
-				SKIP_INSTALL = YES;
-				SWIFT_EMIT_LOC_STRINGS = NO;
-				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = 1;
-			};
-			name = Debug;
-		};
-		10B30E3C9651ED3BB3150E8D = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				APPLICATION_EXTENSION_API_ONLY = YES;
-				CODE_SIGN_ENTITLEMENTS = RunCoachWidget.entitlements;
-				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
-				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_FILE = Widget-Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = "Run Coach";
-				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
-				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
-				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks");
-				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = io.github.vankolts.runcoach.widget;
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				SDKROOT = iphoneos;
-				SKIP_INSTALL = YES;
-				SWIFT_EMIT_LOC_STRINGS = NO;
-				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = 1;
-			};
-			name = Release;
-		};
-		E8D46A3DD4F7E761446C98D2 = {
+		E8D46A3DD4F7E761446C98D2 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
@@ -229,7 +507,10 @@
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
 				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = io.github.vankolts.runcoach;
 				INFOPLIST_KEY_WKRunsIndependentlyOfCompanionApp = NO;
-				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks");
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = io.github.vankolts.runcoach.watchkitapp;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -242,7 +523,7 @@
 			};
 			name = Debug;
 		};
-		EE05B64BF413D9BAB52CD46F = {
+		EE05B64BF413D9BAB52CD46F /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
@@ -254,7 +535,10 @@
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
 				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = io.github.vankolts.runcoach;
 				INFOPLIST_KEY_WKRunsIndependentlyOfCompanionApp = NO;
-				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks");
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = io.github.vankolts.runcoach.watchkitapp;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -270,11 +554,43 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
-		B61A476A5531CC175278BDCF = {isa = XCConfigurationList; buildConfigurations = (80DB6ACE13380ADC3D86D6C5, 08723DE70035A45CE7E33CC1, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
-		FFE89DF6DA48EE13AA35A2E3 = {isa = XCConfigurationList; buildConfigurations = (39B77CA5715F7A7508FA03E5, D5A5A16E50BAF5B87491C7F4, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
-		87D8E6A9EBD16DF8AE1BEB5B = {isa = XCConfigurationList; buildConfigurations = (28EABAA2DAE1C323A42A2F87, 10B30E3C9651ED3BB3150E8D, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
-		DCAD1226CDC6274C53A8FF7B = {isa = XCConfigurationList; buildConfigurations = (E8D46A3DD4F7E761446C98D2, EE05B64BF413D9BAB52CD46F, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		87D8E6A9EBD16DF8AE1BEB5B /* Build configuration list for PBXNativeTarget "RunCoachWidget" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				28EABAA2DAE1C323A42A2F87 /* Debug */,
+				10B30E3C9651ED3BB3150E8D /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		B61A476A5531CC175278BDCF /* Build configuration list for PBXProject "RunCoach" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				80DB6ACE13380ADC3D86D6C5 /* Debug */,
+				08723DE70035A45CE7E33CC1 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		DCAD1226CDC6274C53A8FF7B /* Build configuration list for PBXNativeTarget "RunCoachWatch" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				E8D46A3DD4F7E761446C98D2 /* Debug */,
+				EE05B64BF413D9BAB52CD46F /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		FFE89DF6DA48EE13AA35A2E3 /* Build configuration list for PBXNativeTarget "RunCoach" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				39B77CA5715F7A7508FA03E5 /* Debug */,
+				D5A5A16E50BAF5B87491C7F4 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 /* End XCConfigurationList section */
 	};
-	rootObject = 46F86FAA6BBF9AC94A7E4595;
+	rootObject = 46F86FAA6BBF9AC94A7E4595 /* Project object */;
 }

@@ -2,6 +2,7 @@
 // through textContent (h() children) or esc(), never raw HTML from data.
 
 import { esc } from './util.js';
+import { haptic, native, call } from './native.js';
 
 export const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -49,8 +50,33 @@ const P = {
   ring: '<circle cx="12" cy="12" r="5"/>',
   minus: '<path d="M7 12h10"/>',
   sync: '<path d="M20 12a8 8 0 0 1-14.3 4.9M4 12a8 8 0 0 1 14.3-4.9"/><path d="M18.5 3v4.2h-4.2M5.5 21v-4.2h4.2"/>',
+  moon: '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>',
+  bolt: '<path d="M13 2.5L5 13.5h6l-1 8 8-11h-6z"/>',
+  flame: '<path d="M12 21.5a6.5 6.5 0 0 0 6.5-6.5c0-4-3-6-4-9.5-2 1.5-3 3.5-3 5.5-1-.5-2-1.5-2-3C7 10 5.5 12 5.5 15a6.5 6.5 0 0 0 6.5 6.5z"/>',
+  run: '<circle cx="14.5" cy="4.5" r="1.8"/><path d="M6 21l3.5-5.5 3 2.5V22M9.5 15.5l1.5-6 3 2.5 3.5 1M11 9.5l-3.5 1-1.5 3.5"/>',
+  expand: '<path d="M14 4h6v6M10 20H4v-6M20 4l-6.5 6.5M4 20l6.5-6.5"/>',
+  close: '<circle cx="12" cy="12" r="9"/><path d="M9 9l6 6M15 9l-6 6"/>',
+  trophy: '<path d="M8 4h8v5a4 4 0 0 1-8 0zM8 6H4.5a3 3 0 0 0 3.5 4M16 6h3.5a3 3 0 0 1-3.5 4M12 13v4M8.5 20.5h7M10 17h4"/>',
+};
+// In the iPhone app the same names map to Apple's SF Symbols, which the app draws
+// (runcoach://app/sf/…): Apple's licence allows them in apps on its devices only,
+// so the website keeps the drawn icons above.
+const SF = {
+  share: 'square.and.arrow.up', today: 'sun.max.fill', plan: 'calendar', log: 'list.bullet', progress: 'chart.line.uptrend.xyaxis',
+  coach: 'text.bubble.fill', gear: 'gearshape.fill', plus: 'plus', check: 'checkmark', x: 'xmark', chev: 'chevron.right',
+  import: 'square.and.arrow.down', book: 'book.fill', send: 'paperplane.fill', copy: 'printer.fill', heart: 'heart.fill',
+  dot: 'circle.fill', ring: 'circle', minus: 'minus', sync: 'arrow.triangle.2.circlepath', expand: 'arrow.up.left.and.arrow.down.right',
+  run: 'figure.run', flame: 'flame.fill', trophy: 'trophy.fill', moon: 'moon.zzz.fill', bolt: 'bolt.heart.fill', close: 'xmark.circle.fill',
 };
 export function icon(name, cls = '') {
+  if (native && SF[name] && location.protocol === 'runcoach:') {
+    const e = document.createElement('span');
+    e.className = 'sf' + (cls ? ' ' + cls : '') + ' sf-' + name;
+    e.setAttribute('aria-hidden', 'true');
+    // A full address: a relative url() in a custom property resolves against the stylesheet.
+    e.style.setProperty('--sf', `url("${new URL('sf/' + SF[name] + '.png', document.baseURI).href}")`);
+    return e;
+  }
   const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   s.setAttribute('viewBox', name === 'chev' ? '0 0 10 16' : '0 0 24 24');
   s.setAttribute('fill', 'none'); s.setAttribute('stroke', 'currentColor');
@@ -61,6 +87,9 @@ export function icon(name, cls = '') {
   return s;
 }
 
+// A filled, coloured icon square at the start of a row (as in Settings and Fitness).
+export const tile = (name, tone = 'blue') => h('span', { class: 'tile t-' + tone, 'aria-hidden': 'true' }, icon(name));
+
 // ---- list rows ----
 export function row({ title, meta, val, onclick, chevron = !!onclick, left, right, cls = '' }) {
   const kids = [left, h('div', { class: 'main' }, h('div', { class: 'title' }, title), meta ? h('div', { class: 'meta' }, meta) : null),
@@ -70,11 +99,52 @@ export function row({ title, meta, val, onclick, chevron = !!onclick, left, righ
 export const section = (title, ...kids) => h('div', { class: 'section' }, title ? h('h2', {}, title) : null, ...kids);
 export const list = (...rows) => h('div', { class: 'list' }, ...rows);
 
+// ---- swipe actions on a row (as in Mail): right and left reveal an action; past
+// the threshold a haptic says it will happen, and letting go does it.
+export function swipeable(rowEl, { right, left } = {}) {
+  const wrap = h('div', { class: 'swipe' },
+    right ? h('div', { class: 'sw-act sw-right', style: { background: right.color } }, icon(right.icon || 'check'), h('span', {}, right.label)) : null,
+    left ? h('div', { class: 'sw-act sw-left', style: { background: left.color } }, h('span', {}, left.label), icon(left.icon || 'minus')) : null,
+    rowEl);
+  const TH = 84;
+  let sx = 0, sy = 0, dx = 0, mode = null, armed = false;
+  rowEl.addEventListener('touchstart', e => { const t = e.touches[0]; sx = t.clientX; sy = t.clientY; dx = 0; mode = null; armed = false; rowEl.style.transition = 'none'; }, { passive: true });
+  rowEl.addEventListener('touchmove', e => {
+    const t = e.touches[0], mx = t.clientX - sx, my = t.clientY - sy;
+    if (!mode) { if (Math.abs(mx) > 10 && Math.abs(mx) > Math.abs(my) * 1.3) mode = 'x'; else if (Math.abs(my) > 10) mode = 'y'; }
+    if (mode !== 'x') return;
+    e.preventDefault();
+    dx = mx;
+    if ((dx > 0 && !right) || (dx < 0 && !left)) dx = dx / 6; // resist where there is no action
+    const over = Math.abs(dx) > TH && ((dx > 0 && right) || (dx < 0 && left));
+    if (over !== armed) { armed = over; haptic(over ? 'medium' : 'light'); }
+    wrap.classList.toggle('armed', armed);
+    wrap.dataset.dir = dx > 0 ? 'r' : 'l';
+    rowEl.style.transform = `translateX(${dx}px)`;
+  }, { passive: false });
+  const end = () => {
+    if (mode !== 'x') return;
+    rowEl.style.transition = '';
+    rowEl.style.transform = '';
+    wrap.classList.remove('armed');
+    rowEl.__swiped = Date.now();
+    if (armed) (dx > 0 ? right : left).action();
+  };
+  rowEl.addEventListener('touchend', end);
+  rowEl.addEventListener('touchcancel', end);
+  // A swipe is not a tap.
+  rowEl.addEventListener('click', e => { if (rowEl.__swiped && Date.now() - rowEl.__swiped < 400) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);
+  return wrap;
+}
+
 // ---- sheets (bottom sheets / dialogs) ----
 // Follows iOS sheets: a grabber, a visible close button, drag down to dismiss
 // (the sheet follows the finger and springs back if not pulled far enough),
 // focus kept inside while open, and the page behind does not scroll.
 const stack = [];
+// The iPhone app's tab bar sits above the page, so it slides away while something covers the page.
+let barHidden = false;
+export const nativeBar = hidden => { if (native && hidden !== barHidden) { barHidden = hidden; call('ui.tab', { hidden }).catch(() => {}); } };
 const SHEET_MS = 300;
 export function sheet(title, build, { onClose, wide, closeLabel = 'Done', tall = false } = {}) {
   let closed = false;
@@ -88,7 +158,7 @@ export function sheet(title, build, { onClose, wide, closeLabel = 'Done', tall =
     const done = () => ov.remove();
     if (reduceMotion()) done(); else setTimeout(done, SHEET_MS);
     document.removeEventListener('keydown', onKey);
-    if (!stack.length) document.documentElement.classList.remove('sheet-open');
+    if (!stack.length) { document.documentElement.classList.remove('sheet-open'); nativeBar(false); }
     onClose?.();
     prevFocus?.focus?.({ preventScroll: true });
   };
@@ -114,6 +184,7 @@ export function sheet(title, build, { onClose, wide, closeLabel = 'Done', tall =
   stack.push(api);
   document.body.append(ov);
   document.documentElement.classList.add('sheet-open');
+  nativeBar(true);
   document.addEventListener('keydown', onKey);
   const fill = () => { body.replaceChildren(); append(body, [build(api)]); };
   api.refresh = fill;
@@ -151,11 +222,13 @@ export function sheet(title, build, { onClose, wide, closeLabel = 'Done', tall =
   sh.addEventListener('pointercancel', endDrag);
   return api;
 }
+document.addEventListener('change', e => { if (e.target.matches?.('input[type=checkbox], select, input[type=range]')) haptic('selection'); });
+
 export const closeAllSheets = () => [...stack].reverse().forEach(s => s.close());
 
 export function confirmSheet(title, text, okLabel, onOk, danger = false) {
   sheet(title, s => h('div', {}, h('p', {}, text), h('div', { class: 'btn-row' },
-    h('button', { class: 'btn ' + (danger ? 'danger' : ''), type: 'button', onclick: () => { s.close(); onOk(); } }, okLabel),
+    h('button', { class: 'btn ' + (danger ? 'danger' : ''), type: 'button', onclick: () => { s.close(); if (danger) haptic('warning'); onOk(); } }, okLabel),
     h('button', { class: 'btn secondary', type: 'button', onclick: () => s.close() }, 'Cancel'))));
 }
 
@@ -165,7 +238,7 @@ let toastTimer;
 export function toast(text, { action, onAction, ms } = {}) {
   document.querySelector('.toast')?.remove();
   const t = h('div', { class: 'toast' + (action ? ' has-action' : ''), role: 'status' }, h('span', {}, text),
-    action ? h('button', { class: 'toast-btn', type: 'button', onclick: () => { clearTimeout(toastTimer); t.remove(); onAction?.(); } }, action) : null);
+    action ? h('button', { class: 'toast-btn', type: 'button', onclick: () => { clearTimeout(toastTimer); t.remove(); haptic('light'); onAction?.(); } }, action) : null);
   document.body.append(t);
   if (!reduceMotion()) t.animate([{ opacity: 0, transform: 'translate(-50%, 8px)' }, { opacity: 1, transform: 'translate(-50%, 0)' }], { duration: 180, easing: 'ease-out' });
   clearTimeout(toastTimer);
@@ -184,7 +257,8 @@ export function emptyState({ title, text, actions = [] }) {
 export function seg(options, value, onchange, label) {
   const wrap = h('div', { class: 'seg', role: 'group', 'aria-label': label || '' });
   for (const [v, text] of options) {
-    wrap.append(h('button', { type: 'button', 'aria-pressed': String(v === value), onclick: () => {
+    wrap.append(h('button', { type: 'button', 'aria-pressed': String(v === value), onclick: e => {
+      if (e.currentTarget.getAttribute('aria-pressed') !== 'true') haptic('selection');
       for (const b of wrap.children) b.setAttribute('aria-pressed', 'false');
       wrap.children[options.findIndex(o => o[0] === v)].setAttribute('aria-pressed', 'true');
       onchange(v);
@@ -196,6 +270,7 @@ export function chips(options, selected, onchange, { multi = true } = {}) {
   const sel = new Set(selected);
   const wrap = h('div', { class: 'chips' });
   const draw = () => wrap.replaceChildren(...options.map(([v, text]) => h('button', { class: 'chip', type: 'button', 'aria-pressed': String(sel.has(v)), onclick: () => {
+    if (multi || !sel.has(v)) haptic('selection');
     if (multi) sel.has(v) ? sel.delete(v) : sel.add(v); else { sel.clear(); sel.add(v); }
     draw(); onchange(multi ? [...sel] : v);
   } }, text)));
@@ -209,6 +284,23 @@ export function inputRow(label, input, meta) {
   return h('div', { class: 'row field' }, h('label', { class: 'title', for: id }, label), input, meta ? h('div', { class: 'meta hint' }, meta) : null);
 }
 export const input = (attrs) => h('input', attrs);
+
+// ---- small celebration: dots that burst out of an element ----
+const BURST = ['var(--accent, #ee7448)', '#2c9a52', '#1d6fe0', '#f2b705', '#e2477a'];
+export function burst(el, { n = 10, spread = 34, size = 6 } = {}) {
+  if (!el || reduceMotion()) return;
+  const r = el.getBoundingClientRect();
+  if (!r.width) return;
+  const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2 + Math.random() * 0.5, d = spread * (0.7 + Math.random() * 0.6);
+    const dot = h('i', { class: 'burst-dot', style: { left: cx + 'px', top: cy + 'px', width: size + 'px', height: size + 'px', background: BURST[i % BURST.length] } });
+    document.body.append(dot);
+    dot.animate([{ transform: 'translate(-50%, -50%) scale(1)', opacity: 1 },
+      { transform: `translate(calc(-50% + ${Math.cos(a) * d}px), calc(-50% + ${Math.sin(a) * d}px)) scale(.3)`, opacity: 0 }],
+      { duration: 520 + Math.random() * 180, easing: 'cubic-bezier(.15,.8,.3,1)' }).finished.then(() => dot.remove(), () => dot.remove());
+  }
+}
 
 // ---- animated number ----
 export function countUp(el, to, fmt = x => String(Math.round(x)), ms = 600) {
@@ -250,8 +342,8 @@ function drawIn(path) {
 const chartW = () => Math.max(340, Math.min(640, (document.querySelector('.app')?.clientWidth || 360) - 64));
 
 // Bars: data [{label, value, value2?, title?}], value2 drawn behind (e.g. planned).
-export function barChart(data, { height = 150, fmt = v => String(Math.round(v)), color = 'var(--navy)', color2 = 'var(--z1)', label } = {}) {
-  const W = chartW(), H = Math.round(height * W / 340 * 0.8 + height * 0.2), padB = 20, padT = 14;
+export function barChart(data, { height = 150, fmt = v => String(Math.round(v)), color = 'var(--navy)', color2 = 'var(--z1)', label, width, fullH } = {}) {
+  const W = width || chartW(), H = fullH || Math.round(height * W / 340 * 0.8 + height * 0.2), padB = 20, padT = 14;
   const max = Math.max(1, ...data.map(d => Math.max(d.value || 0, d.value2 || 0)));
   const svg = s('svg', { viewBox: `0 0 ${W} ${H}`, class: 'chart', role: 'img', 'aria-label': label || 'bar chart' });
   const bw = W / data.length;
@@ -267,13 +359,20 @@ export function barChart(data, { height = 150, fmt = v => String(Math.round(v)),
     if (data.length <= 16 || i % 2 === 0) { const tx = s('text', { x: i * bw + bw / 2, y: H - 5, 'text-anchor': 'middle' }); tx.textContent = d.label; svg.append(tx); }
   });
   const top = s('text', { x: 2, y: 10 }); top.textContent = fmt(max); svg.append(top);
-  return svg;
+  const host = h('div', { class: 'chart-host' }, svg);
+  scrubbable(host, (cx) => {
+    const r = svg.getBoundingClientRect(), k = r.width / W;
+    const i = Math.max(0, Math.min(data.length - 1, Math.floor((cx - r.left) / k / bw)));
+    const d = data[i];
+    return { key: i, x: (i * bw + bw / 2) * k, lines: [d.title || `${d.label}: ${fmt(d.value || 0)}`], hl: svg.querySelectorAll('rect')[i] };
+  });
+  return host;
 }
 
 // Lines: series [{points: [{x (number), y}], color, dash, width, fillBand: [{x, lo, hi}]}]
 // opts: xFmt, yFmt, invert (lower is better, e.g. race times), yMin, yMax, markers [{x, y, label}]
-export function lineChart(series, { height = 170, xFmt = String, yFmt = String, invert = false, yMin, yMax, markers = [], xTicks = 4, label, yNice } = {}) {
-  const W = chartW(), H = Math.round(height * W / 340 * 0.8 + height * 0.2), L = 44, R = 8, T = 10, B = 22;
+export function lineChart(series, { height = 170, xFmt = String, yFmt = String, invert = false, yMin, yMax, markers = [], xTicks = 4, label, yNice, tipX, width, fullH } = {}) {
+  const W = width || chartW(), H = fullH || Math.round(height * W / 340 * 0.8 + height * 0.2), L = 44, R = 8, T = 10, B = 22;
   const all = series.flatMap(se => [...se.points.map(p => p.y), ...(se.band || []).flatMap(b => [b.lo, b.hi])]).concat(markers.map(m => m.y)).filter(v => v != null && isFinite(v));
   const xs = series.flatMap(se => se.points.map(p => p.x)).concat(markers.map(m => m.x));
   if (!all.length || !xs.length) return h('div', { class: 'empty' }, 'Not enough data yet.');
@@ -323,7 +422,125 @@ export function lineChart(series, { height = 170, xFmt = String, yFmt = String, 
     if (m.label) { const t = s('title'); t.textContent = m.label; c.append(t); }
     svg.append(c);
   }
-  return svg;
+  // Hold (or hover) for the values under your finger.
+  const host = h('div', { class: 'chart-host' }, svg);
+  const lines = series.filter(se => !se.dotsOnly || series.length === 1).map(se => ({ se, pts: se.points.filter(p => p.y != null && isFinite(p.y)).sort((a, b) => a.x - b.x) })).filter(l => l.pts.length);
+  const near = (pts, x) => pts.reduce((a, p) => Math.abs(p.x - x) < Math.abs(a.x - x) ? p : a, pts[0]);
+  scrubbable(host, (cx) => {
+    if (!lines.length) return null;
+    const r = svg.getBoundingClientRect(), k = r.width / W;
+    const xv = x0 + ((cx - r.left) / k - L) / (W - L - R) * (x1 - x0);
+    const p0 = near(lines[0].pts, xv);
+    const out = [(tipX || xFmt)(p0.x)];
+    const dots = [];
+    for (const { se, pts } of lines) {
+      const p = near(pts, p0.x);
+      if (Math.abs(p.x - p0.x) > (x1 - x0) / Math.max(8, pts.length)) continue;
+      out.push((se.name ? se.name + ': ' : '') + (p.title || yFmt(p.y)));
+      dots.push({ x: X(p.x) * k, y: Y(p.y) * k, color: se.color || 'var(--navy)' });
+    }
+    const m = markers.find(m => Math.abs(m.x - p0.x) <= (x1 - x0) / 40);
+    if (m?.label) out.push(m.label);
+    return { key: p0.x, x: X(p0.x) * k, lines: out, dots };
+  });
+  return host;
+}
+
+// ---- touch details on charts ----
+// Hold a chart (or move the mouse over it) and a guide shows the value under the
+// finger, with a light tick each time it moves to another point. In full screen it
+// follows the finger straight away.
+let lastTouch = 0;
+export function scrubbable(host, pick, { immediate = false, onPick } = {}) {
+  host.classList.add('scrub-host');
+  host.__pick = pick;
+  const guide = h('div', { class: 'scrub-guide', hidden: true });
+  const bubble = h('div', { class: 'scrub-bubble', hidden: true, role: 'status' });
+  const dotsEl = h('div', { class: 'scrub-dots' });
+  host.append(guide, dotsEl, bubble);
+  let active = false, key, timer, hideT, sx = 0, sy = 0, hl = null;
+  const hide = () => { guide.hidden = bubble.hidden = true; dotsEl.replaceChildren(); hl?.classList.remove('scrub-hl'); hl = null; key = undefined; host.classList.remove('scrubbing'); };
+  const show = (cx, cy) => {
+    const r = pick(cx, cy);
+    if (!r) return;
+    if (r.key !== key) { key = r.key; haptic('selection'); }
+    host.classList.add('scrubbing');
+    const w = host.clientWidth;
+    if (r.x != null) { guide.hidden = false; guide.style.left = r.x + 'px'; } else guide.hidden = true;
+    if (hl !== r.hl) { hl?.classList.remove('scrub-hl'); hl = r.hl || null; hl?.classList.add('scrub-hl'); }
+    dotsEl.replaceChildren(...(r.dots || []).map(d => h('i', { style: { left: d.x + 'px', top: d.y + 'px', background: d.color } })));
+    bubble.replaceChildren(...r.lines.map((t, i) => h(i ? 'div' : 'b', {}, t)));
+    bubble.hidden = false;
+    const bx = r.x ?? (r.hlRect ? r.hlRect.left - host.getBoundingClientRect().left : w / 2);
+    bubble.style.left = Math.max(0, Math.min(w - bubble.offsetWidth, bx - bubble.offsetWidth / 2)) + 'px';
+    onPick?.(r);
+  };
+  const end = () => { clearTimeout(timer); if (active) { active = false; host.__scrubbed = Date.now(); } if (!immediate) { clearTimeout(hideT); hideT = setTimeout(hide, 1600); } };
+  host.addEventListener('touchstart', e => {
+    lastTouch = Date.now();
+    const t = e.touches[0]; sx = t.clientX; sy = t.clientY; clearTimeout(hideT);
+    if (immediate) { active = true; show(sx, sy); }
+    else timer = setTimeout(() => { active = true; haptic('light'); show(sx, sy); }, 260);
+  }, { passive: true });
+  host.addEventListener('touchmove', e => {
+    const t = e.touches[0];
+    if (active) { e.preventDefault(); show(t.clientX, t.clientY); }
+    else if (Math.hypot(t.clientX - sx, t.clientY - sy) > 8) clearTimeout(timer);
+  }, { passive: false });
+  host.addEventListener('touchend', end);
+  host.addEventListener('touchcancel', end);
+  host.addEventListener('contextmenu', e => e.preventDefault());
+  host.addEventListener('mousemove', e => { if (Date.now() - lastTouch > 800) show(e.clientX, e.clientY); });
+  host.addEventListener('mouseleave', () => { if (Date.now() - lastTouch > 800) hide(); });
+  return host;
+}
+
+// A chart that opens full screen when tapped (or with its expand button).
+// build({ width, fullH }) draws it; it's called again, bigger, for full screen.
+export function expandable(title, build, { note } = {}) {
+  const open = () => chartFull(title, build, { note });
+  const box = h('div', { class: 'chart-box' },
+    h('button', { class: 'chart-expand', type: 'button', 'aria-label': 'Full screen: ' + title, onclick: e => { e.stopPropagation(); open(); } }, icon('expand')),
+    build({}));
+  box.addEventListener('click', e => {
+    if (e.target.closest('button, a')) return;
+    const host = box.querySelector('.scrub-host');
+    if (host?.__scrubbed && Date.now() - host.__scrubbed < 500) return; // that was a hold, not a tap
+    open();
+  });
+  return box;
+}
+
+export function chartFull(title, build, { note } = {}) {
+  const detail = h('div', { class: 'cf-detail' }, h('span', { class: 'muted' }, 'Touch the chart and move along it.'));
+  const close = () => {
+    document.removeEventListener('keydown', onKey);
+    if (reduceMotion()) el.remove(); else el.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.97)' }], { duration: 180, easing: 'ease-in' }).finished.then(() => el.remove(), () => el.remove());
+    if (!stack.length) nativeBar(false);
+  };
+  const onKey = e => { if (e.key === 'Escape') close(); };
+  const width = Math.min(window.innerWidth - 24, 980);
+  const fullH = Math.round(Math.min(window.innerHeight * 0.55, width * 0.9));
+  const chart = build({ width, fullH, full: true });
+  const host = chart.classList?.contains('scrub-host') ? chart : chart.querySelector?.('.scrub-host');
+  const el = h('div', { class: 'chart-full', role: 'dialog', 'aria-modal': 'true', 'aria-label': title },
+    h('div', { class: 'cf-head' }, h('h2', {}, title), h('button', { class: 'btn plain', type: 'button', onclick: close }, 'Done')),
+    h('div', { class: 'cf-body' }, chart), detail, note ? h('p', { class: 'small muted cf-note' }, note) : null);
+  if (host && !host.__noImmediate) {
+    host.classList.add('immediate');
+    // Full screen: the finger scrubs straight away, and the values also show large below.
+    const fresh = host.cloneNode(false);
+    host.replaceWith(fresh);
+    while (host.firstChild) fresh.append(host.firstChild);
+    fresh.querySelectorAll('.scrub-guide, .scrub-bubble, .scrub-dots').forEach(x => x.remove());
+    scrubbable(fresh, fresh.__pick || host.__pick, { immediate: true, onPick: r => detail.replaceChildren(...r.lines.map((t, i) => h(i ? 'div' : 'b', {}, t))) });
+  }
+  document.body.append(el);
+  nativeBar(true);
+  haptic('soft');
+  document.addEventListener('keydown', onKey);
+  if (!reduceMotion()) el.animate([{ opacity: 0, transform: 'scale(.97)' }, { opacity: 1, transform: 'none' }], { duration: 240, easing: 'cubic-bezier(.2,.8,.2,1)' });
+  setTimeout(() => el.querySelector('.cf-head button').focus({ preventScroll: true }), 50);
 }
 
 // Horizontal stacked bar of zone seconds [z1..z5].

@@ -1,9 +1,9 @@
 import { get, update } from '../store.js';
-import { h, icon, row, section, list, sheet, toast } from '../ui.js';
+import { h, icon, row, section, list, sheet, toast, tile } from '../ui.js';
 import { sessionsOn, weekOf, allSessions, GOALS, SESSION_INFO, rebuildFrom, phaseName } from '../plan.js';
 import { readiness, hrZones } from '../science.js';
 import { zoneCheck, easyTooHard, runCountAdvice, raceGoals, projection } from '../analysis.js';
-import { openSession, partText, logRunSheet, checkinSheet, importSheet, typeName, isHard, downloadBackup, markSession, syncHealth } from './common.js';
+import { openSession, partText, logRunSheet, checkinSheet, importSheet, typeName, isHard, downloadBackup, markSession, syncHealth, justTicked } from './common.js';
 import { native } from '../native.js';
 import { startOnboarding } from './onboarding.js';
 import { QUICK } from '../ai.js';
@@ -44,7 +44,7 @@ export function render(root) {
   root.append(h('div', { style: { display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap', marginBottom: '12px' } },
     h('span', { class: 'pill ' + lvl[0] }, h('span', { class: 'dot' }), lvl[1]),
     rd.reasons.length ? h('span', { class: 'small muted' }, rd.reasons.join(' · ')) : null,
-    h('button', { class: 'btn plain', type: 'button', onclick: checkinSheet, style: { marginLeft: 'auto' } }, checked ? 'Edit check-in' : 'Daily check-in')));
+    h('button', { class: 'pill-btn' + (checked ? ' done' : ''), type: 'button', onclick: checkinSheet, style: { marginLeft: 'auto' } }, icon(checked ? 'check' : 'bolt'), checked ? 'Edit check-in' : 'Daily check-in')));
 
   // Today's sessions
   const todays = sessionsOn(st.plan, today);
@@ -97,7 +97,7 @@ export function render(root) {
       strip.append(h('button', { class: 'day' + (date === today ? ' today' : '') + (s0 ? ' k-' + kindOf(s0) : '') + (s0?.done ? ' is-done' : ''), type: 'button', 'aria-label': `${fmtDate(date, { day: true })}: ${s0 ? s0.title + (s0.done ? ', done' : '') : 'rest'}`, onclick: () => s0 ? openSession(s0.id) : null },
         h('div', { class: 'dn' }, DAY_NAMES[parseYmd(date).getDay()].slice(0, 1)),
         h('div', { class: 'dd' }, parseYmd(date).getDate()),
-        h('div', { class: 'mk' + (s0 && !s0.done && date < today && !s0.skipped ? ' miss' : '') }, mk)));
+        h('div', { class: 'mk' + (s0 && !s0.done && date < today && !s0.skipped ? ' miss' : '') + (s0 && s0.done && s0.id === justTicked ? ' just' : '') }, mk)));
     }
     const runs = wk.sessions.filter(s => !s.noRun);
     // Minutes done: the logged run's time where there is one, else the planned time.
@@ -121,21 +121,21 @@ export function render(root) {
   const g = st.goal, G = g && GOALS[g.type];
   if (G?.race && g.date && g.date >= today) {
     const rg = raceGoals(st, today);
-    cards.push(row({ title: `${G.label} in ${daysBetween(today, g.date)} days`, meta: rg ? `Projected ${fmtTime(rg.B)} (range ${fmtTime(rg.A)}–${fmtTime(rg.C)})${g.targetSec ? `, target ${fmtTime(g.targetSec)}` : ''}` : fmtDate(g.date, { day: true, year: true }), onclick: () => { location.hash = '#progress/race'; } }));
+    cards.push(row({ left: tile('trophy', 'orange'), title: `${G.label} in ${daysBetween(today, g.date)} days`, meta: rg ? `Projected ${fmtTime(rg.B)} (range ${fmtTime(rg.A)}–${fmtTime(rg.C)})${g.targetSec ? `, target ${fmtTime(g.targetSec)}` : ''}` : fmtDate(g.date, { day: true, year: true }), onclick: () => { location.hash = '#progress/race'; } }));
   }
   const zc = zoneCheck(st);
-  if (zc?.needsFix && zc.issues.length) cards.push(row({ title: 'Your heart-rate zones look too low', meta: zc.issues[0] + ` Suggested max: ${zc.suggestedMax}.`, left: h('span', { class: 'badge warn' }, '!'), onclick: () => { location.hash = '#progress/health'; } }));
+  if (zc?.needsFix && zc.issues.length) cards.push(row({ left: tile('heart', 'red'), title: 'Your heart-rate zones look too low', meta: zc.issues[0] + ` Suggested max: ${zc.suggestedMax}.`, onclick: () => { location.hash = '#progress/health'; } }));
   const eh = easyTooHard(st, 28, today);
-  if (eh && eh.over / eh.total >= 0.4 && eh.total >= 3) cards.push(row({ title: 'Easy runs are too hard', meta: `${eh.over} of your last ${eh.total} easy runs averaged above zone 2 (${eh.cut} bpm). Slow down: easy runs build the base.`, left: h('span', { class: 'badge warn' }, '!') }));
+  if (eh && eh.over / eh.total >= 0.4 && eh.total >= 3) cards.push(row({ left: tile('heart', 'red'), title: 'Easy runs are too hard', meta: `${eh.over} of your last ${eh.total} easy runs averaged above zone 2 (${eh.cut} bpm). Slow down: easy runs build the base.` }));
   const rc = runCountAdvice(st, today);
-  if (rc?.action === 'add') cards.push(row({ title: 'Ready for one more run a week', meta: rc.why, onclick: () => addRunDaySheet() }));
-  if (rc?.action === 'drop') cards.push(row({ title: 'Ease off this week', meta: rc.why, left: h('span', { class: 'badge warn' }, '!') }));
+  if (rc?.action === 'add') cards.push(row({ left: tile('plus', 'green'), title: 'Ready for one more run a week', meta: rc.why, onclick: () => addRunDaySheet() }));
+  if (rc?.action === 'drop') cards.push(row({ left: tile('moon', 'indigo'), title: 'Ease off this week', meta: rc.why }));
   const pr = projection(st, { weeks: 26 });
   const lastTest = pr?.tests[pr.tests.length - 1];
-  if (lastTest && daysBetween(lastTest.run.date, today) <= 21) cards.push(row({ title: `Last test: ${lastTest.status}`, meta: `Worth a ${fmtTime(lastTest.equiv)} 5K; the projection expected ${fmtTime(lastTest.expected)}.`, onclick: () => { location.hash = '#progress/race'; } }));
+  if (lastTest && daysBetween(lastTest.run.date, today) <= 21) cards.push(row({ left: tile('bolt', 'orange'), title: `Last test: ${lastTest.status}`, meta: `Worth a ${fmtTime(lastTest.equiv)} 5K; the projection expected ${fmtTime(lastTest.expected)}.`, onclick: () => { location.hash = '#progress/race'; } }));
   const missed = allSessions(st.plan).filter(s => !s.noRun && !s.done && !s.skipped && s.date < today && daysBetween(s.date, today) <= 14);
-  if (missed.length >= 3 && !st.plan.custom) cards.push(row({ title: `${missed.length} runs missed in 2 weeks`, meta: 'Rebuild the plan from this week so the long run restarts from what you have actually done.', onclick: () => rebuildSheet() }));
-  if (st.runs.length && (!st.profile.lastBackup || daysBetween(st.profile.lastBackup, today) > (native ? 30 : 14)) && !(native && !st.profile.lastBackup && st.plan && daysBetween(st.plan.start, today) < 14)) cards.push(row({ title: 'Back up your data', meta: native ? 'Your data lives only in this app on this iPhone. Save a copy to Files now and then.' : 'Everything lives in this browser only. Save a backup file now and then.', onclick: downloadBackup }));
+  if (missed.length >= 3 && !st.plan.custom) cards.push(row({ left: tile('x', 'gray'), title: `${missed.length} runs missed in 2 weeks`, meta: 'Rebuild the plan from this week so the long run restarts from what you have actually done.', onclick: () => rebuildSheet() }));
+  if (st.runs.length && (!st.profile.lastBackup || daysBetween(st.profile.lastBackup, today) > (native ? 30 : 14)) && !(native && !st.profile.lastBackup && st.plan && daysBetween(st.plan.start, today) < 14)) cards.push(row({ left: tile('import', 'blue'), title: 'Back up your data', meta: native ? 'Your data lives only in this app on this iPhone. Save a copy to Files now and then.' : 'Everything lives in this browser only. Save a backup file now and then.', onclick: downloadBackup }));
   // At most three: the app should point things out, not pile them up.
   if (cards.length) root.append(section('From your data', list(...cards.slice(0, 3))));
 

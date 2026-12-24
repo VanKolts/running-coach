@@ -1,9 +1,9 @@
 // Router and tab bar. Each view module exports render(root, params).
 
 import { get, onChange } from './store.js';
-import { h, icon, enter, closeAllSheets } from './ui.js';
+import { h, icon, enter, closeAllSheets, burst } from './ui.js';
 import { applyTheme } from './theme.js';
-import { native, syncWatch, sendSnapshot } from './native.js';
+import { native, call, syncWatch, sendSnapshot } from './native.js';
 import { syncHealth } from './views/common.js';
 applyTheme();
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyTheme);
@@ -48,6 +48,7 @@ export function render({ animate = false } = {}) {
   }
   if (animate) enter(root);
   window.scrollTo(0, y);
+  if (native && name !== lastName) call('ui.tab', { tab: TABS.some(t => t[0] === name) ? name : (EXTRA[name] ? null : 'today') }).catch(() => {});
   lastName = name;
   watchTitle();
 }
@@ -93,6 +94,7 @@ if (native) {
 document.addEventListener('week-complete', () => setTimeout(() => {
   const c = document.querySelector('.week-card'); if (!c) return;
   c.classList.remove('celebrate'); void c.offsetWidth; c.classList.add('celebrate');
+  burst(c.querySelector('.ring-wrap'), { n: 18, spread: 80, size: 7 });
 }, 60));
 
 // Offline: cache the app so it opens without signal (network first, so updates still arrive).

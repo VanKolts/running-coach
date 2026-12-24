@@ -2,7 +2,7 @@
 // the log-a-run form, imports and the daily check-in.
 
 import { get, update, addRuns, addMetrics, latestMetric, importJSON, exportJSON } from '../store.js';
-import { h, icon, row, section, list, sheet, toast, seg, chips, inputRow, zoneBar, lineChart, confirmSheet, countUp, md } from '../ui.js';
+import { h, icon, row, section, list, sheet, toast, seg, chips, inputRow, zoneBar, lineChart, confirmSheet, countUp, md, burst, expandable } from '../ui.js';
 import { stageBar, shareRun } from './widgets.js';
 import { paces, hrZones, zoneOf, zoneSeconds, vdotFromRace, predictTime, spikeFor, spikeLabel, efficiencyFactor, decoupling, PACE_NAMES } from '../science.js';
 import { SESSION_INFO, GOALS, findSession, sessionsOn, autoLink, HARD_TYPES, phaseName } from '../plan.js';
@@ -81,12 +81,17 @@ function strengthBlock(session, st) {
 // ---------- ticking sessions, with undo ----------
 // Reversible actions get an Undo, not a confirm step. The message says where the
 // week stands, which is the feedback that matters (not points or confetti).
+// The session just ticked: views draw its tick with a pop, and it gets a small burst.
+export let justTicked = null;
 export function markSession(id, patch) {
   const f0 = findSession(get().plan, id);
   if (!f0) return;
   const before = { done: !!f0.session.done, skipped: !!f0.session.skipped };
+  justTicked = patch.done ? id : null;
   update(() => Object.assign(f0.session, patch));
   haptic(patch.done ? 'success' : 'light');
+  if (patch.done) setTimeout(() => { document.querySelectorAll('.just').forEach(el => burst(el, { n: 9, spread: 28, size: 5 })); }, 40);
+  setTimeout(() => { if (justTicked === id) justTicked = null; }, 1200);
   const f = findSession(get().plan, id);
   const runs = f.week.sessions.filter(x => !x.noRun);
   const n = runs.filter(x => x.done).length;
@@ -94,7 +99,7 @@ export function markSession(id, patch) {
     ? (f.session.noRun ? 'Done' : n === runs.length ? `Week ${f.week.n} complete: all ${n} runs` : `Done · ${n} of ${runs.length} runs this week`)
     : patch.skipped ? 'Skipped. The plan carries on as normal.' : patch.skipped === false ? 'Back in the plan' : 'Marked not done';
   toast(msg, { action: 'Undo', onAction: () => { const g = findSession(get().plan, id); if (g) update(() => Object.assign(g.session, before)); } });
-  if (patch.done && n === runs.length && !f.session.noRun) document.dispatchEvent(new CustomEvent('week-complete', { detail: f.week.n }));
+  if (patch.done && n === runs.length && !f.session.noRun) { document.dispatchEvent(new CustomEvent('week-complete', { detail: f.week.n })); setTimeout(() => haptic('heavy'), 180); }
 }
 
 // ---------- the session sheet ----------
@@ -196,9 +201,9 @@ export function openRun(id) {
         const a = r.samples[i - 5], b = r.samples[i];
         if (a.d != null && b.d != null && b.t > a.t && b.d > a.d) speed.push({ x: b.t / 60, y: (b.t - a.t) / ((b.d - a.d) / 1000) });
       }
-      if (hrPts.length > 5) kids.push(section('Heart rate over the run', h('div', { class: 'card' }, lineChart([{ points: hrPts }], { xFmt: v => Math.round(v) + "'", yFmt: v => Math.round(v), label: 'heart rate over time' }))));
+      if (hrPts.length > 5) kids.push(section('Heart rate over the run', h('div', { class: 'card' }, expandable('Heart rate over the run', o => lineChart([{ points: hrPts }], { xFmt: v => Math.round(v) + "'", tipX: v => `${Math.floor(v)}:${String(Math.round((v % 1) * 60)).padStart(2, '0')} in`, yFmt: v => Math.round(v) + ' bpm', label: 'heart rate over time', ...o })))));
       const sm = speed.filter(p => p.y > 120 && p.y < 900);
-      if (sm.length > 5) kids.push(section('Pace over the run', h('div', { class: 'card' }, lineChart([{ points: sm, color: 'var(--z4)' }], { invert: true, xFmt: v => Math.round(v) + "'", yFmt: v => fmtTime(v), yNice: [5, 10, 15, 30, 60, 120], label: 'pace over time' }))));
+      if (sm.length > 5) kids.push(section('Pace over the run', h('div', { class: 'card' }, expandable('Pace over the run', o => lineChart([{ points: sm, color: 'var(--z4)' }], { invert: true, xFmt: v => Math.round(v) + "'", tipX: v => `${Math.floor(v)}:${String(Math.round((v % 1) * 60)).padStart(2, '0')} in`, yFmt: v => fmtTime(v) + '/km', yNice: [5, 10, 15, 30, 60, 120], label: 'pace over time', ...o })))));
     }
 
     if (r.splits?.length) {
@@ -326,12 +331,36 @@ export function logRunSheet(pre = {}) {
           msg = afterNewRun(x, run);
         });
         s.close();
-        toast(msg || (editing ? 'Run updated' : 'Run logged'));
+        if (!maybePB(msg, f.date)) { haptic('success'); toast(msg || (editing ? 'Run updated' : 'Run logged')); }
       } }, editing ? 'Save' : 'Log run')));
   });
 }
 
 // After a run is added: update paces from a time trial or race if it shows more fitness.
+// A test or race that moves your paces up gets its own moment: the result, the new
+// paces, a burst and a strong haptic. Returns true if it was shown.
+export function maybePB(msg, date) {
+  const m = /^Paces updated: VDOT ([\d.]+) → ([\d.]+)/.exec(msg || '');
+  if (!m || +m[2] <= +m[1]) return false;
+  const st = get(), p = paces(+m[2]), old = paces(+m[1]);
+  const from = st.profile?.vdotFrom || '';
+  sheet('New best', s => {
+    const card = h('div', { class: 'pb-card' },
+      h('div', { class: 'pb-trophy' }, icon('trophy')),
+      h('div', { class: 'pb-title' }, from.replace(/ on .*$/, '')),
+      h('div', { class: 'pb-sub' }, `${fmtDate(date, { day: true })} · your fastest yet`),
+      h('div', { class: 'pb-vdot' }, h('span', {}, 'Fitness'), h('b', {}, `${(+m[1]).toFixed(1)} → ${(+m[2]).toFixed(1)}`)));
+    setTimeout(() => burst(card.querySelector('.pb-trophy'), { n: 22, spread: 110, size: 8 }), 260);
+    return h('div', {}, card,
+      section('Your new paces', list(
+        row({ title: 'Easy', val: `${fmtPace(p.E[1], false)}–${fmtPace(p.E[0])}` }),
+        ...['T', 'I', 'R'].map(k => row({ title: PACE_NAMES[k], val: fmtPace(p[k]), meta: `was ${fmtPace(old[k])}` })))),
+      h('p', { class: 'small muted' }, 'The next sessions and the Watch workouts use these from now on.'));
+  });
+  haptic('success'); setTimeout(() => haptic('heavy'), 260);
+  return true;
+}
+
 export function afterNewRun(x, run) {
   if ((run.kind === 'race' || run.kind === 'time trial') && run.distance >= 1500 && run.duration) {
     const v = vdotFromRace(run.distance, run.duration);
@@ -368,20 +397,21 @@ export function syncHealth({ quiet = false, onProgress } = {}) {
       const res = await healthSync({ since, metricsSince: lastMetric ? addDays(lastMetric, -3) : null, onProgress });
       const about = await call('health.profile').catch(() => ({}));
       const runs = res.workouts.map(runFromHealthKit);
-      let added = [], m = 0, linked = 0;
+      let added = [], m = 0, linked = 0, pb = null;
       update(x => {
         added = addRuns(runs); m = addMetrics(res.metrics);
-        for (const r of added) { if (!r.sessionId && autoLink(x.plan, r)) linked++; afterNewRun(x, r); }
+        for (const r of added) { if (!r.sessionId && autoLink(x.plan, r)) linked++; const m = afterNewRun(x, r); if (/^Paces updated/.test(m || '')) pb = { m, date: r.date }; }
         x.health = { ...(x.health || {}), ...about };
         refreshProfile(x, x.health);
         x.sync = { ...(x.sync || {}), health: new Date().toISOString() };
       });
-      if (added.length) { haptic('success'); toast(`${added.length} new run${added.length === 1 ? '' : 's'} from Apple Health${linked ? `, ${linked} ticked off` : ''}`); }
+      if (pb && maybePB(pb.m, pb.date)) { /* the PB card says it all */ }
+      else if (added.length) { haptic('success'); toast(`${added.length} new run${added.length === 1 ? '' : 's'} from Apple Health${linked ? `, ${linked} ticked off` : ''}`); }
       else if (!quiet) toast(m ? `Up to date · ${m} new health values` : 'Up to date');
       return { added: added.length, metrics: m, linked };
     } catch (e) {
       console.error(e);
-      if (!quiet) toast('Apple Health: ' + e.message);
+      if (!quiet) { haptic('error'); toast('Apple Health: ' + e.message); }
       return null;
     } finally { syncing = null; }
   })();
@@ -548,7 +578,7 @@ export function checkinSheet() {
         x.checkins.push({ id: f.id, date: today, sleep: f.sleep, legs: f.legs, stress: f.stress, note: f.note });
         if (f.spot && f.where.trim()) x.niggles.push({ id: uuid(), date: today, where: f.where.trim(), pain: f.pain, note: f.note, resolved: false });
       });
-      s.close(); toast('Check-in saved');
+      s.close(); haptic('success'); toast('Check-in saved');
     } }, 'Save'))));
 }
 

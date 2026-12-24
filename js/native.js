@@ -20,7 +20,14 @@ export function call(cmd, data = {}) {
 }
 
 // ---------- small conveniences ----------
-export const haptic = (style = 'light') => { if (native) call('haptic', { style }).catch(() => {}); };
+// Haptics, used sparingly: a result (tick, sync, error), a choice changing, or a
+// chart point under the finger. Never on plain taps or navigation.
+let lastSel = 0;
+export const haptic = (style = 'light') => {
+  if (!native) return;
+  if (style === 'selection') { const t = performance.now(); if (t - lastSel < 35) return; lastSel = t; }
+  call('haptic', { style }).catch(() => {});
+};
 
 export async function shareFile(name, mime, text) {
   return call('share.file', { name, mime, text });

@@ -2,7 +2,7 @@
 // with its structure bar, the weekly track ring, race-bib milestones and the
 // consistency map. All drawn from the user's own data.
 
-import { h, countUp } from '../ui.js';
+import { h, countUp, scrubbable } from '../ui.js';
 import { SESSION_INFO, HARD_TYPES } from '../plan.js';
 import { ymd, fmtDate, fmtTime, addDays, daysBetween, mondayOf, parseYmd, DAY_NAMES, MONTHS } from '../util.js';
 import { native, shareImage } from '../native.js';
@@ -88,6 +88,7 @@ export function trackRing(done, planned, { size = 148, complete = false } = {}) 
   const k = planned > 0 ? Math.min(1, done / planned) : 0;
   const el = svg('svg', { viewBox: `0 0 ${W} ${H}`, class: 'track-ring' + (complete ? ' complete' : ''), role: 'img', 'aria-label': `${Math.round(done)} of ${Math.round(planned)} minutes this week` });
   el.append(svg('path', { d: path(0), class: 'tr-base', 'stroke-width': sw, fill: 'none' }));
+  el.append(svg('path', { d: path(sw * 0.7), class: 'tr-infield', stroke: 'none' }));
   el.append(svg('path', { d: path(sw * 1.25), class: 'tr-lane', fill: 'none' }));
   const prog = svg('path', { d: path(0), class: 'tr-prog', 'stroke-width': sw, fill: 'none', pathLength: 100, 'stroke-dasharray': `${k * 100} 100`, 'stroke-linecap': 'round' });
   if (k > 0) el.append(prog);
@@ -155,9 +156,9 @@ export function weekStreak(runs, today = ymd()) {
   return { best, current: cur };
 }
 
-export function consistencyMap(runs, { weeks = 52, today = ymd() } = {}) {
-  const mins = new Map();
-  for (const r of runs) mins.set(r.date, (mins.get(r.date) || 0) + r.duration / 60);
+export function consistencyMap(runs, { weeks = 52, today = ymd(), cell } = {}) {
+  const mins = new Map(), byDay = new Map();
+  for (const r of runs) { mins.set(r.date, (mins.get(r.date) || 0) + r.duration / 60); byDay.set(r.date, [...(byDay.get(r.date) || []), r]); }
   const start = addDays(mondayOf(today), -7 * (weeks - 1));
   const grid = h('div', { class: 'cmap', style: { gridTemplateColumns: `repeat(${weeks}, var(--cell))` }, role: 'img', 'aria-label': `Runs by day, last ${weeks} weeks` });
   const months = h('div', { class: 'cmap-months', style: { gridTemplateColumns: `repeat(${weeks}, var(--cell))` }, 'aria-hidden': 'true' });
@@ -171,14 +172,26 @@ export function consistencyMap(runs, { weeks = 52, today = ymd() } = {}) {
       const date = addDays(mon, d);
       const m = mins.get(date) || 0;
       const lv = date > today ? 'f' : m === 0 ? 0 : m < 25 ? 1 : m < 40 ? 2 : m < 60 ? 3 : 4;
-      grid.append(h('i', { class: 'l' + lv + (date === today ? ' now' : ''), style: { gridColumn: String(w + 1), gridRow: String(d + 1) }, title: m ? `${fmtDate(date, { day: true })}: ${Math.round(m)} min` : null }));
+      const rs = byDay.get(date) || [];
+      const km = rs.reduce((a, r) => a + (r.distance || 0), 0) / 1000;
+      const tip = date > today ? '' : rs.length ? `${Math.round(m)} min${km ? ` · ${km.toFixed(1)} km` : ''}${rs.length > 1 ? ` · ${rs.length} runs` : ''}` : 'No run';
+      grid.append(h('i', { class: 'l' + lv + (date === today ? ' now' : ''), style: { gridColumn: String(w + 1), gridRow: String(d + 1) }, 'data-date': date, 'data-tip': tip, title: m ? `${fmtDate(date, { day: true })}: ${Math.round(m)} min` : null }));
     }
   }
   const inner = h('div', { class: 'cmap-inner' }, months, grid);
-  const wrap = h('div', { class: 'cmap-scroll', tabindex: '0', 'aria-label': 'consistency map, scroll for earlier weeks' }, inner);
-  const days = h('div', { class: 'cmap-days', 'aria-hidden': 'true' }, h('span'), ...['M', '', 'W', '', 'F', '', 'S'].map(d => h('span', {}, d)));
+  const wrap = h('div', { class: 'cmap-scroll', tabindex: '0', 'aria-label': 'consistency map, scroll for earlier weeks', style: cell ? { '--cell': cell + 'px' } : null }, inner);
+  const days = h('div', { class: 'cmap-days', 'aria-hidden': 'true', style: cell ? { gridTemplateRows: `15px repeat(7, ${cell}px)` } : null }, h('span'), ...['M', '', 'W', '', 'F', '', 'S'].map(d => h('span', { style: cell ? { lineHeight: cell + 'px' } : null }, d)));
   requestAnimationFrame(() => { wrap.scrollLeft = wrap.scrollWidth; });
-  return h('div', { class: 'cmap-row' }, days, wrap);
+  const host = h('div', { class: 'cmap-row' }, days, wrap);
+  // Hold a day to see it (the map still scrolls sideways with a normal swipe).
+  scrubbable(host, (cx, cy) => {
+    const el = document.elementFromPoint(cx, cy);
+    if (!el?.dataset?.date || !el.dataset.tip) return null;
+    const r = el.getBoundingClientRect(), hr = host.getBoundingClientRect();
+    return { key: el.dataset.date, x: r.left - hr.left + r.width / 2, lines: [fmtDate(el.dataset.date, { day: true, year: true }), el.dataset.tip], hl: el };
+  });
+  host.__noImmediate = true;
+  return host;
 }
 
 // ---- a highlight tile with an animated number ----
