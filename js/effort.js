@@ -85,6 +85,7 @@ export function weeklyEffort(st, n = 12, today = ymd()) {
     const w = (st.plan?.weeks || []).find(x => x.monday === mon);
     const strength = w ? w.sessions.filter(s => s.noRun && s.type === 'strength' && s.done).length : 0;
     pts += strength * STRENGTH_POINTS;
+    pts += (st.cross || []).filter(c => c.date >= mon && c.date <= sun && c.date <= today).reduce((a, c) => a + (c.pts || 0), 0);
     const planned = w ? w.sessions.reduce((a, s) => a + plannedEffort(s), 0) : null;
     out.push({ mon, pts: Math.round(pts), runs: runs.length, planned });
   }
@@ -96,7 +97,8 @@ export function effortVerdict(st, today = ymd()) {
   const weeks = weeklyEffort(st, 5, today);
   const cur = weeks[weeks.length - 1], prev = weeks.slice(0, 4).filter(w => w.runs > 0);
   // The last 7 days, so a Monday doesn't always look light.
-  const last7 = st.runs.filter(r => daysBetween(r.date, today) >= 0 && daysBetween(r.date, today) < 7).reduce((a, r) => a + runEffort(r, st.profile).pts, 0);
+  const last7 = st.runs.filter(r => daysBetween(r.date, today) >= 0 && daysBetween(r.date, today) < 7).reduce((a, r) => a + runEffort(r, st.profile).pts, 0)
+    + (st.cross || []).filter(c => daysBetween(c.date, today) >= 0 && daysBetween(c.date, today) < 7).reduce((a, c) => a + (c.pts || 0), 0);
   if (prev.length < 2) return { cur, last7: Math.round(last7), base: null, ratio: null, level: 'new' };
   const base = mean(prev.map(w => w.pts));
   const ratio = base ? last7 / base : null;

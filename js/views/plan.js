@@ -14,6 +14,9 @@ import { ymd, fmtDate, fmtTime, fmtPace, fmtMins, fmtKm, DAY_NAMES, parseYmd, ad
 const open = new Set(); // expanded weeks, kept across re-renders
 const openGroups = new Set(); // expanded phase groups
 
+import { isOn } from '../features.js';
+import { skipSheet, weekModesSheet, reviewSheet, changesSection } from './review.js';
+
 export function render(root) {
   const st = get();
   const today = ymd();
@@ -66,7 +69,7 @@ export function render(root) {
       const r = row({ title: s.title, meta: `${DAY_NAMES[parseYmd(s.date).getDay()]} ${parseYmd(s.date).getDate()}${state ? ' · ' + state : s.mins && !/\d\s*min/.test(s.title) && !s.noRun ? ' · ' + Math.round(s.mins) + ' min' : ''}`, left: toggle, right: isHard(s) ? h('span', { class: 'badge hard' }, 'Q') : null, onclick: () => openSession(s.id), cls: s.date === today ? 'is-today' : '' });
       body.append(s.noRun ? r : swipeable(r, {
         right: auto ? null : { label: s.done ? 'Not done' : 'Done', icon: s.done ? 'x' : 'check', color: s.done ? '#7b8494' : '#2c9a52', action: () => markSession(s.id, s.done ? { done: false } : { done: true, skipped: false }) },
-        left: s.done ? null : { label: s.skipped ? 'Back in' : 'Skip', icon: s.skipped ? 'plus' : 'minus', color: s.skipped ? '#1d6fe0' : '#ef7d22', action: () => markSession(s.id, s.skipped ? { skipped: false } : { skipped: true, done: false }) },
+        left: s.done ? null : { label: s.skipped ? 'Back in' : 'Skip', icon: s.skipped ? 'plus' : 'minus', color: s.skipped ? '#1d6fe0' : '#ef7d22', action: () => s.skipped ? markSession(s.id, { skipped: false }) : isOn('reasons') ? skipSheet(s.id) : markSession(s.id, { skipped: true, done: false }) },
       }));
     }
     const head = h('button', { class: 'week-head' + (w === cur ? ' current' : ''), type: 'button', 'aria-expanded': String(isOpen), onclick: () => {
@@ -121,6 +124,8 @@ export function render(root) {
     wl.append(head, body);
   }
   root.append(wl);
+  const ch = changesSection(st);
+  if (ch) root.append(ch);
 }
 
 function ttMeta(st) {
@@ -155,6 +160,8 @@ function optionsSheet(st) {
       P.custom ? row({ left: tile('import', 'teal'), title: 'Load an updated plan', meta: 'Runs since it starts are ticked off again.', onclick: () => { s.close(); loadPlanSheet(); } })
         : row({ left: tile('sync', 'blue'), title: 'Rebuild from this week', meta: 'After missed runs or illness. Past weeks stay.', onclick: () => { s.close(); rebuildSheet(); } }),
       row({ left: tile('heart', 'red'), title: 'Feeling ill', meta: 'Pause runs for a few days; your streak is kept', onclick: () => { s.close(); illSheet(); } }),
+      isOn('busy') || isOn('modes') ? row({ left: tile('timer', 'orange'), title: 'Busy, travel or treadmill', meta: 'Shorter runs for exam weeks, any three runs when away', onclick: () => { s.close(); weekModesSheet(); } }) : null,
+      isOn('loop') ? row({ left: tile('star', 'blue'), title: 'Week review', meta: 'Last week\u2019s goal, how it felt, this week\u2019s goal and changes', onclick: () => { s.close(); reviewSheet(); } }) : null,
       row({ left: tile('trophy', 'orange'), title: 'Time trials', meta: ttMeta(st), onclick: () => { s.close(); ttSheet(); } }),
       row({ left: tile('plus', 'green'), title: 'Make a new plan', meta: 'New goal, race or days. Your runs stay.', onclick: () => { s.close(); confirmSheet('Make a new plan?', 'The current plan and its ticks are replaced. Your logged runs stay.', 'Continue', () => startOnboarding({ planOnly: true })); } }),
       P.custom ? null : row({ left: tile('import', 'teal'), title: 'Load my own plan', meta: 'A plan file you already follow.', onclick: () => { s.close(); loadPlanSheet(); } })))));

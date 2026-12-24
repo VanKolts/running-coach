@@ -8,20 +8,47 @@
 
 const URL_ = 'https://api.open-meteo.com/v1/forecast?latitude=51.51&longitude=-0.13'
   + '&hourly=temperature_2m,apparent_temperature,precipitation_probability,wind_speed_10m,weather_code'
-  + '&timezone=Europe%2FLondon&forecast_days=3';
+  + '&daily=sunrise,sunset&timezone=Europe%2FLondon&forecast_days=7';
+// Air quality from the same provider and the same fixed point (European AQI).
+const AQ_URL = 'https://air-quality-api.open-meteo.com/v1/air-quality?latitude=51.51&longitude=-0.13&hourly=european_aqi&timezone=Europe%2FLondon&forecast_days=3';
 const KEY = 'rc-wx', TTL = 3600e3;
+let sun = {};
 
 export async function forecast() {
   try {
     const c = JSON.parse(localStorage.getItem(KEY) || 'null');
-    if (c && Date.now() - c.at < TTL) return c.data;
+    if (c && Date.now() - c.at < TTL && c.sun) { sun = c.sun; return c.data; }
   } catch {}
   const r = await fetch(URL_, { credentials: 'omit', referrerPolicy: 'no-referrer' });
   if (!r.ok) throw new Error('weather ' + r.status);
   const j = await r.json();
   const data = j.hourly.time.map((t, i) => ({ t, temp: j.hourly.temperature_2m[i], feels: j.hourly.apparent_temperature[i], rain: j.hourly.precipitation_probability[i], wind: j.hourly.wind_speed_10m[i], code: j.hourly.weather_code[i] }));
-  try { localStorage.setItem(KEY, JSON.stringify({ at: Date.now(), data })); } catch {}
+  sun = {};
+  (j.daily?.time || []).forEach((d, i) => { sun[d] = { rise: j.daily.sunrise[i].slice(11, 16), set: j.daily.sunset[i].slice(11, 16) }; });
+  try { localStorage.setItem(KEY, JSON.stringify({ at: Date.now(), data, sun })); } catch {}
   return data;
+}
+
+/** Sunrise and sunset ("HH:MM") for a date, once the forecast has been read. */
+export const sunTimes = date => sun[date] || null;
+
+/** European AQI by hour ({ 'YYYY-MM-DDTHH:00': aqi }), cached for an hour. */
+export async function airQuality() {
+  try { const c = JSON.parse(localStorage.getItem('rc-aq') || 'null'); if (c && Date.now() - c.at < TTL) return c.data; } catch {}
+  const r = await fetch(AQ_URL, { credentials: 'omit', referrerPolicy: 'no-referrer' });
+  if (!r.ok) throw new Error('air ' + r.status);
+  const j = await r.json();
+  const data = Object.fromEntries(j.hourly.time.map((t, i) => [t, j.hourly.european_aqi[i]]));
+  try { localStorage.setItem('rc-aq', JSON.stringify({ at: Date.now(), data })); } catch {}
+  return data;
+}
+export const aqiWord = v => v == null ? null : v <= 20 ? 'good' : v <= 40 ? 'fair' : v <= 60 ? 'moderate' : v <= 80 ? 'poor' : v <= 100 ? 'very poor' : 'extremely poor';
+
+/** The week ahead: the driest morning for the long run. */
+export function driestDay(data, dates) {
+  const score = d => { const hrs = data.filter(x => x.t.slice(0, 10) === d && +x.t.slice(11, 13) >= 8 && +x.t.slice(11, 13) < 12); return hrs.length ? { d, rain: Math.max(...hrs.map(x => x.rain ?? 0)), wind: Math.max(...hrs.map(x => x.wind ?? 0)) } : null; };
+  const xs = dates.map(score).filter(Boolean);
+  return xs.length ? xs.sort((a, b) => a.rain - b.rain || a.wind - b.wind)[0] : null;
 }
 
 // The hours a run is likely: from now (today) or the morning (another day), 2 hours.

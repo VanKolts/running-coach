@@ -12,9 +12,14 @@ import { ttSheet } from './plan.js';
 import { trackRing, kindOf, stageBar } from './widgets.js';
 import { rateRow, rateSheet, unrated } from './effort.js';
 import { startWorkout } from './workout.js';
-import { forecast, runWindow, advice } from '../weather.js';
+import { forecast, runWindow, advice, sunTimes, airQuality, aqiWord } from '../weather.js';
+import { heatAdjust } from '../guards.js';
 import { ymd, fmtDate, addDays, daysBetween, DAY_NAMES, fmtTime, parseYmd, mondayOf, MONTHS } from '../util.js';
 import { recapSheet } from './progress.js';
+import { safetyCards, splitLine, calm, wordsOnly } from './safety.js';
+import { isOn } from '../features.js';
+import { reviewSheet, backupRow, crossSheet, feedbackLine } from './review.js';
+import { readinessSplit } from '../guards.js';
 
 export function maybeOnboard() { if (!get().profile) startOnboarding(); }
 
@@ -69,9 +74,12 @@ export function render(root) {
     root.append(h('div', { class: 'list', style: { marginBottom: '12px' } }, row({ left: tile('star', 'orange'), title: `Your ${parseYmd(prevYm + '-01').toLocaleDateString('en-GB', { month: 'long' })} in running`, meta: 'The month in numbers', onclick: () => { update(x => { x.ui = { ...(x.ui || {}), recapDone: prevYm }; }); recapSheet(prevYm); } })));
   }
 
+  // Safety first: bone pain always, then at most two other cards.
+  for (const c of safetyCards(st, today)) root.append(section('', c));
+
   // 2. The week, with the streak.
   const wk = weekOf(st.plan, today);
-  if (wk) root.append(section(`Week ${wk.n} of ${st.plan.weeks.length} · ${phaseName(wk)}`, weekCard(st, wk, today)));
+  if (wk) root.append(section(`Week ${wk.n} of ${st.plan.weeks.length} · ${phaseName(wk)}${wk.busy ? ' · busy week' : wk.travel ? ' · travel week' : ''}`, weekCard(st, wk, today)));
 
   // 3. One thing that needs you, at most.
   const need = needsYou(st, today);
@@ -92,27 +100,37 @@ export function render(root) {
     const last = st.sync?.health;
     root.append(h('div', { class: 'sync-line small muted' },
       last ? `Apple Health read ${daysBetween(last.slice(0, 10), today) === 0 ? 'at' : fmtDate(last.slice(0, 10), { day: true }) + ','} ${new Date(last).toTimeString().slice(0, 5)} · pull down to refresh` : 'Runs come from Apple Health.',
-      watchTicks(st) ? null : h('button', { class: 'btn plain', type: 'button', onclick: () => logRunSheet({ date: today }) }, 'Add a run by hand')));
+      watchTicks(st) ? null : h('button', { class: 'btn plain', type: 'button', onclick: () => logRunSheet({ date: today }) }, 'Add a run by hand'),
+      isOn('cross') ? h('button', { class: 'btn plain', type: 'button', onclick: crossSheet }, 'Other sport') : null));
   } else root.append(section('', h('div', { class: 'btn-row equal' },
     h('button', { class: 'btn secondary', type: 'button', onclick: () => logRunSheet({ date: today }) }, icon('plus'), 'Log a run'),
-    h('button', { class: 'btn secondary', type: 'button', onclick: importSheet }, icon('import'), 'Import'))));
+    h('button', { class: 'btn secondary', type: 'button', onclick: importSheet }, icon('import'), 'Import'),
+    isOn('cross') ? h('button', { class: 'btn secondary', type: 'button', onclick: crossSheet }, icon('plus'), 'Other sport') : null)));
 }
 
 // Readiness as one line of advice on the session itself.
 const ADVICE = { green: ['good', 'Go as planned'], amber: ['warn', 'Keep it easy today'], red: ['bad', 'Rest, or go very easy'] };
 function readyLine(st, rd, today, { hard } = {}) {
-  const [tone, text] = rd.level === 'amber' && !hard ? ['warn', 'Go as planned, gently'] : ADVICE[rd.level];
+  let [tone, text] = rd.level === 'amber' && !hard ? ['warn', 'Go as planned, gently'] : ADVICE[rd.level];
+  // Two questions, not one: amber means "easy is fine", not "rest".
+  if (isOn('split') && hard && rd.level === 'amber') text = 'Run easy: not a day to go hard';
+  const sp = isOn('split') ? readinessSplit(st, rd, today) : null;
+  const why = rd.reasons.length ? (calm(st, today) ? wordsOnly(rd.reasons[0]) : rd.reasons[0]) : sp?.calibrating != null ? `Calibrating: ${sp.calibrating} of 14 nights` : null;
   const checked = st.checkins.some(c => c.date === today);
   return h('button', { class: 'ready ' + tone, type: 'button', onclick: () => readinessSheet(st, rd, today) },
-    h('span', { class: 'dot' }), h('span', { class: 'rl-text' }, text, rd.reasons.length ? h('small', {}, rd.reasons[0]) : null),
+    h('span', { class: 'dot' }), h('span', { class: 'rl-text' }, text, why ? h('small', {}, why) : null),
     h('span', { class: 'rl-check' + (checked ? ' done' : '') }, icon(checked ? 'check' : 'bolt'), checked ? 'Checked in' : 'Check in'));
 }
 
 function readinessSheet(st, rd, today) {
   const checked = st.checkins.some(c => c.date === today);
+  const quiet = calm(st, today);
   sheet('How ready you are', s => h('div', {},
     h('p', { class: 'lead' }, ADVICE[rd.level][1] + '.'),
-    rd.reasons.length ? list(...rd.reasons.map(r => row({ title: r }))) : h('p', { class: 'muted' }, 'Resting heart rate, HRV and sleep are all in your normal range.'),
+    splitLine(st, rd, today),
+    rd.reasons.length ? list(...rd.reasons.map(r => row({ title: quiet ? wordsOnly(r) : r }))) : h('p', { class: 'muted' }, 'Resting heart rate, HRV and sleep are all in your normal range.'),
+    rd.level !== 'green' ? h('p', { class: 'small' }, 'One night doesn\u2019t change your fitness. If you feel good, an easy run is fine: how you feel counts as much as the numbers.') : null,
+    isOn('calm') ? h('button', { class: 'btn plain block', type: 'button', onclick: () => { update(x => { x.prefs = { ...(x.prefs || {}), calmUntil: quiet ? null : addDays(today, 6) }; }); s.close(); toast(quiet ? 'Numbers are back' : 'Words only for 7 days'); } }, quiet ? 'Show the numbers again' : 'Hide the numbers for a week') : null,
     h('p', { class: 'small muted' }, 'From your resting heart rate and HRV against your own normal, last night\u2019s sleep, open niggles and today\u2019s check-in.'),
     h('div', { class: 'btn-row' }, h('button', { class: 'btn block', type: 'button', onclick: () => { s.close(); checkinSheet(); } }, checked ? 'Edit today\u2019s check-in' : 'Daily check-in')),
     st.plan ? h('button', { class: 'btn plain block', type: 'button', style: { marginTop: '6px' }, onclick: () => { s.close(); illSheet(); } }, 'Feeling ill? Pause your runs') : null));
@@ -163,11 +181,14 @@ export function weekReview(st, today) {
     planned.length ? `${done} of ${planned.length} planned runs${km ? `, ${km.toFixed(1)} km` : ''}` : `${runs.length} run${runs.length === 1 ? '' : 's'}, ${km.toFixed(1)} km`,
     ew?.planned ? `${ew.pts} effort points against ${ew.planned} planned${ew.pts > ew.planned * 1.25 ? ': more than planned, so ease into this week' : ew.pts < ew.planned * 0.7 ? ': lighter than planned' : ': about right'}` : ew ? `${ew.pts} effort points` : null,
     hl ? `${hl.title}${hl.meta ? ` (${hl.meta})` : ''}` : null,
+    isOn('loop') && st.plan ? feedbackLine(st, lastMon) : null,
   ].filter(Boolean);
   return h('div', { class: 'card review' },
     h('div', { class: 'rv-top' }, h('div', {}, h('div', { class: 'kicker' }, 'Last week'), h('b', {}, `${fmtDate(lastMon)} – ${fmtDate(sun)}`)), sk.weeks ? streakBadge(sk) : null),
     h('ul', { class: 'rv-lines' }, ...lines.map(l => h('li', {}, l))),
-    h('button', { class: 'btn plain small', type: 'button', onclick: () => update(x => { x.ui = { ...(x.ui || {}), reviewDone: mon }; }) }, 'Got it'));
+    isOn('loop') && st.plan ? h('div', { class: 'btn-row' }, h('button', { class: 'btn small', type: 'button', onclick: () => reviewSheet(mon) }, 'Review the week · 1 min'),
+      h('button', { class: 'btn plain small', type: 'button', onclick: () => update(x => { x.ui = { ...(x.ui || {}), reviewDone: mon }; }) }, 'Not now'))
+      : h('button', { class: 'btn plain small', type: 'button', onclick: () => update(x => { x.ui = { ...(x.ui || {}), reviewDone: mon }; }) }, 'Got it'));
 }
 
 // What to wear: filled in once the forecast arrives (cached for an hour). Quietly
@@ -180,11 +201,24 @@ function fillWear(root) {
       const w = runWindow(data, el.dataset.date);
       if (!w) continue;
       const a = advice(w.hrs, el.dataset.type);
+      const ha = isOn('heat') ? heatAdjust(a) : null;
+      const sun = isOn('air') ? sunTimes(el.dataset.date) : null;
+      const endH = w.from + 1.5, setH = sun ? +sun.set.slice(0, 2) + +sun.set.slice(3) / 60 : null;
+      const dark = sun && (endH > setH || w.from < +sun.rise.slice(0, 2));
       el.replaceChildren(
         h('div', { class: 'wear-top' }, icon(a.icon), h('b', {}, `${a.temp}°`), h('span', {}, `feels ${a.feels}° · ${a.rain}% rain · wind ${a.wind} km/h`)),
         h('div', { class: 'wear-what' }, a.wear),
-        ...(a.note ? [h('div', { class: 'wear-note' }, a.note)] : []));
+        ...(a.note ? [h('div', { class: 'wear-note' }, a.note)] : []),
+        ...(ha ? [h('div', { class: 'wear-note' }, `Run by effort today: ${ha.lo}–${ha.hi} s/km slower than usual is the same work (${ha.why}).`)] : []),
+        ...(sun ? [h('div', { class: 'wear-note' }, dark ? `Sunset ${sun.set}: wear lights or something bright, and stick to lit paths.` : `Light until ${sun.set}.`)] : []),
+        h('div', { class: 'wear-note aq' }));
       el.classList.add('on');
+      if (isOn('air')) airQuality().then(aq => {
+        const vals = w.hrs.map(x => aq[x.t]).filter(v => v != null);
+        if (!vals.length) return;
+        const v = Math.max(...vals), word = aqiWord(v);
+        if (v > 60) el.querySelector('.aq').textContent = `Air quality ${word} (${v}): an easy run is better than a hard one today, or go indoors.`;
+      }, () => {});
     }
   }, () => {});
 }
@@ -257,6 +291,8 @@ function streakSheet(sk) {
 
 // The one card that most needs you, if any.
 function needsYou(st, today) {
+  const bk = backupRow(st, today);
+  if (bk) return bk;
   if (native && st.sync?.health && st.plan && !st.ui?.notifyAsked) return row({ left: tile('check', 'green'), title: 'Tell me when a run is ticked off',
     meta: 'A notification when your Watch run counts for the plan.', onclick: async () => {
       const ok = await call('notify.authorize').catch(() => false);

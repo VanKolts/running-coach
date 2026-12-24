@@ -11,6 +11,8 @@ import { refreshProfile } from '../fromhealth.js';
 import { syncHealth } from './common.js';
 import { startOnboarding } from './onboarding.js';
 import { ymd, fmtDate, fmtTime, fmtPace, parseTime } from '../util.js';
+import { FEATURES, isOn, setOn } from '../features.js';
+import { energySheet } from './safety.js';
 
 let models = null;
 
@@ -28,6 +30,8 @@ export function render(root) {
       row({ left: tile('book', 'indigo'), title: 'Handbook', meta: 'How training works, in short reads', onclick: () => { location.hash = '#learn'; } }),
       row({ left: tile('map', 'green'), title: 'Routes', meta: st.routes?.length ? st.routes.map(x => x.name).join(', ') : 'Save one from a run\u2019s summary', onclick: () => routesSheet() }),
       row({ left: tile('shoe', 'teal'), title: 'Shoes', meta: shoes.length ? shoes.map(x => x.name).join(', ') : 'Track the kilometres on each pair', onclick: () => sheet('Shoes', () => { const el = h('div'); shoesSection(el, get()); return el; }) }),
+      row({ left: tile('star', 'orange'), title: 'New features', meta: `${FEATURES.filter(f => isOn(f[0], st)).length} of ${FEATURES.length} on · try them, switch off any you don\u2019t want`, onclick: featuresSheet }),
+      isOn('energy', st) ? row({ left: tile('heart', 'pink'), title: 'Energy check', meta: (st.energy || []).length ? `Last done ${fmtDate(st.energy[st.energy.length - 1].date, { year: true })}` : 'Five private questions, once a month', onclick: energySheet }) : null,
       row({ left: tile('doc', 'blue'), title: 'Export for an AI', meta: 'All your runs and health data as one text file for Claude or another assistant', onclick: exportForAI }),
       row({ left: tile('import', 'gray'), title: native ? 'Save a backup' : 'Export backup', meta: st.profile?.lastBackup ? `Last saved ${fmtDate(st.profile.lastBackup, { year: true })}` : 'Your data lives only on this ' + (native ? 'iPhone' : 'device'), onclick: downloadBackup }))));
   }
@@ -124,8 +128,8 @@ export function render(root) {
 
   // What to wear: the only outside request besides the AI coach.
   root.append(section('Weather', h('div', { class: 'list' }, h('div', { class: 'row' },
-    h('div', { class: 'main' }, h('div', { class: 'title' }, 'What to wear on Today'), h('div', { class: 'meta' }, 'Asks Open-Meteo for the forecast for central London. No location or account is sent.')),
-    h('input', { type: 'checkbox', role: 'switch', 'aria-label': 'What to wear on Today', checked: st.prefs?.weather !== false, onchange: e => { const on = e.target.checked; update(x => { x.prefs = { ...(x.prefs || {}), weather: on }; }); if (!on) localStorage.removeItem('rc-wx'); } })))));
+    h('div', { class: 'main' }, h('div', { class: 'title' }, 'What to wear on Today'), h('div', { class: 'meta' }, 'Asks Open-Meteo for the forecast and air quality for central London. No location or account is sent.')),
+    h('input', { type: 'checkbox', role: 'switch', 'aria-label': 'What to wear on Today', checked: st.prefs?.weather !== false, onchange: e => { const on = e.target.checked; update(x => { x.prefs = { ...(x.prefs || {}), weather: on }; }); if (!on) { localStorage.removeItem('rc-wx'); localStorage.removeItem('rc-aq'); } } })))));
 
   // Appearance: kept on this device only, outside the data and backups.
   const theme = localStorage.getItem('rc-theme') || 'system';
@@ -152,4 +156,17 @@ function routesSheet() {
     return list(...st.routes.map(rt => row({ left: h('div', { class: 'route-thumb' }, routeSvg(rt.pts, { thumb: true })), title: rt.name,
       meta: `${(rt.m / 1000).toFixed(1)} km · ${runsOn(st, rt).length} runs`, onclick: () => routeSheet(rt.id) })));
   });
+}
+
+// Every new feature with its own switch, grouped by area.
+function featuresSheet() {
+  sheet('New features', () => {
+    const st = get();
+    const areas = [...new Set(FEATURES.map(f => f[1]))];
+    return h('div', {},
+      h('p', { class: 'small muted' }, 'Everything here is new. Try them for a while, then switch off the ones you don\u2019t want. Turning one off hides it; nothing is deleted.'),
+      ...areas.map(a => section(a, h('div', { class: 'list' }, ...FEATURES.filter(f => f[1] === a).map(([id, , name, desc]) => h('div', { class: 'row' },
+        h('div', { class: 'main' }, h('div', { class: 'title' }, name), h('div', { class: 'meta' }, desc)),
+        h('input', { type: 'checkbox', role: 'switch', 'aria-label': name, checked: isOn(id, st), onchange: e => setOn(id, e.target.checked) })))))));
+  }, { tall: true });
 }

@@ -19,6 +19,9 @@ import { refreshProfile, healthFacts } from '../fromhealth.js';
 import { isPlanFile, planFromFile, relinkRuns, planSummary } from '../customplan.js';
 import { STRENGTH } from '../learn.js';
 import { ymd, fmtDate, fmtTime, fmtPace, fmtKm, fmtMins, parseTime, uuid, addDays, daysBetween, round, mean } from '../util.js';
+import { isOn } from '../features.js';
+import { bodyMap, neckBlock, logChange } from './safety.js';
+import { skipSheet, kmh } from './review.js';
 
 // ---------- paces ----------
 export function goalPace(st = get()) {
@@ -37,9 +40,9 @@ export function paceText(key, st = get()) {
   const zr = n => n === 2 && own ? `${own.lo}–${own.hi} bpm` : z ? `${z[n - 1].lo}–${z[n - 1].hi} bpm` : `zone ${n}`;
   if (key === 'G') { const p = goalPace(st); return p ? `${fmtPace(p)} (goal pace)` : 'goal race pace'; }
   const p = st.profile?.vdot ? paces(st.profile.vdot) : null;
-  if (key === 'E') return p ? `${fmtPace(p.E[1], false)}–${fmtPace(p.E[0])} or ${zr(2)}` : `easy, ${zr(2)}`;
+  if (key === 'E') return p ? `${fmtPace(p.E[1], false)}–${fmtPace(p.E[0])}${st.prefs?.treadmill && isOn('modes', st) ? ` (${kmh(p.E[0])}–${kmh(p.E[1]).replace(' km/h', '')} km/h)`.replace(/ km\/h–/, '–') : ''} or ${zr(2)}` : `easy, ${zr(2)}`;
   if (!p) return { T: 'comfortably hard (7/10)', I: 'hard (8–9/10)', R: 'fast and relaxed', M: 'marathon effort', HM: 'half marathon effort' }[key] || key;
-  return fmtPace(p[key]);
+  return fmtPace(p[key]) + (st.prefs?.treadmill && isOn('modes', st) ? ` (${kmh(p[key])})` : '');
 }
 
 export function partText(part, st = get()) {
@@ -142,13 +145,13 @@ export function openSession(id) {
       h('div', { class: 'btn-row' },
         !se.done && !se.noRun && !watchTicks(get()) ? h('button', { class: 'btn', type: 'button', onclick: () => logRunSheet({ date: se.date, sessionId: se.id, kind: se.type === 'tt' ? 'time trial' : se.type === 'race' ? 'race' : 'run' }) }, icon('plus'), 'Log this run') : null,
         !se.done ? ((se.noRun || !watchTicks(get())) ? h('button', { class: 'btn secondary', type: 'button', onclick: () => { markSession(se.id, { done: true, skipped: false, partial: false }); s.refresh(); } }, icon('check'), 'Mark done') : null) : h('button', { class: 'btn secondary', type: 'button', onclick: act(() => { se.done = false; if (se.runId) { const r = get().runs.find(x => x.id === se.runId); if (r) r.sessionId = null; } se.runId = null; }) }, 'Undo done'),
-        !se.done && !se.skipped ? h('button', { class: 'btn plain', type: 'button', onclick: () => { markSession(se.id, { skipped: true }); s.refresh(); } }, 'Skip') : null,
+        !se.done && !se.skipped ? h('button', { class: 'btn plain', type: 'button', onclick: () => { if (isOn('reasons') && !se.noRun) { s.close(); skipSheet(se.id); } else { markSession(se.id, { skipped: true }); s.refresh(); } } }, 'Skip') : null,
         !se.done && !se.skipped && !se.noRun ? h('button', { class: 'btn plain', type: 'button', onclick: () => { s.close(); illSheet(se.date); } }, 'I\u2019m ill') : null,
         se.skipped ? h('button', { class: 'btn plain', type: 'button', onclick: () => { markSession(se.id, { skipped: false }); s.refresh(); } }, 'Unskip') : null),
       !se.done ? section('Move to another day this week', h('div', { class: 'list' }, inputRow('Date', h('input', { type: 'date', value: se.date, min: week.monday, max: addDays(week.monday, 6), onchange: e => {
         const v = e.target.value;
         if (!v || v < week.monday || v > addDays(week.monday, 6)) return;
-        update(() => { se.date = v; week.sessions.sort((a, b) => a.date.localeCompare(b.date)); });
+        update(x => { se.date = v; week.sessions.sort((a, b) => a.date.localeCompare(b.date)); logChange(x, `${se.title} moved to ${fmtDate(v, { day: true })}`); });
         toast('Moved to ' + fmtDate(v, { day: true }));
         s.refresh();
       } })))) : null,
@@ -316,7 +319,8 @@ export function illSheet(from = ymd()) {
     toast(ids.length ? `${ids.length} session${ids.length === 1 ? '' : 's'} paused. Your streak is safe.` : 'Nothing planned in those days', ids.length ? { action: 'Undo', onAction: () => update(x => { for (const w of x.plan.weeks) for (const se of w.sessions) if (ids.includes(se.id)) se.skipped = false; }) } : {});
   };
   sheet('Feeling ill?', s => h('div', {},
-    h('div', { class: 'card small' },
+    isOn('neck') ? neckBlock(r => { update(x => { x.illness = { date: from, level: r.level, days: r.days }; }); }) : null,
+    isOn('neck') ? null : h('div', { class: 'card small' },
       h('p', { style: { marginTop: 0 } }, h('b', {}, 'Above the neck only'), ' (runny nose, sneezing, a mild sore throat): an easy, shorter run is fine if you feel up to it. Stop if you feel worse.'),
       h('p', { style: { margin: 0 } }, h('b', {}, 'Below the neck'), ' (fever, chest, aching muscles, an upset stomach): no running until a day after the fever has gone.')),
     section('Pause my runs', list(...[[1, 'Today'], [3, '3 days'], [7, 'A week']].map(([d, t]) => row({ title: t, meta: d === 1 ? 'Back tomorrow' : `Until ${fmtDate(addDays(from, d - 1), { day: true })}`, onclick: () => { s.close(); pause(d); } })))),
@@ -733,15 +737,20 @@ export function checkinSheet() {
     section('Is there pain in one spot?', h('div', { class: 'card' },
       h('p', { class: 'small', style: { marginTop: 0 } }, 'General soreness in both legs is normal after hard runs. Pain in one place that hurts to press or hop on is different: that one needs rest and, if it lasts, a check-up.'),
       seg([[false, 'No'], [true, 'Yes, one spot']], f.spot, v => { f.spot = v; s.refresh(); }, 'pain in one spot'),
+      f.spot && isOn('bone') ? bodyMap(f.where, v => { f.where = v; const i = document.getElementById('nig-where'); if (i) i.value = v; }) : null,
       f.spot ? h('div', { class: 'list', style: { marginTop: '10px', background: 'var(--bg)' } },
-        inputRow('Where', h('input', { type: 'text', value: f.where, placeholder: 'e.g. left shin', oninput: e => { f.where = e.target.value; } })),
-        inputRow('Pain (0–10)', h('input', { type: 'number', min: 0, max: 10, value: f.pain, oninput: e => { f.pain = +e.target.value; } }))) : null)),
+        inputRow('Where', h('input', { type: 'text', id: 'nig-where', value: f.where, placeholder: 'e.g. left shin', oninput: e => { f.where = e.target.value; } })),
+        inputRow('Pain (0–10)', h('input', { type: 'number', min: 0, max: 10, value: f.pain, oninput: e => { f.pain = +e.target.value; } }))) : null,
+      f.spot && isOn('bone') ? h('div', { style: { marginTop: '10px' } }, h('div', { class: 'small', style: { marginBottom: '6px' } }, 'What kind of pain?'),
+        seg([['muscle', 'Muscle or tendon'], ['bone', 'On the bone, one spot']], f.type || 'muscle', v => { f.type = v; }, 'kind of pain'),
+        h('label', { class: 'check-line' }, h('input', { type: 'checkbox', checked: !!f.worse, onchange: e => { f.worse = e.target.checked; } }), 'It gets worse while I run'),
+        h('p', { class: 'small muted' }, 'Bone pain: pressing on one spot of the shin, foot or hip hurts, or hopping hurts there.')) : null)),
     section('Anything else', h('div', { class: 'list' }, h('div', { class: 'row stack' }, h('textarea', { 'aria-label': 'note', oninput: e => { f.note = e.target.value; } }, f.note)))),
     h('div', { class: 'btn-row' }, h('button', { class: 'btn block', type: 'button', onclick: () => {
       update(x => {
         x.checkins = x.checkins.filter(c => c.date !== today);
         x.checkins.push({ id: f.id, date: today, sleep: f.sleep, legs: f.legs, stress: f.stress, note: f.note });
-        if (f.spot && f.where.trim()) x.niggles.push({ id: uuid(), date: today, where: f.where.trim(), pain: f.pain, note: f.note, resolved: false });
+        if (f.spot && f.where.trim()) x.niggles.push({ id: uuid(), date: today, where: f.where.trim(), pain: f.pain, note: f.note, resolved: false, type: f.type || 'muscle', worse: !!f.worse });
       });
       s.close(); haptic('success'); toast('Check-in saved');
     } }, 'Save'))));

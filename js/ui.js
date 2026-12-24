@@ -364,11 +364,17 @@ function drawIn(path) {
 const chartW = () => Math.max(340, Math.min(640, (document.querySelector('.app')?.clientWidth || 360) - 64));
 
 // Bars: data [{label, value, value2?, title?}], value2 drawn behind (e.g. planned).
-export function barChart(data, { height = 150, fmt = v => String(Math.round(v)), color = 'var(--navy)', color2 = 'var(--z1)', label, width, fullH, ref, labelEvery } = {}) {
+export function barChart(data, { height = 150, fmt = v => String(Math.round(v)), color = 'var(--navy)', color2 = 'var(--z1)', label, width, fullH, ref, labelEvery, band, max: maxIn } = {}) {
   const W = width || chartW(), H = fullH || Math.round(height * W / 340 * 0.8 + height * 0.2), padB = 20, padT = 14;
-  const max = Math.max(1, ...data.map(d => Math.max(d.value || 0, d.value2 || 0)));
+  const max = Math.max(1, maxIn || 0, band?.hi || 0, ...data.map(d => Math.max(d.value || 0, d.value2 || 0)));
   const svg = s('svg', { viewBox: `0 0 ${W} ${H}`, class: 'chart', role: 'img', 'aria-label': label || 'bar chart' });
   const bw = W / data.length;
+  // A shaded target band behind the bars (e.g. 8–10 hours of sleep).
+  if (band) {
+    const yy = v => H - padB - (H - padB - padT) * (v / max);
+    svg.append(s('rect', { x: 0, y: yy(band.hi), width: W, height: yy(band.lo) - yy(band.hi), fill: 'var(--good)', opacity: 0.12 }));
+    if (band.label) { const t = s('text', { x: W - 4, y: yy(band.hi) + 11, 'text-anchor': 'end', class: 'ref-label' }); t.textContent = band.label; svg.append(t); }
+  }
   data.forEach((d, i) => {
     const x = i * bw + bw * 0.18, w = bw * 0.64;
     const hh = v => (H - padB - padT) * (v / max);

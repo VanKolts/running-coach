@@ -3,6 +3,8 @@ import { h, row, section, list, seg, barChart, lineChart, zoneBar, toast, sheet,
 import { hrZones, intensitySplit, efficiencyFactor, predictTime, vdotFromRace } from '../science.js';
 import { projection, potential, byDate, raceGoals, zoneCheck, LEVELS, SCENARIOS, highlights, weekStreak, monthRecap } from '../analysis.js';
 import { effortTab } from './effort.js';
+import { guardSection, nigglePatterns, calm } from './safety.js';
+import { isOn } from '../features.js';
 import { streakBadge } from './today.js';
 import { GOALS } from '../plan.js';
 import { openRun, importSheet, logRunSheet, syncHealth } from './common.js';
@@ -158,6 +160,8 @@ function aerobic(el, st) {
 
 function effortTabFull(el, st) {
   effortTab(el, st);
+  const g = guardSection(st);
+  if (g) el.append(g);
   const d = effortDetail(st);
   if (d) el.append(more(d));
 }
@@ -205,8 +209,9 @@ function health(el, st) {
         return { label: String(parseYmd(d).getDate()), value: v || 0, color: v != null && v < 7 ? 'var(--warn)' : null, title: `${fmtDate(d, { day: true })}: ${v != null ? hm(v) : 'no data'}` };
       });
       const avg30 = mean(data.filter(d => d.value).map(d => d.value));
-      graph = expandable(title, o => barChart(data, { fmt: v => Math.round(v) + ' h', label: 'Hours asleep each night', labelEvery: o.width ? 3 : 5, ref: avg30 ? { value: avg30, label: 'average ' + hm(avg30) } : null, ...o }),
-        { note: 'Each bar is one night. Orange: under 7 hours. Dashed line: your average over these nights.' });
+      const tb = isOn('sleepband') ? { lo: 8, hi: 10, label: '8–10 h for teenagers' } : null;
+      graph = expandable(title, o => barChart(data, { fmt: v => Math.round(v) + ' h', label: 'Hours asleep each night', labelEvery: o.width ? 3 : 5, ref: avg30 ? { value: avg30, label: 'average ' + hm(avg30) } : null, band: tb, ...o }),
+        { note: `Each bar is one night. Orange: under 7 hours. Dashed line: your average over these nights.${tb ? ' Green band: the 8–10 hours advised at your age.' : ''}` });
     } else {
       // Each day's reading is the main line; the 7-day average (days, not readings, so
       // missing days don't stretch it) is the thin dashed one.
@@ -217,6 +222,7 @@ function health(el, st) {
         { points: smooth, color: 'var(--muted)', dash: '4 4', width: 1.5, name: '7-day average' }], { xFmt: fmtXd, tipX: fmtDay, yFmt: fmtV, label: title, ...o }),
         { note: 'Solid line: each day. Dashed: the average of the 7 days up to it.' });
     }
+    if (calm(st) && (kind === 'sleep' || kind === 'hrv' || kind === 'rhr')) { el.append(isec(title, note, h('div', { class: 'card small muted' }, `Numbers hidden until ${fmtDate(st.prefs.calmUntil, { day: true })}. ${kind === 'sleep' ? 'Aim for a regular bedtime; one short night doesn\u2019t matter.' : 'Your body is doing its thing.'}`))); return; }
     el.append(isec(title, note, h('div', { class: 'card' },
       h('div', { class: 'big-num' }, h('b', {}, kind === 'sleep' ? hm(last.value) : last.value.toFixed(dp)), kind === 'sleep' ? '' : ` ${unit}`,
         h('span', { class: 'small muted' }, `  ${fmtDate(last.date)} · 4-week average ${kind === 'sleep' ? hm(avg) : avg.toFixed(dp)}`)),
@@ -233,6 +239,8 @@ function health(el, st) {
   el.append(section('Niggles', list(
     ...open.map(n => row({ title: `${n.where} · pain ${n.pain}/10`, meta: `Since ${fmtDate(n.date, { year: true })} (${daysBetween(n.date, today)} days)${daysBetween(n.date, today) > 10 ? ' · lasting over 10 days: get it looked at' : ''}. Tap when it's gone.`, left: h('span', { class: 'badge ' + (n.pain >= 4 ? 'bad' : 'warn') }, '!'), onclick: () => { update(x => { x.niggles.find(q => q.id === n.id).resolved = ymd(); }); toast('Marked as better'); } })),
     !open.length ? row({ title: 'None open', meta: 'Report pain in one spot in the daily check-in.' }) : null)));
+  const pat = isOn('bone') ? nigglePatterns(st) : [];
+  if (pat.length) el.append(section('Patterns', list(...pat.map(p => row({ title: `${p.where[0].toUpperCase() + p.where.slice(1)}: ${p.n} times`, meta: `Last ${fmtDate(p.last, { year: true })}${p.note ? ' · ' + p.note : ''}. A place that keeps coming back is worth showing a physio.` })))));
   const z = h('div');
   zones(z, st);
   el.append(more(z));
