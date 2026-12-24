@@ -22,6 +22,7 @@ import { reviewSheet, backupRow, crossSheet, feedbackLine } from './review.js';
 import { cueFor } from './runextras.js';
 import { racePackSheet } from './race.js';
 import { postcardSection, onThisDay, todaysArm } from './lab.js';
+import { toneLine, whyBtn, sharePlan } from './extras.js';
 import { readinessSplit } from '../guards.js';
 
 export function maybeOnboard() { if (!get().profile) startOnboarding(); }
@@ -125,7 +126,7 @@ function readyLine(st, rd, today, { hard } = {}) {
   const why = rd.reasons.length ? (calm(st, today) ? wordsOnly(rd.reasons[0]) : rd.reasons[0]) : sp?.calibrating != null ? `Calibrating: ${sp.calibrating} of 14 nights` : null;
   const checked = st.checkins.some(c => c.date === today);
   return h('button', { class: 'ready ' + tone, type: 'button', onclick: () => readinessSheet(st, rd, today) },
-    h('span', { class: 'dot' }), h('span', { class: 'rl-text' }, text, why ? h('small', {}, why) : null),
+    h('span', { class: 'dot' }), h('span', { class: 'rl-text' }, text, why ? h('small', {}, why) : toneLine(rd.level, hard, st) ? h('small', {}, toneLine(rd.level, hard, st)) : null),
     h('span', { class: 'rl-check' + (checked ? ' done' : '') }, icon(checked ? 'check' : 'bolt'), checked ? 'Checked in' : 'Check in'));
 }
 
@@ -133,7 +134,8 @@ function readinessSheet(st, rd, today) {
   const checked = st.checkins.some(c => c.date === today);
   const quiet = calm(st, today);
   sheet('How ready you are', s => h('div', {},
-    h('p', { class: 'lead' }, ADVICE[rd.level][1] + '.'),
+    h('p', { class: 'lead' }, ADVICE[rd.level][1] + '.', ' ', whyBtn('readiness')),
+    toneLine(rd.level, false, st) ? h('p', { class: 'small' }, toneLine(rd.level, false, st)) : null,
     splitLine(st, rd, today),
     rd.reasons.length ? list(...rd.reasons.map(r => row({ title: quiet ? wordsOnly(r) : r }))) : h('p', { class: 'muted' }, 'Resting heart rate, HRV and sleep are all in your normal range.'),
     rd.level !== 'green' ? h('p', { class: 'small' }, 'One night doesn\u2019t change your fitness. If you feel good, an easy run is fine: how you feel counts as much as the numbers.') : null,
@@ -166,6 +168,7 @@ function sessionHero(st, s, today, rd) {
     !s.noRun && !s.done && !s.skipped ? readyLine(st, rd, today, { hard: isHard(s) }) : null,
     h('div', { class: 'actions' },
       !native && !s.done && !s.noRun ? h('button', { class: 'btn', type: 'button', onclick: () => logRunSheet({ date: today, sessionId: s.id, kind: s.type === 'tt' ? 'time trial' : s.type === 'race' ? 'race' : 'run' }) }, 'Log run') : null,
+      isOn('share') && !s.noRun && !s.done && s.type !== 'strength' && s.date === today ? h('button', { class: 'btn secondary', type: 'button', onclick: () => sharePlan(s, st) }, icon('share'), 'Share') : null,
       s.type === 'strength' && !s.done ? h('button', { class: 'btn', type: 'button', onclick: () => startWorkout(s, { onFinish: r => markSession(s.id, { done: true, skipped: false, log: r }) }) }, icon('play'), 'Start') : null,
       !s.done && (s.noRun || !auto) ? h('button', { class: 'btn secondary', type: 'button', onclick: () => markSession(s.id, { done: true, skipped: false }) }, icon('check'), 'Done') : null,
       run ? h('button', { class: 'btn secondary', type: 'button', onclick: () => openRun(run.id) }, 'Run summary') : null,

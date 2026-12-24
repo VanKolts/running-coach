@@ -1,7 +1,7 @@
 import { get, update } from '../store.js';
 import { native, call } from '../native.js';
 import { h, icon, row, section, list, toast, barChart, lineChart, confirmSheet, emptyState, tile, expandable, swipeable, sheet, chartFull } from '../ui.js';
-import { GOALS, SESSION_INFO, phaseName } from '../plan.js';
+import { GOALS, SESSION_INFO, phaseName, HARD_TYPES } from '../plan.js';
 import { paces, hrZones, PACE_NAMES, predictTime } from '../science.js';
 import { history, monthName } from '../analysis.js';
 import { illSheet, openSession, partText, typeName, isHard, markSession, loadPlanSheet, justTicked, watchTicks } from './common.js';
@@ -17,6 +17,8 @@ const openGroups = new Set(); // expanded phase groups
 import { isOn } from '../features.js';
 import { skipSheet, weekModesSheet, reviewSheet, changesSection } from './review.js';
 import { seasonMap, racePackSheet } from './race.js';
+import { forecast } from '../weather.js';
+import { swapSessions } from './safety.js';
 
 export function render(root) {
   const st = get();
@@ -49,6 +51,9 @@ export function render(root) {
 
   const sm = seasonMap(st);
   if (sm) root.append(sm);
+  const rainBox = h('div');
+  root.append(rainBox);
+  if (isOn('rain') && st.prefs?.weather) rainSwap(st, rainBox).catch(() => {});
 
   // This week, open, before anything else.
   if (P.warnings?.length) root.append(h('div', { class: 'warnbox', style: { marginTop: '16px' } }, h('ul', { style: { margin: 0, paddingLeft: '18px' } }, ...P.warnings.map(w => h('li', {}, w)))));
@@ -255,4 +260,21 @@ function printPlan(st) {
   window.addEventListener('afterprint', done);
   window.print();
   setTimeout(done, 60000);
+}
+
+// Heavy rain forecast on a long or hard run day: offer the driest other run day that week.
+async function rainSwap(st, box) {
+  const data = await forecast(), today = ymd();
+  const day = d => { const hrs = data.filter(x => x.t.slice(0, 10) === d && +x.t.slice(11, 13) >= 7 && +x.t.slice(11, 13) < 20); return hrs.length ? Math.max(...hrs.map(x => x.rain ?? 0)) : null; };
+  const w = st.plan.weeks.find(w => w.monday <= today && addDays(w.monday, 6) >= today);
+  if (!w) return;
+  const left = w.sessions.filter(s => s.date >= today && !s.done && !s.skipped && !s.noRun);
+  const key = left.filter(s => s.type === 'long' || s.type === 'long_rp' || HARD_TYPES.has(s.type)).find(s => (day(s.date) ?? 0) >= 70);
+  if (!key || st.ui?.rainNo === key.id) return;
+  const other = left.filter(s => s.id !== key.id && !HARD_TYPES.has(s.type) && s.type !== 'strength' && day(s.date) != null && day(s.date) <= 30).sort((a, b) => day(a.date) - day(b.date))[0];
+  if (!other) return;
+  box.replaceChildren(section('', list(row({ left: tile('rain', 'blue'), title: `Rain likely ${fmtDate(key.date, { day: true })} (${day(key.date)}%)`,
+    meta: `Swap ${key.title.toLowerCase()} with ${fmtDate(other.date, { day: true })}\u2019s ${other.title.toLowerCase()} (${day(other.date)}% chance)?`,
+    right: h('div', { class: 'prop-btns' }, h('button', { class: 'btn small', type: 'button', onclick: e => { e.stopPropagation(); swapSessions(key.id, other.id, 'to dodge the rain', 'Swapped to the drier day'); } }, 'Swap'),
+      h('button', { class: 'btn plain small', type: 'button', onclick: e => { e.stopPropagation(); update(x => { x.ui = { ...(x.ui || {}), rainNo: key.id }; }); } }, 'Keep')) }))));
 }

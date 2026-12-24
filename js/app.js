@@ -5,6 +5,8 @@ import { h, icon, enter, closeAllSheets, burst } from './ui.js';
 import { applyTheme } from './theme.js';
 import { native, call, syncWatch, sendSnapshot } from './native.js';
 import { syncHealth, maybePB } from './views/common.js';
+import { installErrorLog } from './labcore.js';
+installErrorLog();
 applyTheme();
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyTheme);
 import * as today from './views/today.js';

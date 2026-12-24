@@ -696,6 +696,68 @@ test('month recap adds up one month only', async () => {
   eq(A.monthRecap(st, '2026-10'), null);
 });
 
+
+// ---------- guards, insights, check-in words ----------
+const G = await import('../js/guards.js');
+const N = await import('../js/insights.js');
+const X = await import('../js/labcore.js');
+const D = await import('../js/deck.js');
+test('guards: neck check sends chest and fever to rest, nose-only to easy', () => {
+  eq(G.neckCheck({ chest: true }).days, 7);
+  eq(G.neckCheck({ fever: true }).days, 3);
+  assert(G.neckCheck({ neckOnly: true }).level !== 'rest', 'nose only should not be rest');
+});
+test('guards: bone pain flags after 3 days, or at once if worse while running', () => {
+  const st = { niggles: [
+    { date: '2026-12-20', type: 'bone', resolved: false },
+    { date: '2026-12-23', type: 'bone', resolved: false, worse: true },
+    { date: '2026-12-23', type: 'bone', resolved: false },
+    { date: '2026-12-10', type: 'muscle', resolved: false },
+  ] };
+  eq(G.boneFlags(st, '2026-12-24').length, 2);
+});
+test('guards: return ladder by days away, first-week cap 75%', () => {
+  const runs = d => [{ date: d, distance: 20000 }, { date: U.addDays(d, -7), distance: 20000 }];
+  eq(G.returnLadder({ runs: runs('2026-12-20') }, '2026-12-24'), null);
+  eq(G.returnLadder({ runs: runs('2026-12-10') }, '2026-12-24').id, 'repeat');
+  eq(G.returnLadder({ runs: runs('2026-11-30') }, '2026-12-24').id, 'back');
+  const r = G.returnLadder({ runs: runs('2026-11-01') }, '2026-12-24');
+  eq(r.id, 'rebuild'); approx(r.cap, r.weekKm * 0.75, 1e-9);
+});
+test('guards: a week back to normal after a light week is not a jump', () => {
+  const runs = [];
+  for (let w = 1; w <= 4; w++) for (const k of [0, 2, 4]) runs.push({ id: `r${w}${k}`, date: U.addDays('2026-12-24', -7 * w - k), duration: 2700, avgHR: 140 });
+  runs.splice(0, 3); // a light week last week
+  for (const k of [0, 2, 4]) runs.push({ id: `n${k}`, date: U.addDays('2026-12-24', -k), duration: 2700, avgHR: 140 });
+  const g = G.loadGuard({ runs, cross: [], plan: null, profile: { restHR: 50, maxHR: 200 } }, '2026-12-24');
+  assert(!g.lines.some(l => l.id === 'week'), 'flagged a return to the usual week: ' + JSON.stringify(g.lines));
+});
+test('insights: best effort ignores samples that cover only part of the run', () => {
+  const samples = Array.from({ length: 45 }, (_, i) => ({ t: i * 20, d: i * 100 })); // 4.4 km of a 14 km run
+  const run = { distance: 14000, duration: 5400, samples };
+  eq(N.bestEffort(run, 1000), null, 'no 1 km best from a partial track');
+  const full = { distance: 5000, duration: 1500, samples: Array.from({ length: 51 }, (_, i) => ({ t: i * 30, d: i * 100 })) };
+  approx(N.bestEffort(full, 1000), 300, 1, '1 km inside an even 5 km');
+  approx(N.bestEffort({ distance: 5020, duration: 1490 }, 5000), 1490 * 5000 / 5020, 1e-6, 'whole-run match, scaled to 5 km');
+});
+test('check-in words fill in the fields', () => {
+  const p = X.parseFeel('Legs heavy, left calf tight and I slept badly. Exams.');
+  eq(p.legs, 4); eq(p.sleep, 2); eq(p.stress, 4); eq(p.spot, true); eq(p.where, 'left calf');
+  const b = X.parseFeel('right shin hurts to press, gets worse while I run');
+  eq(b.type, 'bone'); eq(b.worse, true); eq(b.where, 'right shin');
+  eq(Object.keys(X.parseFeel('fine')).length, 0);
+});
+test('fuel plan: nothing under an hour, gels past 75 minutes', () => {
+  assert(X.fuelPlan(40).length === 1);
+  assert(X.fuelPlan(105).some(l => /45 min, 80 min/.test(l)), X.fuelPlan(105).join(' | '));
+});
+test('Anki deck: tab-separated, three columns, no calorie talk', () => {
+  const lines = D.ankiText().trim().split('\n').filter(l => !l.startsWith('#'));
+  eq(lines.length, D.DECK.length);
+  assert(lines.every(l => l.split('\t').length === 3));
+  assert(!/calorie/i.test(D.ankiText()));
+});
+
 // ---------- run ----------
 let pass = 0, fail = 0;
 const failures = [];

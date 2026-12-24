@@ -29,6 +29,7 @@ export const FEATURES = [
   ['modes', 'Plan', 'Travel and treadmill', 'Travel week: any 3 runs. Treadmill: paces as km/h.'],
   ['changelog', 'Plan', 'Plan change log', 'Every change to the plan is written down with its date and reason.'],
   ['race', 'Plan', 'Race week pack', 'Taper explainer, race checklist, pacing card, spectator card, debrief and what next.'],
+  ['rain', 'Plan', 'Dodge the rain', 'When the forecast says heavy rain on a long or hard run day, offer to swap it with a drier day that week.'],
   ['cross', 'Plan', 'Other sport', 'Log PE, football, cycling or a robotics day as effort, so the plan knows you are tired.'],
   // Charts and insight
   ['headlines', 'Charts', 'Chart headlines', 'A sentence above each chart that says what it shows.'],

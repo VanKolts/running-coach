@@ -23,6 +23,7 @@ import { isOn } from '../features.js';
 import { bodyMap, neckBlock, logChange } from './safety.js';
 import { skipSheet, kmh } from './review.js';
 import { runExtras, paceRoute } from './runextras.js';
+import { parseFeel } from './extras.js';
 
 // ---------- paces ----------
 export function goalPace(st = get()) {
@@ -733,6 +734,7 @@ export function checkinSheet() {
   const f = old ? { ...old } : { id: uuid(), date: today, sleep: null, legs: null, stress: null, note: '', spot: false, where: '', pain: 3 };
   const slept = get().metrics.find(m => m.kind === 'sleep' && m.date === today);
   sheet('How do you feel today?', s => h('div', {},
+    isOn('voicelog') ? section('Say how it went', h('div', { class: 'list' }, h('div', { class: 'row stack' }, h('textarea', { rows: 2, 'aria-label': 'how you feel, in words', placeholder: 'e.g. legs heavy, left calf tight, slept badly. Tap the mic on the keyboard to dictate.', onchange: e => { const p = parseFeel(e.target.value); if (!Object.keys(p).length) return; Object.assign(f, p); if (!f.note) f.note = e.target.value.slice(0, 300); s.refresh(); toast('Filled in from what you wrote: check it below'); } }))), h('div', { class: 'foot' }, 'Read on the phone by simple word matching. Nothing is sent anywhere.')) : null,
     slept ? section('Sleep last night', h('div', { class: 'list' }, h('div', { class: 'row' }, h('div', { class: 'main' },
       h('div', { class: 'title' }, `${slept.value} hours`), h('div', { class: 'meta' }, 'Measured by your Apple Watch'))))) :
     section('Sleep last night', chips([[1, '1 awful'], [2, '2'], [3, '3'], [4, '4'], [5, '5 great']], f.sleep ? [f.sleep] : [], v => { f.sleep = v; }, { multi: false })),

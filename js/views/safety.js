@@ -1,6 +1,7 @@
 // Safety features on screen: the cards on Today, the body map for niggles, the neck
 // check, the energy check and the effort-tab guardrails. The rules are in guards.js.
 
+import { whyBtn } from './extras.js';
 import { get, update } from '../store.js';
 import { h, row, list, section, sheet, toast, tile, chips, seg, icon } from '../ui.js';
 import { isOn } from '../features.js';
@@ -31,15 +32,15 @@ export function safetyCards(st, today = ymd()) {
   return [...must, ...rest].map(x => x.el);
 }
 
-function swapSessions(a, b) {
+export function swapSessions(a, b, why = 'after a short night', msg = 'Swapped. Easy today, the hard one later this week.') {
   update(x => {
     const A = findSession(x.plan, a)?.session, B = findSession(x.plan, b)?.session;
     if (!A || !B) return;
     [A.date, B.date] = [B.date, A.date];
     for (const w of x.plan.weeks) w.sessions.sort((p, q) => p.date.localeCompare(q.date));
-    logChange(x, `Swapped ${A.title} and ${B.title} after a short night`);
+    logChange(x, `Swapped ${A.title} and ${B.title} ${why}`);
   });
-  toast('Swapped. Easy today, the hard one later this week.');
+  toast(msg);
 }
 
 /** Write a line in the plan's change log. */

@@ -1035,6 +1035,74 @@ Run a few tests with both on at once. If they agree within a few beats at steady
       { title: 'Apple Support: heart-rate zones on Apple Watch', url: 'https://support.apple.com/guide/watch/apd897dccddf/watchos' },
     ],
   },
+
+  // ───────────── Myths and physics (Lab switch: learnmore) ─────────────
+  {
+    id: 'running-myths',
+    feature: 'learnmore',
+    title: 'Seven running myths',
+    group: 'Myths and physics',
+    summary: 'Stretching, lactic acid, "no pain no gain" and four more, against the research.',
+    body: `Running is full of advice that sounds right and isn't. Here is what the research says.
+
+## "Stretch before you run to avoid injury"
+
+Static stretching before running does not prevent injury: in a large review its effect was about zero. A few minutes of easy jogging and some leg swings warm you up better. Stretch afterwards if it feels good.
+
+## "Lactic acid makes your legs sore the next day"
+
+Lactate is cleared within an hour of finishing. The soreness a day or two later (DOMS) comes from small amounts of muscle damage, mostly from downhill running and new exercises.
+
+## "No pain, no gain"
+
+Hard sessions should feel hard, but pain in one spot is a warning, not progress. Most of your improvement comes from easy running and recovery.
+
+## "Running is bad for your knees"
+
+Recreational runners have lower rates of knee arthritis than people who don't run. Knees adapt to load, as long as it rises gradually.
+
+## "Every run should be faster than the last"
+
+Most runs should feel easy. Running easy days too fast is the most common training mistake: it leaves you tired for the sessions that matter.
+
+## "You need to stretch to fix tight hamstrings"
+
+"Tightness" is often tiredness or weakness. Strength work (like the bridges and hamstring exercises in your strength sessions) usually helps more than stretching.
+
+## "Carb-loading means a huge pasta meal the night before"
+
+For a half marathon, eating normal meals with a bit more carbohydrate over the last day or two is enough. A huge meal the night before mostly gives you a heavy stomach.`,
+    appHint: 'Where the app shows this: your strength sessions, the Handbook\u2019s "Soreness or pain?" page and the run summary\u2019s cards.',
+  },
+  {
+    id: 'hills-and-wind',
+    feature: 'learnmore',
+    title: 'The physics of hills and wind',
+    group: 'Myths and physics',
+    summary: 'Why a headwind costs more than a tailwind gives back, and why downhills don\u2019t pay back the climb.',
+    body: `Your pace on a windy or hilly day isn't a fair measure of your fitness. Here is why, with numbers.
+
+## Hills
+
+Running uphill means lifting your body against gravity. At easy pace, each 1% of gradient costs roughly 10 to 12 seconds per km. A 4% hill at 6:00/km effort feels like 5:15/km on the flat.
+
+Downhills give some of it back, but not all: on steep downhills you brake with your thigh muscles, which costs energy and causes most next-day soreness. That is why a hilly out-and-back route is slower than a flat one even though you end where you started.
+
+**What to do:** run hills by effort, not pace. Keep your breathing the same as on the flat and let the pace drop.
+
+## Wind
+
+Air resistance grows with the **square** of your speed relative to the air. Running at 12 km/h into a 12 km/h headwind, the air hits you at 24 km/h: four times the drag of a still day. With the same wind behind you, the air is still, so drag is near zero.
+
+So a headwind costs much more than the same tailwind gives back. On an out-and-back route in the wind, you lose time overall, and the leg into the wind feels much harder.
+
+**What to do:** go out into the wind and come back with it behind you, when you're tired. In a race, tuck in behind other runners into a headwind: it can cut the drag by a large fraction.
+
+## Heat
+
+On a warm day more of your blood goes to the skin to cool you, so less goes to your muscles and your heart beats faster at the same pace. Above about 16 °C, expect to be a few seconds per km slower at the same effort. The app's What to wear card adjusts the easy pace for this.`,
+    appHint: 'Where the app shows this: What to wear on Today (heat and wind), and run by effort, not pace, on hilly routes.',
+  },
 ];
 
 export const STRENGTH = {

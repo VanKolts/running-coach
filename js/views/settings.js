@@ -14,6 +14,8 @@ import { ymd, fmtDate, fmtTime, fmtPace, parseTime } from '../util.js';
 import { FEATURES, isOn, setOn } from '../features.js';
 import { energySheet } from './safety.js';
 import { ankiText } from '../deck.js';
+import { fuelSheet, errorSheet, aiPreviewSheet, TONES, errors } from './extras.js';
+import { buildContext } from '../ai.js';
 import { native as nat, shareFile } from '../native.js';
 
 let models = null;
@@ -35,6 +37,8 @@ export function render(root) {
       row({ left: tile('star', 'orange'), title: 'New features', meta: `${FEATURES.filter(f => isOn(f[0], st)).length} of ${FEATURES.length} on · try them, switch off any you don\u2019t want`, onclick: featuresSheet }),
       isOn('energy', st) ? row({ left: tile('heart', 'pink'), title: 'Energy check', meta: (st.energy || []).length ? `Last done ${fmtDate(st.energy[st.energy.length - 1].date, { year: true })}` : 'Five private questions, once a month', onclick: energySheet }) : null,
       isOn('anki', st) ? row({ left: tile('book', 'teal'), title: 'Running Anki deck', meta: '40 cards on training science, as a file Anki imports', onclick: () => { const t = ankiText(), name = 'run-coach-deck.txt'; if (nat) { shareFile(name, 'text/plain', t).catch(() => {}); return; } const a = h('a', { href: URL.createObjectURL(new Blob([t], { type: 'text/plain' })), download: name }); document.body.append(a); a.click(); a.remove(); } }) : null,
+      isOn('fuel', st) ? row({ left: tile('cloud', 'teal'), title: 'Fuel and kit', meta: 'Long-run fuel plan, sweat rate, gut log', onclick: fuelSheet }) : null,
+      isOn('crash', st) && errors().length ? row({ left: tile('x', 'gray'), title: 'Error log', meta: `${errors().length} caught, kept on this phone`, onclick: errorSheet }) : null,
       row({ left: tile('doc', 'blue'), title: 'Export for an AI', meta: 'All your runs and health data as one text file for Claude or another assistant', onclick: exportForAI }),
       row({ left: tile('import', 'gray'), title: native ? 'Save a backup' : 'Export backup', meta: st.profile?.lastBackup ? `Last saved ${fmtDate(st.profile.lastBackup, { year: true })}` : 'Your data lives only on this ' + (native ? 'iPhone' : 'device'), onclick: downloadBackup }))));
   }
@@ -127,6 +131,8 @@ export function render(root) {
     models?.length ? inputRow('Model', h('select', { onchange: e => update(x => { x.ai.model = e.target.value; }) }, ...models.map(m => h('option', { value: m.id, selected: m.id === st.ai.model }, m.label + (/flash/i.test(m.id) ? '' : ' (may not be free)'))))) : null),
     h('div', { class: 'btn-row' }, h('button', { class: 'btn', type: 'button', onclick: connect }, st.ai.key ? 'Save and reload models' : 'Connect'),
       st.ai.key ? h('button', { class: 'btn secondary', type: 'button', onclick: () => { update(x => { x.ai = { key: '', model: '' }; }); models = null; } }, 'Remove key') : null),
+    isOn('aiprev', st) ? row({ left: tile('info', 'indigo'), title: 'What the AI sees', meta: 'The exact summary sent with each question, with switches', onclick: () => aiPreviewSheet(buildContext) }) : null,
+    isOn('tone', st) ? h('div', { class: 'row stack' }, h('div', { class: 'title' }, 'Coach tone'), seg(TONES, st.prefs?.tone || 'calm', v => update(x => { x.prefs.tone = v; }), 'coach tone')) : null,
     status));
 
   // What to wear: the only outside request besides the AI coach.

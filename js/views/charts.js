@@ -6,6 +6,7 @@ import { h, row, list, section, sheet, barChart, lineChart, expandable, icon } f
 import { isOn } from '../features.js';
 import { runEffort } from '../effort.js';
 import { hrZones } from '../science.js';
+import { whyBtn } from './extras.js';
 import { bestEfforts, paceAtHR, driftTrend, predictors, sleepDebt, sleepLink, raceModel, riverWeeks } from '../insights.js';
 import { openRun } from './common.js';
 import { ymd, fmtDate, fmtTime, fmtPace, addDays, daysBetween, parseYmd, mean, MONTHS } from '../util.js';
@@ -27,7 +28,7 @@ export function effortCharts(el, st) {
     });
     const wk = data.slice(-7).reduce((a, d) => a + d.value, 0), before = mean([0, 1, 2].map(k => data.slice(days - 14 - 7 * k, days - 7 - 7 * k).reduce((a, d) => a + d.value, 0)));
     const ch = before ? wk / before - 1 : null;
-    el.append(section('Effort each day', h('div', { class: 'card' },
+    el.append(section('Effort each day', h('div', { class: 'card' }, whyBtn('effort'),
       headline(ch == null ? null : Math.abs(ch) < 0.1 ? 'This week\u2019s effort is about your usual.' : `This week\u2019s effort is ${Math.round(Math.abs(ch) * 100)}% ${ch > 0 ? 'above' : 'below'} your 3-week average.`),
       expandable('Effort each day', o => barChart(data, { fmt: v => Math.round(v) + ' pts', label: 'effort points each day, last 4 weeks', labelEvery: o.width ? 2 : 4, ref: before ? { value: before / 7, label: 'average day' } : null, ...o }),
         { note: 'One bar per day. Light bars: other sport only. Gaps are rest days, which is where fitness is built.' }))));

@@ -13,6 +13,10 @@ import { ymd, fmtPace, fmtTime, fmtDate, daysBetween, mean, round } from './util
 import { zoneCheck, pacingAnalysis, projection, raceGoals, easyTooHard, history, runCountAdvice, weekStreak } from './analysis.js';
 import { effortVerdict } from './effort.js';
 import { spikeFor, spikeLabel } from './science.js';
+import { loadGuard, boneFlags, recoveryTimer } from './guards.js';
+
+// Parts of the summary the runner can leave out (You → What the AI sees).
+export const AI_PARTS = [['health', 'Sleep, resting HR, HRV and VO2max', /^(Resting HR|HRV|Sleep|Apple VO2max)/], ['checkins', 'Check-ins (sleep, legs, stress, notes)', /^Recent check-ins/], ['niggles', 'Niggles', /^(Open niggles|Bone pain)/], ['notes', 'Your notes', /^Runner's notes/], ['changes', 'Plan changes', /^Plan changes/]];
 
 const API = 'https://generativelanguage.googleapis.com/v1beta';
 
@@ -45,6 +49,12 @@ async function errorText(r) {
 // The rulebook (js/rulebook.js) is the coach's knowledge base; these lines only
 // add how the app's data summary is laid out.
 export const SYSTEM = RULEBOOK + `
+
+## Extra rules for this app
+- Never give calorie numbers, weight targets or diet plans; talk about food only as fuel (enough carbohydrate, eating after runs). If eating sounds restricted, mention the RED-S signs and a GP.
+- Pain at one spot on a bone that hurts to press or hop on: no running until it is checked. Never suggest running through it.
+- Load guardrails are a guide, not a prediction: say "raises the risk", never "you will get injured".
+- Respect what the runner chose: accepted or kept plan changes in "Plan changes" stand unless something new comes up.
 
 ## How the data summary below is laid out
 Lines start with a label (Goal, Level, Fitness (VDOT), HR zones, Readiness, This week, Runs in the last 4 weeks, Intensity split, Efficiency factor, Resting HR, HRV, Apple VO2max, Sleep hours, Open niggles, Recent check-ins, Runner's notes, App analyses). A label that is missing means the app has no data for it: say so if the answer needs it.`;
@@ -105,8 +115,22 @@ export function buildContext(state = get(), today = ymd()) {
   const ck = [...state.checkins].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 3);
   if (ck.length) L.push(`Recent check-ins: ${ck.map(c => `${c.date} sleep ${c.sleep}/5, legs ${c.legs}/5, stress ${c.stress}/5${c.note ? ` (${c.note})` : ''}`).join('; ')}.`);
   if (p.notes) L.push(`Runner's notes: ${p.notes.slice(0, 600)}`);
+  const safe = f => { try { return f(); } catch { return null; } };
+  const lg = safe(() => loadGuard(state, today));
+  if (lg) L.push(`Load guardrails (effort points): last 7 days ${lg.w0}, the 7 before ${lg.w1}, usual week ${lg.base ?? 'unknown'}; ${lg.km.toFixed(1)} km in 7 days (soft ceiling about 48 km for this teenage runner)${lg.lines.length ? '. Flags: ' + lg.lines.map(x => x.text.replace(/\.$/, '')).join('. ') : '; no flags'}.`);
+  const bf = safe(() => boneFlags(state, today));
+  if (bf?.length) L.push(`Bone pain: ${bf.map(n => `${n.where} since ${n.date}${n.worse ? ', worse while running' : ''}`).join('; ')}. The app has told the runner not to run and to get it checked; do not suggest running through it.`);
+  if (state.illness?.date && daysBetween(state.illness.date, today) <= 14) L.push(`Illness: neck check on ${state.illness.date} said "${state.illness.level}"${state.illness.days ? ` (${state.illness.days} days off)` : ''}.`);
+  const rt = today === ymd() ? safe(() => recoveryTimer(state)) : null;
+  if (rt?.at) L.push(`Recovery: ${rt.hours} h after the ${rt.run.date} run; ready for the next hard session from about ${fmtDate(ymd(rt.at), { day: true })} ${String(rt.at.getHours()).padStart(2, '0')}:${String(rt.at.getMinutes()).padStart(2, '0')}.`);
+  const cx = (state.cross || []).filter(c => daysBetween(c.date, today) < 14);
+  if (cx.length) L.push(`Other sport, last 2 weeks: ${cx.map(c => `${c.date} ${c.sport} ${c.mins} min`).join('; ')}.`);
+  const ch = (state.plan?.changes || []).slice(-5);
+  if (ch.length) L.push(`Plan changes (latest): ${ch.map(c => `${c.date}: ${c.text}`).join('; ')}.`);
+  if (state.goals?.length) { const gl = state.goals[state.goals.length - 1], it = (state.ifthen || []).find(x => x.mon === gl.mon); L.push(`The runner's own goal for the week of ${gl.mon}: ${gl.text}${it ? ` (backup plan: ${it.text})` : ''}.`); }
   L.push(...analyses(state, today));
-  return L.join('\n');
+  const off = state.prefs?.aiOmit || {};
+  return L.filter(l => !AI_PARTS.some(([k, , re]) => off[k] && re.test(l))).join('\n');
 }
 
 // The app's own calculations, so the coach quotes them instead of guessing.

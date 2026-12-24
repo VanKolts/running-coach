@@ -9,6 +9,7 @@ import { hrZones, paces, PACE_NAMES } from './science.js';
 import { GOALS, SESSION_INFO, phaseName } from './plan.js';
 import { runEffort, weeklyEffort, RPE_WORDS } from './effort.js';
 import { ymd, fmtTime, fmtPace, mondayOf, addDays } from './util.js';
+import { errorLogLines } from './labcore.js';
 
 const cell = v => (v == null || v === '' ? '' : String(v).replace(/\|/g, '/').replace(/\n/g, ' '));
 const table = (head, rows) => rows.length
@@ -79,5 +80,8 @@ export function exportMarkdown(st, today = ymd()) {
     out.push(table(['Since', 'Where', 'Pain /10', 'Resolved', 'Note'], st.niggles.map(n => [n.date, n.where, n.pain, n.resolved || 'open', n.note])), '');
   }
   if (st.shoes.length) out.push('## Shoes', '', ...st.shoes.map(s => `- ${s.name}: from ${s.added}${s.retired ? `, retired ${s.retired}` : ''}`), '');
+  if (st.race?.debrief && Object.values(st.race.debrief).some(Boolean)) out.push('## Race debrief', '', ...Object.entries(st.race.debrief).filter(([, v]) => v).map(([k, v]) => `- ${{ well: 'Went well', hurt: 'Got hard', next: 'Next time' }[k] || k}: ${v}`), '');
+  if (st.lab?.done?.length) out.push('## Self-experiments', '', ...st.lab.done.map(x => `- ${x.id}, ${x.start} to ${x.end}: ${x.d != null ? `A minus B = ${x.d.toFixed(2)} rating points against heart rate (${x.sure}, ${x.n.join('+')} runs)` : 'not enough runs'}`), '');
+  out.push(...errorLogLines());
   return out.join('\n');
 }

@@ -1,7 +1,11 @@
 import { h, row, section, list, md, enter } from '../ui.js';
-import { LEARN } from '../learn.js';
+import { LEARN as ALL } from '../learn.js';
+import { isOn } from '../features.js';
+
+const shown = () => ALL.filter(x => !x.feature || isOn(x.feature));
 
 export function render(root, params) {
+  const LEARN = shown();
   const id = params[0];
   const a = id && LEARN.find(x => x.id === id);
   if (a) {
