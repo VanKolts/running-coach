@@ -75,7 +75,7 @@ export function render(root) {
         e.stopPropagation();
         markSession(s.id, s.done ? { done: false } : { done: true, skipped: false });
       } }, mk) : h('span', { class: 'tick-btn' }, mk);
-      const r = row({ title: s.title, meta: `${DAY_NAMES[parseYmd(s.date).getDay()]} ${parseYmd(s.date).getDate()}${state ? ' · ' + state : s.mins && !/\d\s*min/.test(s.title) && !s.noRun ? ' · ' + Math.round(s.mins) + ' min' : ''}`, left: toggle, right: isHard(s) ? h('span', { class: 'badge hard' }, 'Q') : null, onclick: () => openSession(s.id), cls: s.date === today ? 'is-today' : '' });
+      const r = row({ title: s.title, meta: `${DAY_NAMES[parseYmd(s.date).getDay()]} ${parseYmd(s.date).getDate()}${s.light ? ' · lighter' : ''}${state ? ' · ' + state : s.mins && !/\d\s*min/.test(s.title) && !s.noRun ? ' · ' + Math.round(s.mins) + ' min' : ''}`, left: toggle, right: isHard(s) ? h('span', { class: 'badge hard' }, 'Q') : null, onclick: () => openSession(s.id), cls: s.date === today ? 'is-today' : '' });
       body.append(s.noRun ? r : swipeable(r, {
         right: auto ? null : { label: s.done ? 'Not done' : 'Done', icon: s.done ? 'x' : 'check', color: s.done ? '#7b8494' : '#2c9a52', action: () => markSession(s.id, s.done ? { done: false } : { done: true, skipped: false }) },
         left: s.done ? null : { label: s.skipped ? 'Back in' : 'Skip', icon: s.skipped ? 'plus' : 'minus', color: s.skipped ? '#1d6fe0' : '#ef7d22', action: () => s.skipped ? markSession(s.id, { skipped: false }) : isOn('reasons') ? skipSheet(s.id) : markSession(s.id, { skipped: true, done: false }) },

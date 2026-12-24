@@ -24,6 +24,7 @@ import { bodyMap, neckBlock, logChange } from './safety.js';
 import { skipSheet, kmh } from './review.js';
 import { runExtras, paceRoute } from './runextras.js';
 import { parseFeel } from './extras.js';
+import { lighterSheet } from './lighter.js';
 
 // ---------- paces ----------
 export function goalPace(st = get()) {
@@ -127,7 +128,7 @@ export function openSession(id) {
     const info = SESSION_INFO[se.type] || {};
     const z = hrZones(st.profile);
     const run = se.runId ? st.runs.find(r => r.id === se.runId) : null;
-    const status = se.done ? 'Done' : se.partial ? 'Partly done: the run was well short of the planned time' : se.skipped ? 'Skipped' : se.date < ymd() ? 'Missed' : se.date === ymd() ? 'Today' : 'Planned';
+    const status = se.light ? `${se.done ? 'Done' : se.partial ? 'Partly done' : 'Planned'}, lighter (${se.light.from} min planned)` : se.done ? 'Done' : se.partial ? 'Partly done: the run was well short of the planned time' : se.skipped ? 'Skipped' : se.date < ymd() ? 'Missed' : se.date === ymd() ? 'Today' : 'Planned';
     const act = fn => () => { update(fn); s.refresh(); };
     return h('div', {},
       h('div', { class: 'hero' + (se.done ? ' done' : '') },
@@ -148,6 +149,7 @@ export function openSession(id) {
         !se.done && !se.noRun && !watchTicks(get()) ? h('button', { class: 'btn', type: 'button', onclick: () => logRunSheet({ date: se.date, sessionId: se.id, kind: se.type === 'tt' ? 'time trial' : se.type === 'race' ? 'race' : 'run' }) }, icon('plus'), 'Log this run') : null,
         !se.done ? ((se.noRun || !watchTicks(get())) ? h('button', { class: 'btn secondary', type: 'button', onclick: () => { markSession(se.id, { done: true, skipped: false, partial: false }); s.refresh(); } }, icon('check'), 'Mark done') : null) : h('button', { class: 'btn secondary', type: 'button', onclick: act(() => { se.done = false; if (se.runId) { const r = get().runs.find(x => x.id === se.runId); if (r) r.sessionId = null; } se.runId = null; }) }, 'Undo done'),
         !se.done && !se.skipped ? h('button', { class: 'btn plain', type: 'button', onclick: () => { if (isOn('reasons') && !se.noRun) { s.close(); skipSheet(se.id); } else { markSession(se.id, { skipped: true }); s.refresh(); } } }, 'Skip') : null,
+        isOn('lighter') && !se.done && !se.skipped && !se.noRun && se.type !== 'strength' && se.date >= ymd() ? h('button', { class: 'btn plain', type: 'button', onclick: () => { s.close(); lighterSheet(se.id); } }, se.light ? 'Lighter run' : 'Make lighter') : null,
         !se.done && !se.skipped && !se.noRun ? h('button', { class: 'btn plain', type: 'button', onclick: () => { s.close(); illSheet(se.date); } }, 'I\u2019m ill') : null,
         se.skipped ? h('button', { class: 'btn plain', type: 'button', onclick: () => { markSession(se.id, { skipped: false }); s.refresh(); } }, 'Unskip') : null),
       !se.done ? section('Move to another day this week', h('div', { class: 'list' }, inputRow('Date', h('input', { type: 'date', value: se.date, min: week.monday, max: addDays(week.monday, 6), onchange: e => {

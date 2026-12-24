@@ -23,6 +23,7 @@ import { cueFor } from './runextras.js';
 import { racePackSheet } from './race.js';
 import { postcardSection, onThisDay, todaysArm } from './lab.js';
 import { toneLine, whyBtn, sharePlan } from './extras.js';
+import { lighterSheet, lightWord } from './lighter.js';
 import { readinessSplit } from '../guards.js';
 
 export function maybeOnboard() { if (!get().profile) startOnboarding(); }
@@ -150,7 +151,7 @@ function sessionHero(st, s, today, rd) {
   const run = s.runId && st.runs.find(r => r.id === s.runId);
   const auto = watchTicks(st);
   return h('div', { class: 'hero' + (s.done ? ' done' : ''), style: { marginBottom: '10px' } },
-    h('div', { class: 'kicker' }, s.done ? 'Done' : s.partial ? 'Partly done' : s.skipped === 'ill' ? 'Paused: ill' : s.skipped ? 'Skipped' : (isHard(s) ? 'Today · quality session' : 'Today')),
+    h('div', { class: 'kicker' }, s.light ? (s.done ? 'Done · lighter run' : s.partial ? 'Partly done · lighter run' : `Lighter run · ${lightWord(s.light.why)}`) : s.done ? 'Done' : s.partial ? 'Partly done' : s.skipped === 'ill' ? 'Paused: ill' : s.skipped ? 'Skipped' : (isHard(s) ? 'Today · quality session' : 'Today')),
     h('h3', {}, s.title),
     s.noRun ? h('div', { class: 'why' }, s.parts[0]?.label) : null,
     run ? h('div', { class: 'hero-result' },
@@ -168,6 +169,7 @@ function sessionHero(st, s, today, rd) {
     !s.noRun && !s.done && !s.skipped ? readyLine(st, rd, today, { hard: isHard(s) }) : null,
     h('div', { class: 'actions' },
       !native && !s.done && !s.noRun ? h('button', { class: 'btn', type: 'button', onclick: () => logRunSheet({ date: today, sessionId: s.id, kind: s.type === 'tt' ? 'time trial' : s.type === 'race' ? 'race' : 'run' }) }, 'Log run') : null,
+      isOn('lighter') && !s.noRun && !s.done && !s.skipped && s.type !== 'strength' ? h('button', { class: 'btn secondary', type: 'button', onclick: () => lighterSheet(s.id) }, icon('moon'), s.light ? 'Lighter' : 'Make lighter') : null,
       isOn('share') && !s.noRun && !s.done && s.type !== 'strength' && s.date === today ? h('button', { class: 'btn secondary', type: 'button', onclick: () => sharePlan(s, st) }, icon('share'), 'Share') : null,
       s.type === 'strength' && !s.done ? h('button', { class: 'btn', type: 'button', onclick: () => startWorkout(s, { onFinish: r => markSession(s.id, { done: true, skipped: false, log: r }) }) }, icon('play'), 'Start') : null,
       !s.done && (s.noRun || !auto) ? h('button', { class: 'btn secondary', type: 'button', onclick: () => markSession(s.id, { done: true, skipped: false }) }, icon('check'), 'Done') : null,

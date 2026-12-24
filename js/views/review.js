@@ -42,7 +42,7 @@ export function scaleSession(se, f) {
   for (const p of se.parts) if (p.mins && p.pace === 'E') p.mins = Math.max(5, Math.round(p.mins * k));
   se.title = se.title.replace(/(\d+) min/, (_, n) => `${Math.max(5, Math.round(+n * k / 5) * 5)} min`);
 }
-export function restoreSession(se) { if (se.orig) { Object.assign(se, { mins: se.orig.mins, title: se.orig.title, parts: se.orig.parts, hardMins: se.orig.hardMins }); delete se.orig; } }
+export function restoreSession(se) { if (se.orig) { Object.assign(se, { mins: se.orig.mins, title: se.orig.title, parts: se.orig.parts, hardMins: se.orig.hardMins, type: se.orig.type || se.type }); delete se.orig; delete se.light; } }
 
 // ---- feedback: one specific line about last week ----
 export function feedbackLine(st, mon) {
