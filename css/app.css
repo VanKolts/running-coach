@@ -751,3 +751,4 @@ a.chip { text-decoration: none; display: inline-flex; align-items: center; }
 .tab-body > :first-child { margin-top: var(--s4); }
 .filter-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
 .filter-chips .chip { flex: none; min-height: 36px; padding: 4px 14px; font-size: 14px; }
+.bc-big.long { font-size: 30px; } .bib-card { overflow: hidden; } .bc-big { max-width: 100%; }

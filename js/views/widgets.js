@@ -102,7 +102,7 @@ const LADDERS = [
   { key: 'km', label: 'km run in total', steps: [25, 50, 100, 250, 500, 1000, 2000], value: st => st.runs.reduce((a, r) => a + (r.distance || 0), 0) / 1000, fmt: v => String(v) },
   { key: 'long', label: 'min in one run', steps: [30, 45, 60, 90, 120, 150, 180], value: st => Math.max(0, ...st.runs.map(r => r.duration / 60)), fmt: v => String(v) },
   { key: 'dist', label: 'in one run', steps: [5, 10, 21.1, 42.2], value: st => Math.max(0, ...st.runs.map(r => (r.distance || 0) / 1000)) + 0.05, fmt: v => v === 21.1 ? 'Half' : v === 42.2 ? 'Full' : v + 'K', name: v => v === 21.1 ? 'half marathon in one run' : v === 42.2 ? 'marathon in one run' : 'in one run' },
-  { key: 'pb5', label: '5K', steps: [35, 30, 27.5, 25, 22.5, 20, 18], lower: true, value: st => { const f = st.runs.filter(r => r.distance >= 4950 && r.distance <= 5300).map(r => r.duration / r.distance * 5000 / 60); return f.length ? Math.min(...f) : null; }, fmt: v => 'Sub ' + fmtTime(v * 60).replace(/:00$/, ''), name: () => 'personal best' },
+  { key: 'pb5', label: '5K', steps: [35, 30, 27.5, 25, 22.5, 20, 18], lower: true, value: st => { const f = st.runs.filter(r => r.distance >= 4950 && r.distance <= 5300).map(r => r.duration / r.distance * 5000 / 60); return f.length ? Math.min(...f) : null; }, fmt: v => fmtTime(v * 60), name: (v, earned) => earned ? '5K, beaten' : '5K time to beat' },
   { key: 'streak', label: 'weeks in a row', steps: [2, 4, 8, 12, 26, 52], value: st => weekStreak(st.runs).best, fmt: v => String(v), name: () => 'weeks in a row with 2+ runs' },
   { key: 'ticks', label: 'plan sessions done', steps: [5, 10, 25, 50, 100], value: st => (st.plan?.weeks || []).reduce((a, w) => a + w.sessions.filter(s => s.done && !s.noRun).length, 0), fmt: v => String(v) },
 ];
@@ -111,15 +111,15 @@ export function milestones(st) {
   const out = [];
   for (const L of LADDERS) {
     const v = L.value(st);
-    if (v == null && L.lower) { out.push({ big: L.fmt(L.steps[0]), sub: L.name?.(L.steps[0]) || L.label, earned: false, k: 0, hint: 'Log a 5K to start' }); continue; }
+    if (v == null && L.lower) { out.push({ big: L.fmt(L.steps[0]), sub: L.name?.(L.steps[0], false) || L.label, earned: false, k: 0, hint: 'Log a 5K to start' }); continue; }
     const hit = L.steps.filter(s => L.lower ? v < s : v >= s);
     const next = L.steps.find(s => !(L.lower ? v < s : v >= s));
-    if (hit.length) out.push({ big: L.fmt(hit[hit.length - 1]), sub: L.name?.(hit[hit.length - 1]) || L.label, earned: true });
+    if (hit.length) out.push({ big: L.fmt(hit[hit.length - 1]), sub: L.name?.(hit[hit.length - 1], true) || L.label, earned: true });
     if (next != null) {
       const prev = hit.length ? hit[hit.length - 1] : (L.lower ? next * 1.2 : 0);
       const k = L.lower ? Math.max(0, Math.min(1, (prev - v) / (prev - next))) : Math.max(0, Math.min(1, (v - prev) / (next - prev)));
       const togo = L.lower ? `${fmtTime((v - next) * 60)} to go` : L.key === 'km' ? `${Math.ceil(next - v)} km to go` : L.key === 'long' ? `${Math.ceil(next - v)} min longer` : L.key === 'dist' ? `${(next - v + 0.05).toFixed(1)} km further` : `${Math.ceil(next - v)} to go`;
-      out.push({ big: L.fmt(next), sub: L.name?.(next) || L.label, earned: false, k, hint: togo });
+      out.push({ big: L.fmt(next), sub: L.name?.(next, false) || L.label, earned: false, k, hint: togo });
     }
   }
   return out.sort((a, b) => (b.earned - a.earned) || ((b.k || 0) - (a.k || 0)));
@@ -129,7 +129,8 @@ export function bib(m) {
   const fill = h('i', { style: { width: Math.round((m.k || 0) * 100) + '%' } });
   return h('div', { class: 'bib-card' + (m.earned ? ' earned' : '') },
     h('span', { class: 'pin tl' }), h('span', { class: 'pin tr' }), h('span', { class: 'pin bl' }), h('span', { class: 'pin br' }),
-    h('div', { class: 'bc-big' }, m.big),
+    // Long labels (5K times, "Half") get a smaller size so they always fit the bib.
+    h('div', { class: 'bc-big' + (String(m.big).length > 4 ? ' long' : '') }, m.big),
     h('div', { class: 'bc-sub' }, m.sub),
     m.earned ? h('div', { class: 'bc-hint' }, 'Earned') : h('div', { class: 'bc-prog' }, h('div', { class: 'bc-track' }, fill), h('div', { class: 'bc-hint' }, m.hint)));
 }
