@@ -364,7 +364,7 @@ function drawIn(path) {
 const chartW = () => Math.max(340, Math.min(640, (document.querySelector('.app')?.clientWidth || 360) - 64));
 
 // Bars: data [{label, value, value2?, title?}], value2 drawn behind (e.g. planned).
-export function barChart(data, { height = 150, fmt = v => String(Math.round(v)), color = 'var(--navy)', color2 = 'var(--z1)', label, width, fullH } = {}) {
+export function barChart(data, { height = 150, fmt = v => String(Math.round(v)), color = 'var(--navy)', color2 = 'var(--z1)', label, width, fullH, ref, labelEvery } = {}) {
   const W = width || chartW(), H = fullH || Math.round(height * W / 340 * 0.8 + height * 0.2), padB = 20, padT = 14;
   const max = Math.max(1, ...data.map(d => Math.max(d.value || 0, d.value2 || 0)));
   const svg = s('svg', { viewBox: `0 0 ${W} ${H}`, class: 'chart', role: 'img', 'aria-label': label || 'bar chart' });
@@ -378,9 +378,15 @@ export function barChart(data, { height = 150, fmt = v => String(Math.round(v)),
     r.style.transformOrigin = `0 ${H - padB}px`;
     const t = s('title'); t.textContent = d.title || `${d.label}: ${fmt(d.value || 0)}`; r.append(t);
     svg.append(r);
-    if (data.length <= 16 || i % 2 === 0) { const tx = s('text', { x: i * bw + bw / 2, y: H - 5, 'text-anchor': 'middle' }); tx.textContent = d.label; svg.append(tx); }
+    if (labelEvery ? i % labelEvery === (data.length - 1) % labelEvery : (data.length <= 16 || i % 2 === 0)) { const tx = s('text', { x: i * bw + bw / 2, y: H - 5, 'text-anchor': 'middle' }); tx.textContent = d.label; svg.append(tx); }
   });
   const top = s('text', { x: 2, y: 10 }); top.textContent = fmt(max); svg.append(top);
+  // A dashed reference line (e.g. your average), labelled at the right.
+  if (ref?.value) {
+    const y = H - padB - (H - padB - padT) * (ref.value / max);
+    svg.append(s('line', { x1: 0, x2: W, y1: y, y2: y, stroke: 'var(--muted)', 'stroke-width': 1, 'stroke-dasharray': '4 4' }));
+    if (ref.label) { const t = s('text', { x: 44, y: 10, class: 'ref-label' }); t.textContent = '– – ' + ref.label; svg.append(t); }
+  }
   const host = h('div', { class: 'chart-host' }, svg);
   scrubbable(host, (cx) => {
     const r = svg.getBoundingClientRect(), k = r.width / W;
@@ -446,7 +452,7 @@ export function lineChart(series, { height = 170, xFmt = String, yFmt = String, 
   }
   // Hold (or hover) for the values under your finger.
   const host = h('div', { class: 'chart-host' }, svg);
-  const lines = series.filter(se => !se.dotsOnly || series.length === 1).map(se => ({ se, pts: se.points.filter(p => p.y != null && isFinite(p.y)).sort((a, b) => a.x - b.x) })).filter(l => l.pts.length);
+  const lines = series.filter(se => !se.noTip).map(se => ({ se, pts: se.points.filter(p => p.y != null && isFinite(p.y)).sort((a, b) => a.x - b.x) })).filter(l => l.pts.length);
   const near = (pts, x) => pts.reduce((a, p) => Math.abs(p.x - x) < Math.abs(a.x - x) ? p : a, pts[0]);
   scrubbable(host, (cx) => {
     if (!lines.length) return null;

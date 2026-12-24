@@ -192,18 +192,37 @@ function health(el, st) {
     ? emptyState({ title: 'No health data yet', text: 'Resting heart rate, HRV, VO₂max and sleep come from your Apple Watch. If they stay empty after a sync, allow them in the Settings app → Health → Data Access & Devices → Run Coach.', actions: [['Sync now', () => syncHealth()]] })
     : emptyState({ title: 'No health data yet', text: 'Resting heart rate, HRV, VO₂max and sleep come from your Apple Health export. Readiness on Today uses resting heart rate.', actions: [['Import from Apple Health', () => importSheet()]] }));
   const chart = (kind, title, unit, note, days = 120, dp = 0) => {
-    const s = metricSeries(kind).filter(m => daysBetween(m.date, today) <= days);
+    const s = metricSeries(kind).filter(m => daysBetween(m.date, today) <= days).sort((a, b) => a.date.localeCompare(b.date));
     if (s.length < 3) return;
-    const pts = s.map(m => ({ x: dateX(m.date), y: m.value }));
-    // Trend line: the average of the 7 days up to each reading (days, not readings, so
-    // missing nights don't stretch it).
-    const smooth = s.map((m, i) => ({ x: pts[i].x, y: mean(s.filter(q => q.date <= m.date && daysBetween(q.date, m.date) < 7).map(q => q.value)) }));
     const last = s[s.length - 1], recent = s.filter(m => daysBetween(m.date, last.date) < 28), avg = mean(recent.map(m => m.value));
+    const fmtV = kind === 'sleep' ? hm : v => v.toFixed(dp) + ' ' + unit;
+    let graph;
+    if (kind === 'sleep') {
+      // One bar per night, so each night is its own number; gaps are nights with no data.
+      const nights = 30, byDate = new Map(s.map(m => [m.date, m.value]));
+      const data = Array.from({ length: nights }, (_, i) => {
+        const d = addDays(today, i - nights + 1), v = byDate.get(d);
+        return { label: String(parseYmd(d).getDate()), value: v || 0, color: v != null && v < 7 ? 'var(--warn)' : null, title: `${fmtDate(d, { day: true })}: ${v != null ? hm(v) : 'no data'}` };
+      });
+      const avg30 = mean(data.filter(d => d.value).map(d => d.value));
+      graph = expandable(title, o => barChart(data, { fmt: v => Math.round(v) + ' h', label: 'Hours asleep each night', labelEvery: o.width ? 3 : 5, ref: avg30 ? { value: avg30, label: 'average ' + hm(avg30) } : null, ...o }),
+        { note: 'Each bar is one night. Orange: under 7 hours. Dashed line: your average over these nights.' });
+    } else {
+      // Each day's reading is the main line; the 7-day average (days, not readings, so
+      // missing days don't stretch it) is the thin dashed one.
+      const pts = s.map(m => ({ x: dateX(m.date), y: m.value }));
+      const smooth = s.map((m, i) => ({ x: pts[i].x, y: mean(s.filter(q => q.date <= m.date && daysBetween(q.date, m.date) < 7).map(q => q.value)) }));
+      graph = expandable(title, o => lineChart([
+        { points: pts, color: 'var(--navy)', dots: s.length <= 60, r: 2.5, width: 1.8, name: 'That day' },
+        { points: smooth, color: 'var(--muted)', dash: '4 4', width: 1.5, name: '7-day average' }], { xFmt: fmtXd, tipX: fmtDay, yFmt: fmtV, label: title, ...o }),
+        { note: 'Solid line: each day. Dashed: the average of the 7 days up to it.' });
+    }
     el.append(isec(title, note, h('div', { class: 'card' },
-      h('div', { class: 'big-num' }, h('b', {}, last.value.toFixed(dp)), ` ${unit}`, h('span', { class: 'small muted' }, `  ${fmtDate(last.date)} · 4-week average ${avg.toFixed(dp)}`)),
-      expandable(title, o => lineChart([{ points: pts, dotsOnly: true, color: 'var(--z2)', r: 2, name: 'That day' }, { points: smooth, color: 'var(--navy)', name: 'Trend' }], { xFmt: fmtXd, tipX: fmtDay, yFmt: v => v.toFixed(dp) + ' ' + unit, label: title, ...o })),
-    )));
+      h('div', { class: 'big-num' }, h('b', {}, kind === 'sleep' ? hm(last.value) : last.value.toFixed(dp)), kind === 'sleep' ? '' : ` ${unit}`,
+        h('span', { class: 'small muted' }, `  ${fmtDate(last.date)} · 4-week average ${kind === 'sleep' ? hm(avg) : avg.toFixed(dp)}`)),
+      graph)));
   };
+  const hm = v => `${Math.floor(v)} h ${String(Math.round(v % 1 * 60)).padStart(2, '0')}`;
   chart('rhr', 'Resting heart rate', 'bpm', 'A rise of 5+ bpm over your normal for several days often means illness, poor sleep or too much load: readiness turns amber or red.');
   chart('hrv', 'Heart rate variability', 'ms', 'Compare with your own normal only: values vary a lot between people. A drop for several days points to stress or fatigue.');
   chart('vo2', 'Apple VO₂max (cardio fitness)', 'ml/kg/min', 'An estimate. Studies find Apple Watch reads about 6 lower than lab tests on average, with big individual errors. Watch the trend, not the number.', 730, 1);

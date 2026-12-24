@@ -1069,3 +1069,4 @@ html { touch-action: manipulation; }
 .wo-right { display: flex; align-items: center; gap: 10px; }
 .wo-voice { width: 36px; height: 36px; }
 .wo-voice[aria-pressed="false"] { opacity: .6; }
+.chart .ref-label { fill: var(--muted); font-weight: 600; }

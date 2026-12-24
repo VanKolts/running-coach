@@ -166,7 +166,8 @@ export function addMetrics(list) {
 }
 
 export function metricSeries(kind) {
-  return state.metrics.filter(m => m.kind === kind);
+  // Oldest first, so the last item is always the latest reading.
+  return state.metrics.filter(m => m.kind === kind).sort((a, b) => a.date.localeCompare(b.date));
 }
 
 export function latestMetric(kind) {
