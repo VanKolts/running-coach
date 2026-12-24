@@ -85,7 +85,7 @@ export function render(root) {
     // Paces
     let pd = '5000', pt = '';
     root.append(section('Paces', list(
-      row({ title: 'Current fitness (VDOT)', meta: p.vdotFrom ? `From ${p.vdotFrom}` : 'Not set: enter a recent all-out time below', val: p.vdot ? p.vdot.toFixed(1) : '–' }),
+      row({ title: 'Current fitness (VDOT)', meta: p.vdotFrom ? `From ${p.vdotFrom}` : p.vdot ? 'From your runs. A recent all-out time below updates it.' : 'Not set: enter a recent all-out time below', val: p.vdot ? p.vdot.toFixed(1) : '–' }),
       p.vdot ? row({ title: 'Easy / threshold / interval', val: (() => { const q = paces(p.vdot); return `${fmtPace(q.E[1], false)}–${fmtPace(q.E[0], false)} / ${fmtPace(q.T, false)} / ${fmtPace(q.I, false)}`; })() }) : null,
       h('div', { class: 'row' }, h('div', { class: 'main' }, h('div', { class: 'title' }, 'Set from a time')),
         h('select', { 'aria-label': 'distance', onchange: e => { pd = e.target.value; } }, ...[['1609', 'Mile'], ['3000', '3K'], ['5000', '5K'], ['10000', '10K'], ['21097.5', 'Half'], ['42195', 'Marathon']].map(([v, t]) => h('option', { value: v, selected: v === pd }, t))),
