@@ -10,7 +10,8 @@ import { RULEBOOK } from './rulebook.js';
 import { paces, hrZones, vdotFromRace, intensitySplit, efficiencyFactor, readiness, PACE_NAMES } from './science.js';
 import { GOALS, weekOf, SESSION_INFO } from './plan.js';
 import { ymd, fmtPace, fmtTime, fmtDate, daysBetween, mean, round } from './util.js';
-import { zoneCheck, pacingAnalysis, projection, raceGoals, easyTooHard, history, runCountAdvice } from './analysis.js';
+import { zoneCheck, pacingAnalysis, projection, raceGoals, easyTooHard, history, runCountAdvice, weekStreak } from './analysis.js';
+import { effortVerdict } from './effort.js';
 import { spikeFor, spikeLabel } from './science.js';
 
 const API = 'https://generativelanguage.googleapis.com/v1beta';
@@ -70,7 +71,7 @@ export function buildContext(state = get(), today = ymd()) {
   const wk = weekOf(state.plan, today);
   if (wk) {
     L.push(`This week (plan week ${wk.n}, ${wk.phase}${wk.recovery ? ', recovery week' : ''}):`);
-    for (const s of wk.sessions) L.push(`- ${fmtDate(s.date, { day: true })}: ${s.title}${s.done ? ' [done]' : s.skipped ? ' [skipped]' : s.date < today ? ' [missed]' : ''}`);
+    for (const s of wk.sessions) L.push(`- ${fmtDate(s.date, { day: true })}: ${s.title}${s.done ? ' [done]' : s.partial ? ' [partly done: run well short of the planned time]' : s.skipped === 'ill' ? ' [paused: ill]' : s.skipped ? ' [skipped]' : s.date < today ? ' [missed]' : ''}`);
     const next = state.plan.weeks.find(w => w.n === wk.n + 1);
     if (next) L.push(`Next week: ${next.sessions.filter(s => !s.noRun).map(s => s.title).join('; ')}.`);
   }
@@ -95,6 +96,10 @@ export function buildContext(state = get(), today = ymd()) {
     const s = metricSeries(kind).filter(m => daysBetween(m.date, today) <= 60);
     if (s.length) L.push(`${label}: latest ${s[s.length - 1].value} (${s[s.length - 1].date}), 60-day average ${round(mean(s.map(m => m.value)), 1)}.`);
   }
+  const ev = effortVerdict(state, today);
+  L.push(`Effort points (the app's load measure: minutes weighted by HR zone 1/1.5/2.5/4/6, averaged with the runner's 1-10 rating): last 7 days ${ev.last7}${ev.base ? `, usual week ${ev.base} (steady range ${ev.lo}-${ev.hi}), verdict "${ev.level}"` : ', baseline still building'}${ev.cur?.planned ? `; this plan week ${ev.cur.pts} of ${ev.cur.planned} planned` : ''}.`);
+  const sk = weekStreak(state, today);
+  if (sk.weeks || sk.best) L.push(`Weekly streak: ${sk.weeks} week(s) (best ${sk.best}); weeks with illness or a niggle are paused, not broken.`);
   const open = state.niggles.filter(n => !n.resolved);
   if (open.length) L.push(`Open niggles: ${open.map(n => `${n.where} (pain ${n.pain}/10, since ${n.date})`).join('; ')}.`);
   const ck = [...state.checkins].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 3);
