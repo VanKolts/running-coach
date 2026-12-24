@@ -652,6 +652,24 @@ test('what to wear follows the feels-like temperature, rain and wind', async () 
 
 });
 
+test('saved routes: a run on the same loop matches, a different one does not', async () => {
+  const RT = await import('../js/routes.js');
+  // A 1 km square loop near London, and the same loop with GPS wobble, run the other way round.
+  const sq = [[51.5, -0.1], [51.5045, -0.1], [51.5045, -0.0928], [51.5, -0.0928], [51.5, -0.1]];
+  const dense = RT.resample(sq, 60);
+  const wobble = dense.map(([a, b], i) => [a + Math.sin(i) * 0.00008, b + Math.cos(i) * 0.00008]).reverse();
+  const rt = RT.newRoute({ route: dense, date: '2026-12-01' }, 'Square');
+  eq(Math.round(rt.m / 100), 20); // about 2 km round
+  eq(RT.matchRoute({ route: wobble }, [rt])?.name, 'Square');
+  const half = dense.slice(0, 30);
+  eq(RT.matchRoute({ route: half }, [rt]), null);                // only half of it
+  const elsewhere = dense.map(([a, b]) => [a + 0.01, b]);
+  eq(RT.matchRoute({ route: elsewhere }, [rt]), null);           // 1 km north
+  const n = RT.routeNote({ id: 'x', date: '2026-12-10', duration: 600, distance: 2000 }, rt,
+    [{ id: 'a', date: '2026-12-02', duration: 720, distance: 2000, avgHR: 140 }, { id: 'b', date: '2026-12-05', duration: 700, distance: 2000, avgHR: 144 }, { id: 'x', date: '2026-12-10' }], false);
+  eq(n.nth, 3); eq(Math.round(n.pace[0]), 350);
+});
+
 // ---------- run ----------
 let pass = 0, fail = 0;
 const failures = [];

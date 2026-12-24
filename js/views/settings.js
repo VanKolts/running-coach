@@ -3,7 +3,8 @@ import { h, row, section, list, seg, inputRow, toast, confirmSheet, emptyState, 
 import { shoesSection } from './progress.js';
 import { hrZones, vdotFromRace, paces, estimateMaxHR } from '../science.js';
 import { listModels, pickModel } from '../ai.js';
-import { downloadBackup, importSheet, exportForAI } from './common.js';
+import { downloadBackup, importSheet, exportForAI, routeSheet, routeSvg } from './common.js';
+import { runsOn } from '../routes.js';
 import { applyTheme } from '../theme.js';
 import { native, call, syncWatch } from '../native.js';
 import { refreshProfile } from '../fromhealth.js';
@@ -25,6 +26,7 @@ export function render(root) {
     const shoes = st.shoes.filter(x => !x.retired);
     root.append(section('', list(
       row({ left: tile('book', 'indigo'), title: 'Handbook', meta: 'How training works, in short reads', onclick: () => { location.hash = '#learn'; } }),
+      row({ left: tile('map', 'green'), title: 'Routes', meta: st.routes?.length ? st.routes.map(x => x.name).join(', ') : 'Save one from a run\u2019s summary', onclick: () => routesSheet() }),
       row({ left: tile('shoe', 'teal'), title: 'Shoes', meta: shoes.length ? shoes.map(x => x.name).join(', ') : 'Track the kilometres on each pair', onclick: () => sheet('Shoes', () => { const el = h('div'); shoesSection(el, get()); return el; }) }),
       row({ left: tile('doc', 'blue'), title: 'Export for an AI', meta: 'All your runs and health data as one text file for Claude or another assistant', onclick: exportForAI }),
       row({ left: tile('import', 'gray'), title: native ? 'Save a backup' : 'Export backup', meta: st.profile?.lastBackup ? `Last saved ${fmtDate(st.profile.lastBackup, { year: true })}` : 'Your data lives only on this ' + (native ? 'iPhone' : 'device'), onclick: downloadBackup }))));
@@ -136,4 +138,13 @@ export function render(root) {
 
   root.append(section('About', h('div', { class: 'card small' },
     h('p', { style: { margin: 0 } }, 'Not medical advice. Stop and see a doctor for chest pain, fainting or pain that changes how you run.'))));
+}
+
+function routesSheet() {
+  sheet('Routes', () => {
+    const st = get();
+    if (!st.routes?.length) return h('p', { class: 'muted' }, 'No routes yet. Open a run with a map, then \u201cSave this route\u201d. Later runs on it are recognised.');
+    return list(...st.routes.map(rt => row({ left: h('div', { class: 'route-thumb' }, routeSvg(rt.pts, { thumb: true })), title: rt.name,
+      meta: `${(rt.m / 1000).toFixed(1)} km · ${runsOn(st, rt).length} runs`, onclick: () => routeSheet(rt.id) })));
+  });
 }

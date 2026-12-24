@@ -21,6 +21,7 @@ function blank() {
     checkins: [],       // { id, date, sleep, legs, stress, note }
     niggles: [],        // { id, date, where, pain, note, resolved }
     shoes: [],          // { id, name, startKm, added, retired }
+    routes: [],         // saved routes, see routes.js
     ai: { key: '', model: '' },
     sync: { health: null },  // iPhone app: when Apple Health was last read
     chat: [],           // { role: 'user'|'model', text, at }
