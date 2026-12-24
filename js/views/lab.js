@@ -255,6 +255,15 @@ export function onThisDay(st, today = ymd()) {
 // ---------------- ask your data ----------------
 const MONTH_RE = /(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*/i;
 /** Plain questions answered from the log, no AI. Returns { text, run? } or null. */
+// Words for the time range a question asked about ("since 1 October", "this year").
+function scope(q, mo) {
+  if (mo) return ` since 1 ${MONTHS_FULL[MONTHS.findIndex(x => x.toLowerCase() === mo[1].slice(0, 3).toLowerCase())]}`;
+  if (/this year/.test(q)) return ' this year';
+  if (/this month/.test(q)) return ' this month';
+  if (/last (7|seven) days|this week/.test(q)) return ' in the last 7 days';
+  return '';
+}
+const MONTHS_FULL = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 export function askData(q, st = get(), today = ymd()) {
   q = q.toLowerCase();
   let runs = st.runs;
@@ -267,13 +276,13 @@ export function askData(q, st = get(), today = ymd()) {
   if (/best|fastest|quickest|pb/.test(q) && dist) {
     const d = +dist[1] * 1000; let best = null;
     for (const r of runs) { const t = bestEffort(r, d); if (t && (!best || t < best.t)) best = { t, r }; }
-    return best ? { text: `${fmtTime(best.t)} for ${+dist[1]} km, on ${fmtDate(best.r.date, { year: true })} (${fmtPace(best.t / (d / 1000))}).`, run: best.r } : { text: `No run of ${dist[1]} km or more${mo ? ' in that time' : ''} yet.` };
+    return best ? { text: `${fmtTime(best.t)} for ${+dist[1]} km, on ${fmtDate(best.r.date, { year: true })} (${fmtPace(best.t / (d / 1000))}).`, run: best.r, big: fmtTime(best.t), sub: `${+dist[1]} km · ${fmtDate(best.r.date, { day: true, year: true })} · ${fmtPace(best.t / (d / 1000))}`, note: `Fastest ${+dist[1]} km${scope(q, mo)}, inside any run.` } : { text: `No run of ${dist[1]} km or more${mo ? ' in that time' : ''} yet.` };
   }
-  if (/longest/.test(q)) { const r = [...runs].sort((a, b) => (b.distance || 0) - (a.distance || 0))[0]; return r ? { text: `${(r.distance / 1000).toFixed(2)} km in ${fmtTime(r.duration)} on ${fmtDate(r.date, { year: true })}.`, run: r } : null; }
+  if (/longest/.test(q)) { const r = [...runs].sort((a, b) => (b.distance || 0) - (a.distance || 0))[0]; return r ? { text: `${(r.distance / 1000).toFixed(2)} km in ${fmtTime(r.duration)} on ${fmtDate(r.date, { year: true })}.`, run: r, big: `${(r.distance / 1000).toFixed(1)} km`, sub: `${fmtTime(r.duration)} · ${fmtDate(r.date, { day: true, year: true })}`, note: `Longest run${scope(q, mo)}.` } : null; }
   if (/last.*(over|more than|longer than)/.test(q) && dist) { const r = runs.filter(x => (x.distance || 0) >= +dist[1] * 1000).sort((a, b) => b.date.localeCompare(a.date))[0]; return r ? { text: `${fmtDate(r.date, { day: true, year: true })}: ${(r.distance / 1000).toFixed(1)} km, ${(n => n === 0 ? 'today' : n === 1 ? 'yesterday' : n + ' days ago')(daysBetween(r.date, today))}.`, run: r } : { text: `No run over ${dist[1]} km yet.` }; }
-  if (/how (many|much)|total/.test(q)) { const km = runs.reduce((a, r) => a + (r.distance || 0), 0) / 1000; return { text: `${runs.length} runs, ${km.toFixed(1)} km, ${(runs.reduce((a, r) => a + r.duration, 0) / 3600).toFixed(1)} hours.` }; }
-  if (/sleep/.test(q)) { const xs = st.metrics.filter(x => x.kind === 'sleep' && daysBetween(x.date, today) < (/month/.test(q) ? 30 : 7)); return xs.length ? { text: `Average ${(mean(xs.map(x => x.value))).toFixed(1)} h over ${xs.length} night${xs.length === 1 ? '' : 's'}.` } : { text: 'No sleep data for that time.' }; }
-  if (/last run|latest run/.test(q)) { const r = [...runs].sort((a, b) => b.date.localeCompare(a.date))[0]; return r ? { text: `${fmtDate(r.date, { day: true })}: ${(r.distance / 1000).toFixed(1)} km in ${fmtTime(r.duration)}.`, run: r } : null; }
+  if (/how (many|much)|total/.test(q)) { const km = runs.reduce((a, r) => a + (r.distance || 0), 0) / 1000, hrs = (runs.reduce((a, r) => a + r.duration, 0) / 3600).toFixed(1); return { text: `${runs.length} runs, ${km.toFixed(1)} km, ${hrs} hours.`, big: `${runs.length} run${runs.length === 1 ? '' : 's'}`, sub: `${km.toFixed(1)} km · ${hrs} hours`, note: `Counted from your log${scope(q, mo)}.` }; }
+  if (/sleep/.test(q)) { const xs = st.metrics.filter(x => x.kind === 'sleep' && daysBetween(x.date, today) < (/month/.test(q) ? 30 : 7)); return xs.length ? { text: `Average ${(mean(xs.map(x => x.value))).toFixed(1)} h over ${xs.length} night${xs.length === 1 ? '' : 's'}.`, big: `${(mean(xs.map(x => x.value))).toFixed(1)} h`, sub: `average over ${xs.length} night${xs.length === 1 ? '' : 's'}`, note: 'Sleep from Apple Health.' } : { text: 'No sleep data for that time.' }; }
+  if (/last run|latest run/.test(q)) { const r = [...runs].sort((a, b) => b.date.localeCompare(a.date))[0]; return r ? { text: `${fmtDate(r.date, { day: true })}: ${(r.distance / 1000).toFixed(1)} km in ${fmtTime(r.duration)}.`, run: r, big: `${(r.distance / 1000).toFixed(1)} km`, sub: `${fmtTime(r.duration)} · ${fmtDate(r.date, { day: true })}`, note: 'Your latest run.' } : null; }
   return null;
 }
 

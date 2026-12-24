@@ -1563,3 +1563,112 @@ html[data-theme=dark] .z3 { color: #fff; }
 /* Every small label in sentence case, the same weight and size. */
 .ws-kicker, .wr-label, .tl-month, .wo-avoid b { font-size: 13px; font-weight: 600; letter-spacing: 0; text-transform: none; }
 .ws-kicker { color: var(--accent-ink); }
+
+/* ================= Coach tab (v23): chat, instant cards, Connect, Learn ================= */
+/* The message box is docked above the tab bar (or the keyboard), like Messages. */
+#view[data-route="coach"] { padding-bottom: calc(var(--tabbar) + var(--safe-b) + 84px); }
+.composer.dock { position: fixed; z-index: 45; left: 0; right: 0; margin: 0 auto; max-width: 680px;
+  bottom: calc(var(--kb, 0px) + (var(--tabbar) + var(--safe-b)) * var(--kb-off, 1));
+  padding: 8px 16px; background: color-mix(in srgb, var(--bg) 88%, transparent);
+  -webkit-backdrop-filter: saturate(1.6) blur(16px); backdrop-filter: saturate(1.6) blur(16px);
+  border-top: .5px solid color-mix(in srgb, var(--sep) 70%, transparent); }
+.composer.dock textarea { font-size: 16px; line-height: 1.35; max-height: 132px; padding: 11px 14px; }
+html.kb-open { --kb-off: 0; }
+.coach-switch { margin: 0 0 4px; }
+.coach-chat .msgs { gap: 12px; margin-top: 16px; }
+.coach-empty .coach-hello h2 { font-size: 22px; font-weight: 700; letter-spacing: -0.012em; margin: 0 0 6px; }
+.coach-empty .coach-hello p { margin: 0 0 10px; color: var(--muted); font-size: 15px; line-height: 1.45; }
+.coach-hello .reads { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+.coach-hello .reads span { background: var(--fill); border-radius: 999px; padding: 4px 10px; font-size: 13px; font-weight: 500; }
+.coach-hello p.small { font-size: 13px; margin: 0; }
+.coach-empty .section { margin-top: 28px; }
+.row.more-q { justify-content: center; color: var(--tint); font-weight: 600; font-size: 15px; min-height: 48px; }
+
+/* A coach answer: the verdict, the points, numbers that stand out, detail folded away. */
+.reply { align-self: stretch; display: flex; flex-direction: column; gap: 10px; }
+.reply-card { padding: 16px; border-top-left-radius: 6px; }
+.reply-card .verdict { font-size: 17px; font-weight: 600; line-height: 1.35; margin: 0 0 10px; }
+.reply-card .verdict b { font-weight: 700; }
+.reply-card .md { font-size: 16px; line-height: 1.45; }
+.reply-card .md p { margin: 0 0 8px; }
+.reply-card .md ul, .reply-card .md ol { margin: 0 0 8px; padding-left: 20px; }
+.reply-card .md li { margin: 0 0 6px; }
+.reply-card .md li::marker { color: var(--muted); }
+.reply-card .num { font-weight: 600; font-variant-numeric: tabular-nums; background: var(--fill); border-radius: 6px; padding: 0 4px; white-space: nowrap; }
+.reply-card .verdict .num { background: none; padding: 0; }
+.reply-card > .link-btn { min-height: 44px; padding: 0; }
+.reply-detail { border-top: .5px solid var(--sep); padding-top: 10px; margin-top: 2px; }
+.reply-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; border-top: .5px solid var(--sep); margin-top: 8px; padding-top: 4px; font-size: 13px; color: var(--muted); }
+.reply-acts { display: flex; gap: 16px; }
+.reply-acts .link-btn { min-height: 44px; padding: 0; }
+.reply-card > .btn.plain { padding-left: 0; }
+.follow { display: flex; flex-wrap: wrap; gap: 8px; }
+.follow .chip { font-size: 15px; text-align: left; line-height: 1.25; }
+.msg.error p { margin: 0 0 4px; }
+.msg.error .btn { padding-left: 0; color: inherit; text-decoration: underline; }
+
+/* Instant answers from the log, without the AI. */
+.card.instant { align-self: stretch; border-left: 4px solid var(--tint); padding: 14px 16px; }
+.in-kicker { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--tint); }
+.in-kicker svg, .in-kicker .sf { width: 15px; height: 15px; }
+.in-big { font-size: 34px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.1; margin: 6px 0 2px; font-variant-numeric: tabular-nums; }
+.in-sub { font-size: 15px; font-variant-numeric: tabular-nums; }
+.in-note { font-size: 13px; color: var(--muted); margin-top: 6px; }
+.card.instant .btn.plain { padding-left: 0; margin-top: 4px; }
+
+/* Connect the coach: three steps in one card. */
+.connect-card { background: #0b2545; color: #fff; border-radius: var(--radius-feature, 22px); padding: 20px; margin-top: 8px; }
+.connect-card .cc-kicker { font-size: 13px; font-weight: 600; color: #ffb48f; }
+.connect-card h2 { font-size: 22px; font-weight: 700; margin: 4px 0 14px; letter-spacing: -0.012em; }
+.cc-steps { list-style: none; margin: 0 0 16px; padding: 0; display: grid; gap: 10px; }
+.cc-steps li { display: flex; align-items: center; gap: 12px; color: rgba(255, 255, 255, .62); }
+.cc-steps li > span { width: 28px; height: 28px; flex: none; border-radius: 14px; display: grid; place-items: center; font-size: 13px; font-weight: 700; border: 1.5px solid rgba(255, 255, 255, .35); }
+.cc-steps li > span svg { width: 16px; height: 16px; stroke-width: 2.6; }
+.cc-steps li.now { color: #fff; }
+.cc-steps li.now > span { background: #ef7d22; border-color: #ef7d22; color: #fff; }
+.cc-steps li.done > span { background: #2c9a52; border-color: #2c9a52; color: #fff; }
+.cc-steps li b { font-weight: 600; font-size: 15px; }
+.btn.light { background: #fff; color: #0b2545; text-decoration: none; text-align: center; }
+.cc-key { display: flex; gap: 8px; }
+.cc-key input { flex: 1; min-width: 0; min-height: 44px; border-radius: 12px; border: 0; padding: 0 12px; font-size: 16px; background: rgba(255, 255, 255, .12); color: #fff; }
+.cc-key input::placeholder { color: rgba(255, 255, 255, .6); }
+.cc-status { font-size: 13px; color: #ffd2b8; min-height: 0; margin-top: 8px; }
+.cc-status:empty { display: none; }
+.cc-note { font-size: 13px; color: rgba(255, 255, 255, .72); margin: 12px 0 0; }
+.connect-card .cc-back { color: #9dbcf0; min-height: 44px; padding: 0; }
+.coach-empty > .card.small { margin-top: 12px; font-size: 15px; line-height: 1.45; color: var(--muted); }
+.link-btn.inline { font-size: inherit; padding: 0; min-height: 0; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .connect-card { background: #13284a; } }
+:root[data-theme="dark"] .connect-card { background: #13284a; }
+
+/* Learn: search, For you now, topics. */
+.search-wrap { position: relative; margin: 12px 0 0; }
+.search-wrap > svg, .search-wrap > .sf { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); width: 18px; height: 18px; color: var(--muted); pointer-events: none; }
+.learn-search { width: 100%; min-height: 44px; border: 0; border-radius: 12px; background: var(--fill); padding: 0 12px 0 38px; font-size: 16px; color: var(--text); -webkit-appearance: none; appearance: none; }
+.learn-results .list { margin-top: 12px; }
+.empty-note { color: var(--muted); font-size: 15px; margin: 16px 4px; }
+.shelf { display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; margin: 0 -16px; padding: 2px 16px 6px; scrollbar-width: none; }
+.shelf::-webkit-scrollbar { display: none; }
+.shelf-card { flex: 0 0 74%; max-width: 280px; scroll-snap-align: start; scroll-margin-left: 16px; text-align: left; border: 0; cursor: pointer; color: var(--text);
+  background: var(--card); border-radius: var(--radius, 16px); padding: 14px 16px; display: flex; flex-direction: column; gap: 4px; font: inherit; }
+.shelf-card .sc-why { font-size: 13px; font-weight: 600; color: var(--accent-ink); }
+.shelf-card b { font-size: 17px; font-weight: 600; line-height: 1.25; }
+.shelf-card .sc-sum { font-size: 15px; color: var(--muted); line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.shelf-card .sc-read { display: flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 600; color: var(--muted); margin-top: auto; padding-top: 6px; }
+.shelf-card .sc-read svg { width: 14px; height: 14px; stroke-width: 2.6; }
+.topic-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.topic { border: 0; background: var(--card); color: var(--text); border-radius: var(--radius, 16px); padding: 14px; text-align: left; display: flex; flex-direction: column; gap: 6px; cursor: pointer; font: inherit; min-height: 112px; }
+.topic b { font-size: 15px; font-weight: 600; line-height: 1.25; margin-top: 4px; }
+.topic .tp-n { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; margin-top: auto; }
+.topic .tp-bar { height: 4px; border-radius: 2px; background: var(--fill); overflow: hidden; }
+.topic .tp-bar i { display: block; height: 100%; background: #2c9a52; border-radius: 2px; }
+.back-topics { min-height: 44px; font-size: 15px; margin-top: 8px; padding: 0; }
+.read-tick svg { width: 18px; height: 18px; color: #2c9a52; stroke-width: 2.4; }
+.shelf-card:focus-visible, .topic:focus-visible { outline: 3px solid var(--tint); outline-offset: 2px; }
+@media (hover: hover) { .shelf-card:hover, .topic:hover { background: color-mix(in srgb, var(--card) 92%, var(--tint)); } }
+.shelf-card:active, .topic:active { transform: scale(.98); transition: transform .12s; }
+.connect-slim { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 52px; border: 0; border-radius: var(--radius, 16px); background: #0b2545; color: rgba(255, 255, 255, .8); padding: 10px 16px; font: inherit; font-size: 15px; text-align: left; cursor: pointer; margin-top: 8px; }
+.connect-slim b { color: #fff; font-weight: 600; }
+.connect-slim .chev { width: 8px; height: 13px; flex: none; color: rgba(255, 255, 255, .6); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .connect-slim { background: #13284a; } }
+:root[data-theme="dark"] .connect-slim { background: #13284a; }
