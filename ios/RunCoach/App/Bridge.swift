@@ -8,6 +8,7 @@
 
 import UIKit
 import WebKit
+import UserNotifications
 
 @MainActor
 final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
@@ -48,6 +49,31 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
 
         case "notify.status":
             return await RunWatcher.notificationStatus()
+
+        // Strength timer: an alert when rest ends while the app is in the background or the
+        // phone is locked. The page schedules it on leaving and cancels it on coming back.
+        case "notify.at":
+            let secs = (d["seconds"] as? NSNumber)?.doubleValue ?? 0
+            guard secs >= 1, secs <= 3600 else { throw BridgeError("Bad time") }
+            let content = UNMutableNotificationContent()
+            content.title = String(((d["title"] as? String) ?? "Run Coach").prefix(80))
+            content.body = String(((d["body"] as? String) ?? "").prefix(160))
+            content.sound = .default
+            content.interruptionLevel = .timeSensitive
+            let id = "timer-" + String(((d["id"] as? String) ?? "rest").prefix(40))
+            let req = UNNotificationRequest(identifier: id, content: content, trigger: UNTimeIntervalNotificationTrigger(timeInterval: secs, repeats: false))
+            try await UNUserNotificationCenter.current().add(req)
+            return true
+        case "notify.cancel":
+            let id = "timer-" + String(((d["id"] as? String) ?? "rest").prefix(40))
+            UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [id])
+            return true
+
+        // Keep the screen on during a strength session.
+        case "screen.awake":
+            let on = d["on"] as? Bool ?? false
+            await MainActor.run { UIApplication.shared.isIdleTimerDisabled = on }
+            return true
         case "health.workouts":
             let since = (d["since"] as? NSNumber).map { Date(timeIntervalSince1970: $0.doubleValue / 1000) }
             let limit = max(1, min(100, (d["limit"] as? NSNumber)?.intValue ?? 25))

@@ -5,6 +5,7 @@ import { scheduleTimeTrials } from '../timetrials.js';
 import { exportMarkdown } from '../export.js';
 import { runEffort } from '../effort.js';
 import { rateRow } from './effort.js';
+import { startWorkout, strengthStage, workoutSteps } from './workout.js';
 import { get, update, addRuns, addMetrics, latestMetric, importJSON, exportJSON } from '../store.js';
 import { h, icon, row, section, list, sheet, toast, seg, chips, inputRow, zoneBar, lineChart, confirmSheet, countUp, md, burst, expandable } from '../ui.js';
 import { stageBar, shareRun } from './widgets.js';
@@ -61,28 +62,27 @@ export const watchTicks = st => native && !!st.sync?.health && st.sync?.watch !=
 // ---------- strength ----------
 function strengthBlock(session, st) {
   const p = st.profile || {};
-  const stageIdx = /Single-leg/.test(session.parts[0]?.label) ? 2 : /Loaded/.test(session.parts[0]?.label) ? 1 : 0;
-  const stage = STRENGTH?.stages?.[stageIdx];
+  const stage = STRENGTH?.stages?.[strengthStage(session, st)];
   if (!stage) return h('p', {}, session.parts[0]?.label || '');
-  const mass = latestMetric('weight')?.value || p.weight || null;
-  const step = p.dumbbellStep || 2;
-  const light = /light/i.test(session.title);
-  const isHop = e => /hop|jump|bound|plyo/i.test(e.name);
-  const dropped = p.softGround === false && stage.exercises.some(isHop);
-  const rows = stage.exercises
-    .filter(e => p.softGround !== false || !isHop(e))
-    .map(e => {
-      let w = '';
-      if (e.dumbbell && mass) {
-        const kg = Math.max(step, Math.round(mass * e.dumbbell.startFraction / step) * step);
-        w = `start ${kg} kg${e.dumbbell.perHand ? ' each hand' : ''}`;
-      } else if (e.dumbbell) w = 'add your weight in Settings for a starting load';
-      return row({ title: e.name, meta: [e.sets + (light ? ' (one set less this week)' : ''), e.cue].filter(Boolean).join(' · '), val: w || null });
-    });
+  const steps = workoutSteps(session, st);
+  const dropped = p.softGround === false && stage.exercises.some(e => /hop|jump|bound|plyo/i.test(e.name));
+  const rows = steps.map(e => {
+    const g = e.guide || {};
+    const body = h('div', { class: 'ex-guide' },
+      g.why ? h('p', {}, g.why) : null,
+      g.steps?.length ? h('ol', {}, ...g.steps.map(x => h('li', {}, x))) : null,
+      g.mistakes?.length ? h('div', { class: 'wo-avoid' }, h('b', {}, 'Avoid'), h('ul', {}, ...g.mistakes.map(x => h('li', {}, x)))) : null,
+      g.easier || g.harder ? h('p', { class: 'small muted' }, [g.easier && `Easier: ${g.easier}`, g.harder && `Harder: ${g.harder}`].filter(Boolean).join(' ')) : null);
+    return h('details', { class: 'ex-row' },
+      h('summary', {}, h('div', { class: 'main' }, h('div', { class: 'title' }, e.name), h('div', { class: 'meta' }, `${e.sets} × ${e.reps}`)),
+        e.kg ? h('div', { class: 'val' }, `${e.kg} kg${e.perHand ? ' each' : ''}`) : null),
+      body);
+  });
   return h('div', {},
-    section(`${stage.name} (weeks ${stage.weeks})`, list(...rows)),
-    dropped ? h('p', { class: 'foot small muted' }, 'Hops are left out: you said you have no soft ground. Do them on grass or carpet only, never concrete.') : null,
-    section('Rules', h('div', { class: 'card' }, h('ul', { style: { margin: 0, paddingLeft: '20px' } }, ...(STRENGTH.rules || []).map(r => h('li', {}, r))))));
+    !session.done ? h('button', { class: 'btn block', type: 'button', style: { margin: '4px 0 14px' }, onclick: () => { document.querySelector('.overlay .sheet-head .btn')?.click(); startWorkout(session, { onFinish: r => markSession(session.id, { done: true, skipped: false, log: r }) }); } }, icon('play'), 'Start workout') : null,
+    section(/core only/i.test(session.title) ? 'Core · about 5 min' : `${stage.name} · about 20 min`, h('div', { class: 'list ex-list' }, ...rows)),
+    h('p', { class: 'foot small muted' }, 'Tap an exercise for how to do it. ' + (dropped ? 'Hops are left out: no soft ground. ' : '') + 'Rest 60–90 s between sets; finish each set with 2–3 reps to spare.'),
+    null);
 }
 
 // ---------- ticking sessions, with undo ----------

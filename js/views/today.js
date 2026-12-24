@@ -11,6 +11,7 @@ import { startOnboarding } from './onboarding.js';
 import { ttSheet } from './plan.js';
 import { trackRing, kindOf, stageBar } from './widgets.js';
 import { rateRow, rateSheet, unrated } from './effort.js';
+import { startWorkout } from './workout.js';
 import { ymd, fmtDate, addDays, daysBetween, DAY_NAMES, fmtTime, parseYmd, mondayOf } from '../util.js';
 
 export function maybeOnboard() { if (!get().profile) startOnboarding(); }
@@ -129,6 +130,7 @@ function sessionHero(st, s, today, rd) {
     !s.noRun && !s.done && !s.skipped ? readyLine(st, rd, today, { hard: isHard(s) }) : null,
     h('div', { class: 'actions' },
       !native && !s.done && !s.noRun ? h('button', { class: 'btn', type: 'button', onclick: () => logRunSheet({ date: today, sessionId: s.id, kind: s.type === 'tt' ? 'time trial' : s.type === 'race' ? 'race' : 'run' }) }, 'Log run') : null,
+      s.type === 'strength' && !s.done ? h('button', { class: 'btn', type: 'button', onclick: () => startWorkout(s, { onFinish: r => markSession(s.id, { done: true, skipped: false, log: r }) }) }, icon('play'), 'Start') : null,
       !s.done && (s.noRun || !auto) ? h('button', { class: 'btn secondary', type: 'button', onclick: () => markSession(s.id, { done: true, skipped: false }) }, icon('check'), 'Done') : null,
       run ? h('button', { class: 'btn secondary', type: 'button', onclick: () => openRun(run.id) }, 'Run summary') : null,
       h('button', { class: 'btn ' + (run ? 'plain' : 'secondary'), type: 'button', onclick: () => openSession(s.id) }, 'Details')),

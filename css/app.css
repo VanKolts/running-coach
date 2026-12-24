@@ -990,3 +990,49 @@ html { touch-action: manipulation; }
 .rv-top b { font-size: 17px; }
 .rv-lines { margin: 10px 0 4px; padding-left: 18px; display: grid; gap: 4px; font-size: 15px; }
 .review .btn.plain { padding-left: 0; }
+
+/* ---------- Strength workout player ---------- */
+.workout { position: fixed; inset: 0; z-index: 60; background: var(--bg); color: var(--text); display: flex; flex-direction: column;
+  padding: calc(env(safe-area-inset-top) + 8px) 20px calc(env(safe-area-inset-bottom) + 16px); overflow-y: auto; animation: wo-in .3s var(--spring); }
+.workout.leaving { opacity: 0; transform: translateY(20px); transition: .25s; }
+@keyframes wo-in { from { opacity: 0; transform: translateY(24px); } }
+.wo-top { display: flex; justify-content: space-between; align-items: center; min-height: 44px; font-weight: 600; }
+.wo-top .btn.plain { padding-left: 0; }
+.wo-clock { font-family: var(--num); color: var(--muted); }
+.wo-progress { height: 4px; border-radius: 2px; background: var(--fill); overflow: hidden; margin: 4px 0 18px; }
+.wo-progress i { display: block; height: 100%; background: var(--tint); transition: width .5s var(--spring); }
+.wo-quit { display: flex; align-items: center; gap: 8px; margin: 4px 0 14px; font-size: 14px; } .wo-quit span { flex: 1; }
+.wo-body { display: flex; flex-direction: column; gap: 10px; flex: 1; }
+.wo-name { font-size: 30px; line-height: 1.1; margin: 0; }
+.wo-set { font-size: 17px; color: var(--muted); } .wo-set b { color: var(--text); }
+.wo-reps { display: flex; align-items: baseline; gap: 8px; margin: 6px 0; }
+.wo-reps b { font-family: var(--num); font-size: 64px; line-height: 1; } .wo-reps span { color: var(--muted); font-size: 17px; }
+.wo-kg { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+.wo-kg svg, .wo-kg .sf { width: 20px; height: 20px; color: var(--tint); }
+.wo-tempo { font-size: 14px; color: var(--muted); }
+.wo-cue { margin: 2px 0; font-size: 16px; line-height: 1.45; }
+.wo-how { background: var(--card); border-radius: 14px; padding: 10px 14px; }
+.wo-how summary { font-weight: 600; color: var(--tint); cursor: pointer; }
+.wo-how ol, .wo-how ul { padding-left: 20px; margin: 8px 0; } .wo-how li { margin: 4px 0; line-height: 1.4; }
+.wo-avoid b { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: #e5484d; }
+.wo-body > .btn.block:last-child { margin-top: auto; min-height: 56px; font-size: 18px; }
+.wo-ring { position: relative; width: min(64vw, 240px); aspect-ratio: 1; margin: 8px auto; }
+.wo-ring svg { width: 100%; height: 100%; }
+.wo-ring-bg { fill: none; stroke: var(--fill); stroke-width: 12; }
+.wo-ring-fg { fill: none; stroke: var(--tint); stroke-width: 12; stroke-linecap: round; transition: stroke-dashoffset .3s linear; }
+.wo-ring b { position: absolute; inset: 0; display: grid; place-items: center; font-family: var(--num); font-size: 54px; }
+.wo-rest { align-items: center; text-align: center; }
+.wo-adjust { display: flex; gap: 10px; }
+.wo-next { display: grid; gap: 2px; margin: 10px 0; } .wo-next span { color: var(--muted); font-size: 14px; } .wo-next b { font-size: 20px; }
+.wo-rest > .btn.block { width: 100%; }
+.wo-done { align-items: center; text-align: center; justify-content: center; }
+.wo-big-icon { width: 84px; height: 84px; border-radius: 50%; background: #2c9a52; color: #fff; display: grid; place-items: center; animation: pop .5s var(--spring); }
+.wo-big-icon svg, .wo-big-icon .sf { width: 44px; height: 44px; }
+@keyframes pop { from { transform: scale(.4); opacity: 0; } }
+
+/* Strength list in the session sheet */
+.ex-row > summary { list-style: none; display: flex; align-items: center; gap: 12px; padding: 12px 16px; cursor: pointer; }
+.ex-row > summary::-webkit-details-marker { display: none; }
+.ex-row + .ex-row { border-top: 0.5px solid var(--sep); }
+.ex-row .main { flex: 1; min-width: 0; } .ex-row .val { color: var(--muted); font-family: var(--num); }
+.ex-guide { padding: 0 16px 12px; font-size: 15px; } .ex-guide ol, .ex-guide ul { padding-left: 20px; margin: 6px 0; } .ex-guide li { margin: 3px 0; }
