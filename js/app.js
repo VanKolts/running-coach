@@ -51,6 +51,7 @@ export function render({ animate = false } = {}) {
   const moved = name !== lastName;
   const y = name === lastName ? window.scrollY : 0;
   root.replaceChildren();
+  root.dataset.route = name; // lets the styles tell Settings (small iOS group labels) from the tabs
   try {
     mod.render(root, params);
   } catch (e) {
