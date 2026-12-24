@@ -203,8 +203,11 @@ export function readiness(state, today) {
     if (lastCheck.sleep <= 2 && !slept) { bump('amber'); reasons.push('Poor sleep'); }
     if (lastCheck.stress >= 4) { bump('amber'); reasons.push('High stress'); }
   }
+  // The effort check: yesterday's run felt much harder than heart rate said, and why.
+  const flagged = (state.runs || []).find(r => (r.why === 'ill' || r.why === 'tired') && daysBetween(r.date, today) >= 0 && daysBetween(r.date, today) <= 1);
+  if (flagged) { bump('amber'); reasons.push(flagged.why === 'ill' ? 'Your last run felt like you were coming down with something' : 'Your last run felt harder than your heart rate said'); }
   const open = state.niggles.filter(n => !n.resolved);
-  if (open.some(n => n.pain >= 4)) { bump('red'); reasons.push('Pain in one spot: rest it and get it checked if it lasts'); }
+  if (open.some(n => n.pain >= 4 || n.type === 'bone')) { bump('red'); reasons.push(open.some(n => n.type === 'bone') ? 'Bone pain in one spot: no running until it\u2019s checked' : 'Pain in one spot: rest it and get it checked if it lasts'); }
   else if (open.length) { bump('amber'); reasons.push('An open niggle'); }
   return { level, reasons };
 }

@@ -16,6 +16,7 @@ const openGroups = new Set(); // expanded phase groups
 
 import { isOn } from '../features.js';
 import { skipSheet, weekModesSheet, reviewSheet, changesSection } from './review.js';
+import { seasonMap, racePackSheet } from './race.js';
 
 export function render(root) {
   const st = get();
@@ -45,6 +46,9 @@ export function render(root) {
     h('div', { class: 'sum-facts' },
       h('span', {}, h('b', {}, fmtMins(B ? B.longStart : P.weeks[0].meta?.long || 0)), ' → ', h('b', {}, fmtMins(P.peakLong)), ' long run'),
       h('span', {}, h('b', {}, Math.round(P.easyShare * 100) + '%'), ' easy'))));
+
+  const sm = seasonMap(st);
+  if (sm) root.append(sm);
 
   // This week, open, before anything else.
   if (P.warnings?.length) root.append(h('div', { class: 'warnbox', style: { marginTop: '16px' } }, h('ul', { style: { margin: 0, paddingLeft: '18px' } }, ...P.warnings.map(w => h('li', {}, w)))));
@@ -161,6 +165,7 @@ function optionsSheet(st) {
         : row({ left: tile('sync', 'blue'), title: 'Rebuild from this week', meta: 'After missed runs or illness. Past weeks stay.', onclick: () => { s.close(); rebuildSheet(); } }),
       row({ left: tile('heart', 'red'), title: 'Feeling ill', meta: 'Pause runs for a few days; your streak is kept', onclick: () => { s.close(); illSheet(); } }),
       isOn('busy') || isOn('modes') ? row({ left: tile('timer', 'orange'), title: 'Busy, travel or treadmill', meta: 'Shorter runs for exam weeks, any three runs when away', onclick: () => { s.close(); weekModesSheet(); } }) : null,
+      isOn('race') && GOALS[st.goal?.type]?.race ? row({ left: tile('trophy', 'red'), title: 'Race pack', meta: 'Taper, checklist, pacing card, family card, debrief', onclick: () => { s.close(); racePackSheet(); } }) : null,
       isOn('loop') ? row({ left: tile('star', 'blue'), title: 'Week review', meta: 'Last week\u2019s goal, how it felt, this week\u2019s goal and changes', onclick: () => { s.close(); reviewSheet(); } }) : null,
       row({ left: tile('trophy', 'orange'), title: 'Time trials', meta: ttMeta(st), onclick: () => { s.close(); ttSheet(); } }),
       row({ left: tile('plus', 'green'), title: 'Make a new plan', meta: 'New goal, race or days. Your runs stay.', onclick: () => { s.close(); confirmSheet('Make a new plan?', 'The current plan and its ticks are replaced. Your logged runs stay.', 'Continue', () => startOnboarding({ planOnly: true })); } }),

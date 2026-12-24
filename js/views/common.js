@@ -22,6 +22,7 @@ import { ymd, fmtDate, fmtTime, fmtPace, fmtKm, fmtMins, parseTime, uuid, addDay
 import { isOn } from '../features.js';
 import { bodyMap, neckBlock, logChange } from './safety.js';
 import { skipSheet, kmh } from './review.js';
+import { runExtras, paceRoute } from './runextras.js';
 
 // ---------- paces ----------
 export function goalPace(st = get()) {
@@ -209,7 +210,8 @@ export function openRun(id) {
       planLine ? h('div', { class: 'hw-plan' + (session.partial ? ' partial' : '') }, icon(session.done ? 'check' : 'minus'), planLine) : null,
       h('div', { class: 'hw-effort' }, h('b', {}, ep.pts), h('span', {}, ' effort points'), h('em', {}, ep.from.length ? 'from ' + ep.from.join(' and ') : 'estimated from time')),
       rateRow(r.id)));
-    if (r.route?.length > 5) kids.push(routeCard(r, st));
+    if (r.route?.length > 5) { kids.push(routeCard(r, st)); const pr = paceRoute(r); if (pr) kids.push(pr); }
+    kids.push(...runExtras(r, st, s));
 
     if (zs) {
       kids.push(section('Time in each heart-rate zone', h('div', { class: 'card' }, zoneBar(zs),
@@ -382,6 +384,8 @@ export function routeSheet(id) {
       runs.length ? section('Runs here', list(...runs.slice(0, 30).map(x => row({ title: fmtDate(x.date, { day: true, year: true }),
         meta: x.hard ? 'Hard effort' + (x === best ? ' · best' : '') : `${x.distance ? fmtPace(x.duration / (x.distance / 1000), false) + ' /km' : ''}${x.avgHR ? ` · ${Math.round(x.avgHR)} bpm` : ''}`,
         val: x.hard ? fmtTime(x.duration) : null, onclick: () => openRun(x.id) })))) : null,
+      isOn('cues') ? section('Your cue on this route', h('div', { class: 'list' }, h('div', { class: 'row stack' }, h('input', { type: 'text', maxlength: 80, value: rt.cue || '', placeholder: 'e.g. relax your shoulders at every bridge', 'aria-label': 'cue for this route', style: { textAlign: 'left', width: '100%' }, onchange: e => update(x => { const q = x.routes.find(y => y.id === id); if (q) q.cue = e.target.value.trim().slice(0, 80); }) }))),
+        h('div', { class: 'foot' }, 'One thing about how you run, tied to a landmark. It shows before hard sessions. Goals about how you move worked best in one sports study.')) : null,
       h('div', { class: 'btn-row' },
         h('button', { class: 'btn secondary', type: 'button', onclick: () => renameRoute(rt, () => s.refresh()) }, 'Rename'),
         h('button', { class: 'btn danger', type: 'button', onclick: () => confirmSheet('Delete this route?', 'Your runs stay; only the saved route goes.', 'Delete route', () => { update(x => { x.routes = x.routes.filter(y => y.id !== id); }); s.close(); toast('Route deleted'); }, true) }, 'Delete')));

@@ -5,6 +5,8 @@ import { projection, potential, byDate, raceGoals, zoneCheck, LEVELS, SCENARIOS,
 import { effortTab } from './effort.js';
 import { guardSection, nigglePatterns, calm } from './safety.js';
 import { isOn } from '../features.js';
+import { effortCharts, fitnessCharts, sleepCards, timelineSheet } from './charts.js';
+import { normalBand, sleepHeadline, trendHeadline } from '../insights.js';
 import { streakBadge } from './today.js';
 import { GOALS } from '../plan.js';
 import { openRun, importSheet, logRunSheet, syncHealth } from './common.js';
@@ -73,6 +75,8 @@ function training(el, st) {
     expandable('Consistency', o => consistencyMap(st.runs, { today, cell: o.full ? 22 : undefined }), { note: 'Hold a day to see it. Swipe sideways for earlier weeks.' }),
     h('div', { class: 'cmap-key', 'aria-hidden': 'true' }, 'less ', ...['', 'l1', 'l2', 'l3', 'l4'].map(c => h('i', { class: 'cmap-keyi ' + c, style: { background: { '': 'var(--fill)', l1: 'var(--z1)', l2: 'var(--z2)', l3: 'var(--z3)', l4: 'var(--navy)' }[c] } })), ' more')),
     streak.best >= 2 && streak.best > streak.weeks ? h('div', { class: 'foot' }, `Best streak: ${streak.best} weeks.`) : null));
+
+  if (isOn('timeline')) el.append(section('', list(row({ left: tile('log', 'indigo'), title: 'Timeline', meta: 'Races, long runs, niggles, illness and plan changes on one line', onclick: () => timelineSheet(get()) }))));
 
   // Trends: the last 4 weeks against the 12 before.
   const tr = trends(st.runs, today);
@@ -160,6 +164,7 @@ function aerobic(el, st) {
 
 function effortTabFull(el, st) {
   effortTab(el, st);
+  effortCharts(el, st);
   const g = guardSection(st);
   if (g) el.append(g);
   const d = effortDetail(st);
@@ -217,16 +222,21 @@ function health(el, st) {
       // missing days don't stretch it) is the thin dashed one.
       const pts = s.map(m => ({ x: dateX(m.date), y: m.value }));
       const smooth = s.map((m, i) => ({ x: pts[i].x, y: mean(s.filter(q => q.date <= m.date && daysBetween(q.date, m.date) < 7).map(q => q.value)) }));
+      const nb = isOn('band') && (kind === 'rhr' || kind === 'hrv') ? normalBand(metricSeries(kind)).filter(b => daysBetween(b.date, today) <= days).map(b => ({ x: dateX(b.date), lo: b.lo, hi: b.hi })) : [];
       graph = expandable(title, o => lineChart([
+        ...(nb.length ? [{ points: [], band: nb, bandColor: 'var(--z1)', noTip: true }] : []),
         { points: pts, color: 'var(--navy)', dots: s.length <= 60, r: 2.5, width: 1.8, name: 'That day' },
         { points: smooth, color: 'var(--muted)', dash: '4 4', width: 1.5, name: '7-day average' }], { xFmt: fmtXd, tipX: fmtDay, yFmt: fmtV, label: title, ...o }),
-        { note: 'Solid line: each day. Dashed: the average of the 7 days up to it.' });
+        { note: `Solid line: each day. Dashed: the average of the 7 days up to it.${nb.length ? ' Shaded: your usual range over the 4 weeks before each day.' : ''}` });
     }
+    const hl = isOn('headlines') ? (kind === 'sleep' ? sleepHeadline(s, today) : kind === 'rhr' || kind === 'hrv' ? trendHeadline(s, unit, today) : null) : null;
     if (calm(st) && (kind === 'sleep' || kind === 'hrv' || kind === 'rhr')) { el.append(isec(title, note, h('div', { class: 'card small muted' }, `Numbers hidden until ${fmtDate(st.prefs.calmUntil, { day: true })}. ${kind === 'sleep' ? 'Aim for a regular bedtime; one short night doesn\u2019t matter.' : 'Your body is doing its thing.'}`))); return; }
     el.append(isec(title, note, h('div', { class: 'card' },
       h('div', { class: 'big-num' }, h('b', {}, kind === 'sleep' ? hm(last.value) : last.value.toFixed(dp)), kind === 'sleep' ? '' : ` ${unit}`,
         h('span', { class: 'small muted' }, `  ${fmtDate(last.date)} · 4-week average ${kind === 'sleep' ? hm(avg) : avg.toFixed(dp)}`)),
+      hl ? h('p', { class: 'chart-headline' }, hl) : null,
       graph)));
+    if (kind === 'sleep') sleepCards(el, st);
   };
   const hm = v => { const m = Math.round(v * 60); return `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}`; };
   chart('rhr', 'Resting heart rate', 'bpm', 'A rise of 5+ bpm over your normal for several days often means illness, poor sleep or too much load: readiness turns amber or red.');
@@ -250,6 +260,7 @@ function health(el, st) {
 function predict(el, st) {
   const pr = projection(st, { weeks: 130 });
   if (!pr) {
+    fitnessCharts(el, st);
     el.append(emptyState({ title: 'Predictions need one hard effort', text: 'A race or 5K time trial gives your fitness score, race times and the 2½-year projection.', actions: [['Log a race or time trial', () => logRunSheet({ kind: 'time trial' })], ['Enter a recent time', () => { location.hash = '#settings'; }, true]] }));
     return;
   }
@@ -284,6 +295,7 @@ function predict(el, st) {
     h('div', { class: 'legend' }, h('span', {}, h('i', { style: { background: 'var(--navy)' } }), 'realistic'), h('span', {}, h('i', { style: { background: 'var(--z4)' } }), 'everything right'), h('span', {}, h('i', { style: { background: 'var(--z1)' } }), 'likely range'), tests.length ? h('span', {}, '○ your tests') : null),
     milestones.length ? list(...milestones.map(m => row({ title: `Sub-${fmtTime(m.t)}`, meta: m.b ? `${fmtMonth(m.b)} if everything goes right` : null, val: m.r ? fmtMonth(m.r) : 'later' }))) : null)));
   aerobic(el, st);
+  fitnessCharts(el, st);
 
   const detail = h('div');
   if (pr.tests.length) detail.append(section('Your tests against the curve', list(...pr.tests.slice(-6).reverse().map(t => row({ title: `${fmtDate(t.run.date, { year: true })}: ${fmtTime(t.run.duration)} for ${fmtKm(t.run.distance, 2)}`, meta: `Worth ${fmtTime(t.equiv)} for 5K; curve expected ${fmtTime(t.expected)}.`, val: t.status, onclick: () => openRun(t.run.id) })))));

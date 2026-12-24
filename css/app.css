@@ -1087,3 +1087,28 @@ html { touch-action: manipulation; }
 .ready-split .calib { color: var(--muted); font-weight: 500; flex-basis: 100%; font-size: 13px; }
 .neck-out { margin: 0 0 8px; }
 .wear-note.aq:empty { display: none; }
+.chart-headline { margin: 0 0 8px; font-size: 15px; font-weight: 600; line-height: 1.35; }
+.model-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 12px; }
+.model-grid > div { display: flex; flex-direction: column; gap: 2px; }
+.model-grid span { font-size: 13px; color: var(--muted); }
+.model-grid b { font-family: var(--num); font-size: 24px; font-variant-numeric: tabular-nums; }
+.model-grid small { font-size: 12px; color: var(--muted); }
+.timeline { display: flex; flex-direction: column; }
+.tl-month { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 16px 0 6px; }
+.tl-item { display: flex; gap: 12px; align-items: flex-start; padding: 8px 0; border: 0; background: none; color: inherit; text-align: left; font: inherit; width: 100%; border-left: 2px solid var(--sep); margin-left: 11px; padding-left: 14px; position: relative; }
+.tl-item .tl-dot { position: absolute; left: -12px; top: 8px; width: 22px; height: 22px; border-radius: 50%; background: var(--card); border: 2px solid var(--sep); display: grid; place-items: center; }
+.tl-item .tl-dot svg, .tl-item .tl-dot .sf { width: 12px; height: 12px; }
+.tl-item > div { display: flex; flex-direction: column; gap: 2px; padding-left: 8px; }
+.tl-item b { font-size: 13px; color: var(--muted); font-weight: 600; }
+.prop-btns { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.review-loop .seg { margin-top: 4px; }
+.ghost-t td.ahead { color: var(--good); } .ghost-t td.behind { color: var(--warn); }
+.ghost-t tr.fin td { font-weight: 700; border-top: 1px solid var(--sep); }
+.splits-strip { display: flex; gap: 2px; height: 14px; border-radius: 4px; overflow: hidden; margin: 10px 0 4px; }
+.logline { font-family: ui-monospace, Menlo, monospace; font-size: 13px; line-height: 1.45; margin: 0 0 8px; word-break: break-word; }
+.kind-card { margin: 12px 0; background: color-mix(in srgb, var(--good) 8%, var(--card)); }
+.deck-card b { display: block; }
+.cue-line { display: flex; gap: 4px; align-items: center; }
+.cue-line svg, .cue-line .sf { width: 14px; height: 14px; flex: none; }
+.check-row { gap: 12px; } .check-row input { width: 22px; height: 22px; flex: none; }
+.season-map { height: auto; }

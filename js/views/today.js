@@ -19,6 +19,8 @@ import { recapSheet } from './progress.js';
 import { safetyCards, splitLine, calm, wordsOnly } from './safety.js';
 import { isOn } from '../features.js';
 import { reviewSheet, backupRow, crossSheet, feedbackLine } from './review.js';
+import { cueFor } from './runextras.js';
+import { racePackSheet } from './race.js';
 import { readinessSplit } from '../guards.js';
 
 export function maybeOnboard() { if (!get().profile) startOnboarding(); }
@@ -73,6 +75,10 @@ export function render(root) {
   if (+today.slice(8) <= 4 && st.ui?.recapDone !== prevYm && st.runs.some(r => r.date.slice(0, 7) === prevYm)) {
     root.append(h('div', { class: 'list', style: { marginBottom: '12px' } }, row({ left: tile('star', 'orange'), title: `Your ${parseYmd(prevYm + '-01').toLocaleDateString('en-GB', { month: 'long' })} in running`, meta: 'The month in numbers', onclick: () => { update(x => { x.ui = { ...(x.ui || {}), recapDone: prevYm }; }); recapSheet(prevYm); } })));
   }
+
+  // The last two weeks before the race, and a few days after: the race pack.
+  const rd2 = g?.date && G?.race ? daysBetween(today, g.date) : null;
+  if (isOn('race') && rd2 != null && rd2 <= 14 && rd2 >= -3) root.append(section('', list(row({ left: tile('trophy', 'red'), title: rd2 > 0 ? `Race in ${rd2} day${rd2 === 1 ? '' : 's'}: your race pack` : rd2 === 0 ? 'Race day: your pacing card' : 'How did the race go?', meta: rd2 >= 0 ? 'Taper, checklist, pacing and a card for family' : 'A short debrief, and what next', onclick: racePackSheet }))));
 
   // Safety first: bone pain always, then at most two other cards.
   for (const c of safetyCards(st, today)) root.append(section('', c));
@@ -153,6 +159,7 @@ function sessionHero(st, s, today, rd) {
     !s.noRun && !s.done && s.parts.length === 1 ? h('div', { class: 'hero-target' }, partText(s.parts[0], st)[1]) : null,
     !s.noRun && !s.done && s.parts.length > 1 ? h('ul', { class: 'parts' }, ...s.parts.map(p => { const [l, r] = partText(p, st); return h('li', {}, h('span', {}, l), h('span', {}, r)); })) : null,
     !s.noRun && !s.done && (s.note || info.feel) ? h('div', { class: 'why small-why' }, s.note || info.feel) : null,
+    !s.noRun && !s.done && isHard(s) && cueFor(st) ? h('div', { class: 'why small-why cue-line' }, icon('pin'), ` ${cueFor(st).name}: ${cueFor(st).cue}`) : null,
     !s.noRun && !s.done ? h('div', { class: 'wear', 'data-date': s.date, 'data-type': s.type }) : null,
     !s.noRun && !s.done && !s.skipped ? readyLine(st, rd, today, { hard: isHard(s) }) : null,
     h('div', { class: 'actions' },

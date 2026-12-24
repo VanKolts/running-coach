@@ -13,6 +13,8 @@ import { startOnboarding } from './onboarding.js';
 import { ymd, fmtDate, fmtTime, fmtPace, parseTime } from '../util.js';
 import { FEATURES, isOn, setOn } from '../features.js';
 import { energySheet } from './safety.js';
+import { ankiText } from '../deck.js';
+import { native as nat, shareFile } from '../native.js';
 
 let models = null;
 
@@ -32,6 +34,7 @@ export function render(root) {
       row({ left: tile('shoe', 'teal'), title: 'Shoes', meta: shoes.length ? shoes.map(x => x.name).join(', ') : 'Track the kilometres on each pair', onclick: () => sheet('Shoes', () => { const el = h('div'); shoesSection(el, get()); return el; }) }),
       row({ left: tile('star', 'orange'), title: 'New features', meta: `${FEATURES.filter(f => isOn(f[0], st)).length} of ${FEATURES.length} on · try them, switch off any you don\u2019t want`, onclick: featuresSheet }),
       isOn('energy', st) ? row({ left: tile('heart', 'pink'), title: 'Energy check', meta: (st.energy || []).length ? `Last done ${fmtDate(st.energy[st.energy.length - 1].date, { year: true })}` : 'Five private questions, once a month', onclick: energySheet }) : null,
+      isOn('anki', st) ? row({ left: tile('book', 'teal'), title: 'Running Anki deck', meta: '40 cards on training science, as a file Anki imports', onclick: () => { const t = ankiText(), name = 'run-coach-deck.txt'; if (nat) { shareFile(name, 'text/plain', t).catch(() => {}); return; } const a = h('a', { href: URL.createObjectURL(new Blob([t], { type: 'text/plain' })), download: name }); document.body.append(a); a.click(); a.remove(); } }) : null,
       row({ left: tile('doc', 'blue'), title: 'Export for an AI', meta: 'All your runs and health data as one text file for Claude or another assistant', onclick: exportForAI }),
       row({ left: tile('import', 'gray'), title: native ? 'Save a backup' : 'Export backup', meta: st.profile?.lastBackup ? `Last saved ${fmtDate(st.profile.lastBackup, { year: true })}` : 'Your data lives only on this ' + (native ? 'iPhone' : 'device'), onclick: downloadBackup }))));
   }
