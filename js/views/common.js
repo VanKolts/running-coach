@@ -142,6 +142,7 @@ export function openSession(id) {
         !se.done && !se.noRun ? h('button', { class: 'btn', type: 'button', onclick: () => logRunSheet({ date: se.date, sessionId: se.id, kind: se.type === 'tt' ? 'time trial' : se.type === 'race' ? 'race' : 'run' }) }, icon('plus'), 'Log this run') : null,
         !se.done && (se.noRun || se.partial || !watchTicks(get())) ? h('button', { class: 'btn secondary', type: 'button', onclick: () => { markSession(se.id, { done: true, skipped: false, partial: false }); s.refresh(); } }, icon('check'), 'Mark done') : h('button', { class: 'btn secondary', type: 'button', onclick: act(() => { se.done = false; if (se.runId) { const r = get().runs.find(x => x.id === se.runId); if (r) r.sessionId = null; } se.runId = null; }) }, 'Undo done'),
         !se.done && !se.skipped ? h('button', { class: 'btn plain', type: 'button', onclick: () => { markSession(se.id, { skipped: true }); s.refresh(); } }, 'Skip') : null,
+        !se.done && !se.skipped && !se.noRun ? h('button', { class: 'btn plain', type: 'button', onclick: () => { s.close(); illSheet(se.date); } }, 'I\u2019m ill') : null,
         se.skipped ? h('button', { class: 'btn plain', type: 'button', onclick: () => { markSession(se.id, { skipped: false }); s.refresh(); } }, 'Unskip') : null),
       !se.done ? section('Move to another day this week', h('div', { class: 'list' }, inputRow('Date', h('input', { type: 'date', value: se.date, min: week.monday, max: addDays(week.monday, 6), onchange: e => {
         const v = e.target.value;
@@ -301,6 +302,24 @@ export function runStory(r, st, session, zs, z) {
   }
   if (!kind && !out.length) return null;
   return [kind ? kind + '.' : null, ...out].filter(Boolean).join(' ');
+}
+
+// ---------- feeling ill ----------
+// Pause the runs for a few days. Skipped as 'ill', so the streak is frozen, not broken,
+// and missed-run advice ignores them. Undo puts them all back.
+export function illSheet(from = ymd()) {
+  const pause = days => {
+    const to = addDays(from, days - 1), ids = [];
+    update(x => { for (const w of x.plan?.weeks || []) for (const se of w.sessions) if (!se.done && !se.skipped && se.date >= from && se.date <= to) { se.skipped = 'ill'; ids.push(se.id); } });
+    haptic('light');
+    toast(ids.length ? `${ids.length} session${ids.length === 1 ? '' : 's'} paused. Your streak is safe.` : 'Nothing planned in those days', ids.length ? { action: 'Undo', onAction: () => update(x => { for (const w of x.plan.weeks) for (const se of w.sessions) if (ids.includes(se.id)) se.skipped = false; }) } : {});
+  };
+  sheet('Feeling ill?', s => h('div', {},
+    h('div', { class: 'card small' },
+      h('p', { style: { marginTop: 0 } }, h('b', {}, 'Above the neck only'), ' (runny nose, sneezing, a mild sore throat): an easy, shorter run is fine if you feel up to it. Stop if you feel worse.'),
+      h('p', { style: { margin: 0 } }, h('b', {}, 'Below the neck'), ' (fever, chest, aching muscles, an upset stomach): no running until a day after the fever has gone.')),
+    section('Pause my runs', list(...[[1, 'Today'], [3, '3 days'], [7, 'A week']].map(([d, t]) => row({ title: t, meta: d === 1 ? 'Back tomorrow' : `Until ${fmtDate(addDays(from, d - 1), { day: true })}`, onclick: () => { s.close(); pause(d); } })))),
+    h('p', { class: 'small muted' }, 'After a week or more off, start with a few easy runs before the hard sessions.')));
 }
 
 // ---------- saved routes ----------

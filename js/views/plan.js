@@ -4,7 +4,7 @@ import { h, icon, row, section, list, toast, barChart, lineChart, confirmSheet, 
 import { GOALS, SESSION_INFO, phaseName } from '../plan.js';
 import { paces, hrZones, PACE_NAMES, predictTime } from '../science.js';
 import { history, monthName } from '../analysis.js';
-import { openSession, partText, typeName, isHard, markSession, loadPlanSheet, justTicked, watchTicks } from './common.js';
+import { illSheet, openSession, partText, typeName, isHard, markSession, loadPlanSheet, justTicked, watchTicks } from './common.js';
 import { kindOf } from './widgets.js';
 import { startOnboarding } from './onboarding.js';
 import { rebuildSheet } from './today.js';
@@ -55,7 +55,7 @@ export function render(root) {
     const body = h('div', { class: 'list', hidden: !isOpen });
     if (w.notes?.length) body.append(h('details', { class: 'week-notes' }, h('summary', {}, P.custom ? 'Notes for this week' : w.recovery ? 'Why this week is lighter' : 'Why this week looks like this'), h('ul', {}, ...w.notes.map(n => h('li', {}, n)))));
     for (const s of ss) {
-      const state = s.done ? 'done' : s.partial ? 'partly done' : s.skipped ? 'skipped' : s.date < today && !s.noRun ? 'missed' : '';
+      const state = s.done ? 'done' : s.partial ? 'partly done' : s.skipped === 'ill' ? 'ill' : s.skipped ? 'skipped' : s.date < today && !s.noRun ? 'missed' : '';
       const mk = s.done ? h('span', { class: 'tick on' + (s.id === justTicked ? ' just' : ''), 'aria-hidden': 'true' }, icon('check')) : h('span', { class: 'tick' + (state === 'missed' ? ' miss' : ''), 'aria-hidden': 'true' }, state === 'skipped' ? icon('minus') : state === 'missed' ? icon('x') : null);
       // While the Watch ticks runs off, the mark only shows the state (strength can still be ticked).
       const byHand = !auto || s.noRun;
@@ -154,6 +154,7 @@ function optionsSheet(st) {
     section('Change', list(
       P.custom ? row({ left: tile('import', 'teal'), title: 'Load an updated plan', meta: 'Runs since it starts are ticked off again.', onclick: () => { s.close(); loadPlanSheet(); } })
         : row({ left: tile('sync', 'blue'), title: 'Rebuild from this week', meta: 'After missed runs or illness. Past weeks stay.', onclick: () => { s.close(); rebuildSheet(); } }),
+      row({ left: tile('heart', 'red'), title: 'Feeling ill', meta: 'Pause runs for a few days; your streak is kept', onclick: () => { s.close(); illSheet(); } }),
       row({ left: tile('trophy', 'orange'), title: 'Time trials', meta: ttMeta(st), onclick: () => { s.close(); ttSheet(); } }),
       row({ left: tile('plus', 'green'), title: 'Make a new plan', meta: 'New goal, race or days. Your runs stay.', onclick: () => { s.close(); confirmSheet('Make a new plan?', 'The current plan and its ticks are replaced. Your logged runs stay.', 'Continue', () => startOnboarding({ planOnly: true })); } }),
       P.custom ? null : row({ left: tile('import', 'teal'), title: 'Load my own plan', meta: 'A plan file you already follow.', onclick: () => { s.close(); loadPlanSheet(); } })))));

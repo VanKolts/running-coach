@@ -5,7 +5,7 @@ import { sessionsOn, weekOf, allSessions, GOALS, SESSION_INFO, rebuildFrom, phas
 import { readiness, hrZones } from '../science.js';
 import { zoneCheck, easyTooHard, runCountAdvice, weekStreak, highlights } from '../analysis.js';
 import { weeklyEffort } from '../effort.js';
-import { openSession, openRun, partText, logRunSheet, checkinSheet, importSheet, isHard, downloadBackup, markSession, justTicked, watchTicks } from './common.js';
+import { illSheet, openSession, openRun, partText, logRunSheet, checkinSheet, importSheet, isHard, downloadBackup, markSession, justTicked, watchTicks } from './common.js';
 import { native, call } from '../native.js';
 import { startOnboarding } from './onboarding.js';
 import { ttSheet } from './plan.js';
@@ -108,7 +108,8 @@ function readinessSheet(st, rd, today) {
     h('p', { class: 'lead' }, ADVICE[rd.level][1] + '.'),
     rd.reasons.length ? list(...rd.reasons.map(r => row({ title: r }))) : h('p', { class: 'muted' }, 'Resting heart rate, HRV and sleep are all in your normal range.'),
     h('p', { class: 'small muted' }, 'From your resting heart rate and HRV against your own normal, last night\u2019s sleep, open niggles and today\u2019s check-in.'),
-    h('div', { class: 'btn-row' }, h('button', { class: 'btn block', type: 'button', onclick: () => { s.close(); checkinSheet(); } }, checked ? 'Edit today\u2019s check-in' : 'Daily check-in'))));
+    h('div', { class: 'btn-row' }, h('button', { class: 'btn block', type: 'button', onclick: () => { s.close(); checkinSheet(); } }, checked ? 'Edit today\u2019s check-in' : 'Daily check-in')),
+    st.plan ? h('button', { class: 'btn plain block', type: 'button', style: { marginTop: '6px' }, onclick: () => { s.close(); illSheet(); } }, 'Feeling ill? Pause your runs') : null));
 }
 
 function sessionHero(st, s, today, rd) {
@@ -116,7 +117,7 @@ function sessionHero(st, s, today, rd) {
   const run = s.runId && st.runs.find(r => r.id === s.runId);
   const auto = watchTicks(st);
   return h('div', { class: 'hero' + (s.done ? ' done' : ''), style: { marginBottom: '10px' } },
-    h('div', { class: 'kicker' }, s.done ? 'Done' : s.partial ? 'Partly done' : s.skipped ? 'Skipped' : (isHard(s) ? 'Today · quality session' : 'Today')),
+    h('div', { class: 'kicker' }, s.done ? 'Done' : s.partial ? 'Partly done' : s.skipped === 'ill' ? 'Paused: ill' : s.skipped ? 'Skipped' : (isHard(s) ? 'Today · quality session' : 'Today')),
     h('h3', {}, s.title),
     s.noRun ? h('div', { class: 'why' }, s.parts[0]?.label) : null,
     run ? h('div', { class: 'hero-result' },
