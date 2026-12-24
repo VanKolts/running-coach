@@ -222,7 +222,7 @@ function health(el, st) {
         h('span', { class: 'small muted' }, `  ${fmtDate(last.date)} · 4-week average ${kind === 'sleep' ? hm(avg) : avg.toFixed(dp)}`)),
       graph)));
   };
-  const hm = v => `${Math.floor(v)} h ${String(Math.round(v % 1 * 60)).padStart(2, '0')}`;
+  const hm = v => { const m = Math.round(v * 60); return `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}`; };
   chart('rhr', 'Resting heart rate', 'bpm', 'A rise of 5+ bpm over your normal for several days often means illness, poor sleep or too much load: readiness turns amber or red.');
   chart('hrv', 'Heart rate variability', 'ms', 'Compare with your own normal only: values vary a lot between people. A drop for several days points to stress or fatigue.');
   chart('vo2', 'Apple VO₂max (cardio fitness)', 'ml/kg/min', 'An estimate. Studies find Apple Watch reads about 6 lower than lab tests on average, with big individual errors. Watch the trend, not the number.', 730, 1);

@@ -188,7 +188,7 @@ export function readiness(state, today) {
   }
   // Measured sleep (from the Watch) beats a 1–5 guess when there is one for last night.
   const slept = state.metrics.find(m => m.kind === 'sleep' && m.date === today);
-  if (slept && slept.value < 6) { bump('amber'); reasons.push(`Short sleep last night (${slept.value} h)`); }
+  if (slept && slept.value < 6) { bump('amber'); const m = Math.round(slept.value * 60); reasons.push(`Short sleep last night (${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')})`); }
   // HRV well below your own normal for a few days is a sign of fatigue or illness.
   const hrv = state.metrics.filter(m => m.kind === 'hrv');
   if (hrv.length >= 14) {

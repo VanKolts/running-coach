@@ -583,6 +583,13 @@ test('trends compare only weeks since you started running', async () => {
   eq(W.trends(runs.filter(r => r.date > '2026-11-20'), '2026-12-24'), null); // under 6 weeks: no trend
 });
 
+test('readiness: last night\'s sleep in hours and minutes', async () => {
+  const S = await import('../js/science.js');
+  const st = { metrics: [{ date: '2026-12-24', kind: 'sleep', value: 5.995 }], checkins: [], niggles: [] };
+  const r = S.readiness(st, '2026-12-24');
+  eq(r.level, 'amber'); eq(r.reasons[0], 'Short sleep last night (6 h 00)');
+});
+
 test('weekly streak: plan weeks at 80%, frozen weeks, this week once earned', async () => {
   const A = await import('../js/analysis.js');
   const mk = (monday, n, done) => ({ monday, sessions: Array.from({ length: n }, (_, i) => ({ id: monday + i, date: U.addDays(monday, i), done: i < done })) });
