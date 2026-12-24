@@ -38,6 +38,7 @@
     'notify.authorize': () => true,
     'notify.status': () => 'ask',
     'print': () => { window.print(); return true; },
+    'activity.update': () => true, 'activity.end': () => true, 'notify.at': () => true, 'notify.cancel': () => true, 'screen.awake': () => true,
   };
   window.webkit = { messageHandlers: { rc: { postMessage(msg) {
     calls.push(msg);

@@ -69,6 +69,16 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
             UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [id])
             return true
 
+        // The rest timer on the Lock Screen and in the Dynamic Island.
+        case "activity.update":
+            let ms = (d["endsAt"] as? NSNumber)?.doubleValue ?? 0
+            let end = Date(timeIntervalSince1970: ms / 1000)
+            guard end.timeIntervalSinceNow > -3600, end.timeIntervalSinceNow < 3600 else { throw BridgeError("Bad time") }
+            return await LiveRest.update(title: d["title"] as? String ?? "Strength", next: d["next"] as? String ?? "", endsAt: end, resting: d["resting"] as? Bool ?? true)
+        case "activity.end":
+            await LiveRest.end()
+            return true
+
         // Keep the screen on during a strength session.
         case "screen.awake":
             let on = d["on"] as? Bool ?? false

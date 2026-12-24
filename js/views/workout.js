@@ -78,7 +78,7 @@ export function startWorkout(session, { onFinish } = {}) {
   const close = (finished) => {
     clearInterval(timer); clearInterval(clk);
     awake(false);
-    if (native) call('notify.cancel', { id: 'rest' }).catch(() => {});
+    if (native) { call('notify.cancel', { id: 'rest' }).catch(() => {}); call('activity.end').catch(() => {}); }
     document.removeEventListener('visibilitychange', onVis);
     ov.classList.add('leaving');
     setTimeout(() => { ov.remove(); if (!document.querySelector('.overlay')) document.documentElement.classList.remove('sheet-open'); }, 250);
@@ -106,7 +106,13 @@ export function startWorkout(session, { onFinish } = {}) {
     if (ex < list.length - 1) { ex++; set = 1; startRest(); return; }
     mode = 'done'; clearInterval(timer); draw();
   };
-  const startRest = () => { mode = 'rest'; endAt = Date.now() + rest * 1000; lastBeep = 0; tick(); };
+  // The Lock Screen / Dynamic Island countdown (iPhone app only; quietly absent otherwise).
+  const live = resting => {
+    if (!native) return;
+    const e = list[ex];
+    call('activity.update', { title: 'Strength', next: `${e.name} \u00b7 set ${set} of ${e.sets}`, endsAt: resting ? endAt : Date.now(), resting }).catch(() => {});
+  };
+  const startRest = () => { mode = 'rest'; endAt = Date.now() + rest * 1000; lastBeep = 0; live(true); tick(); };
   const tick = () => {
     clearInterval(timer);
     timer = setInterval(() => {
@@ -114,7 +120,7 @@ export function startWorkout(session, { onFinish } = {}) {
       if (mode === 'rest' || (mode === 'work' && holdEnd)) {
         if (left <= 3 && left > 0 && left !== lastBeep) { lastBeep = left; haptic('light'); }
         if (left <= 0) {
-          if (mode === 'rest') { mode = 'work'; haptic('warning'); clearInterval(timer); draw(); return; }
+          if (mode === 'rest') { mode = 'work'; haptic('warning'); live(false); clearInterval(timer); draw(); return; }
           else { holdEnd = 0; next(); return; }
         }
       }
@@ -154,10 +160,10 @@ export function startWorkout(session, { onFinish } = {}) {
         h('div', { class: 'kicker' }, 'Rest'),
         ring(frac, clock(left)),
         h('div', { class: 'wo-adjust' },
-          h('button', { class: 'btn secondary small', type: 'button', onclick: () => { endAt -= 15000; rest = Math.max(30, rest - 15); draw(); } }, '−15 s'),
-          h('button', { class: 'btn secondary small', type: 'button', onclick: () => { endAt += 15000; rest = Math.min(240, rest + 15); draw(); } }, '+15 s')),
+          h('button', { class: 'btn secondary small', type: 'button', onclick: () => { endAt -= 15000; rest = Math.max(30, rest - 15); live(true); draw(); } }, '−15 s'),
+          h('button', { class: 'btn secondary small', type: 'button', onclick: () => { endAt += 15000; rest = Math.min(240, rest + 15); live(true); draw(); } }, '+15 s')),
         h('div', { class: 'wo-next' }, h('span', {}, 'Up next'), h('b', {}, up.name), h('span', {}, `Set ${set} of ${up.sets} · ${up.reps}${up.kg ? ` · ${up.kg} kg${up.perHand ? ' each' : ''}` : ''}`)),
-        h('button', { class: 'btn block', type: 'button', onclick: () => { mode = 'work'; clearInterval(timer); draw(); } }, 'Skip rest')));
+        h('button', { class: 'btn block', type: 'button', onclick: () => { mode = 'work'; live(false); clearInterval(timer); draw(); } }, 'Skip rest')));
       return;
     }
 

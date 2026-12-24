@@ -162,6 +162,13 @@ struct WidgetView: View {
 }
 
 @main
+struct RunCoachWidgets: WidgetBundle {
+    var body: some Widget {
+        RunCoachWidget()
+        RestActivityWidget()
+    }
+}
+
 struct RunCoachWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "RunCoachToday", provider: Provider()) { WidgetView(entry: $0) }
