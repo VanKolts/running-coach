@@ -597,6 +597,38 @@ test('weekly streak: plan weeks at 80%, frozen weeks, this week once earned', as
   eq(r.weeks, 4); eq(r.thisWeek, true);
 });
 
+test('time trials: placed every n weeks on a sensible day, undone on change', async () => {
+  const T = await import('../js/timetrials.js');
+  const { plan } = C.planFromFile({ ...fakePlan(), weeks: Array.from({ length: 10 }, (_, i) => ({ phase: 'a', recovery: i === 3, days: [[], [{ type: 'easy', title: 'Easy', parts: [{ mins: 30, pace: 'E' }] }], [], [{ type: 'threshold', title: 'Tempo', parts: [{ mins: 40, pace: 'T' }] }], [], [{ type: 'easy', title: 'Easy', parts: [{ mins: 30, pace: 'E' }] }], [{ type: 'long', title: 'Long', parts: [{ mins: 60, pace: 'E' }] }]] })).concat([{ phase: 'a', days: [[], [], [], [], [], [], [{ type: 'race', title: 'Race', parts: [{ dist: 10000, pace: 'G' }], mins: 50, race: true }]] }]) });
+  const n = T.scheduleTimeTrials(plan, 4, '2026-11-02');
+  const tts = plan.weeks.map((w, i) => w.sessions.some(s => s.type === 'tt') ? i : null).filter(x => x != null);
+  eq(tts, [1, 5]); eq(n, 2);          // week 0 is this week, 3 is recovery, 9–10 too close to the race
+  const w1 = plan.weeks[1];
+  eq(w1.sessions.find(s => s.type === 'tt').date, U.addDays(w1.monday, 3)); // took the tempo's day
+  eq(w1.mins, 30 + 50 + 30 + 60);
+  T.scheduleTimeTrials(plan, 0, '2026-11-02');
+  eq(plan.weeks.flatMap(w => w.sessions).filter(s => s.type === 'tt').length, 0);
+  eq(w1.sessions[1].type, 'threshold'); eq(w1.mins, 30 + 40 + 30 + 60);
+});
+
+test('effort points: heart rate, rating, pace, and the weekly verdict', async () => {
+  const E = await import('../js/effort.js');
+  const profile = { restHR: 50, maxHR: 195, vdot: 40 };
+  const z = (await import('../js/science.js')).hrZones(profile);
+  const easy = { date: '2026-12-20', duration: 1800, distance: 5000, avgHR: Math.round((z[1].lo + z[1].hi) / 2) };
+  eq(E.runEffort(easy, profile).pts, 45);                       // 30 min in zone 2 × 1.5
+  eq(E.runEffort({ ...easy, rpe: 3 }, profile).pts, Math.round((45 + 30 * E.rpeWeight(3)) / 2));
+  const noHR = { date: '2026-12-20', duration: 1800, distance: 6000 };  // 5:00/km: faster than easy at VDOT 40
+  assert(E.runEffort(noHR, profile).pts > 45, 'a fast run without heart rate scores above easy');
+  assert(Math.abs(E.rpeWeight(3) - 1.5) < 0.05 && Math.abs(E.rpeWeight(7) - 3.75) < 0.1, 'ratings line up with zones 2 and 4');
+  // four steady weeks of 3 easy runs, then a week of 6: too much
+  const runs = [];
+  for (let w = 1; w <= 4; w++) for (let i = 0; i < 3; i++) runs.push({ ...easy, date: U.addDays('2026-12-21', -7 * w + i * 2) });
+  for (let i = 0; i < 6; i++) runs.push({ ...easy, date: U.addDays('2026-12-21', i) });
+  const v = E.effortVerdict({ runs, profile, plan: null }, '2026-12-27');
+  eq(v.base, 135); eq(v.last7, 270); eq(v.level, 'too much');
+});
+
 // ---------- run ----------
 let pass = 0, fail = 0;
 const failures = [];

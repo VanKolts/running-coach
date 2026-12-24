@@ -1,5 +1,6 @@
 // First-run questions -> profile, goal and plan. Also used for "New plan".
 
+import { scheduleTimeTrials } from '../timetrials.js';
 import { get, update, addRuns, latestMetric } from '../store.js';
 import { h, section, sheet, seg, chips, inputRow, toast, list, row } from '../ui.js';
 import { GOALS, generatePlan } from '../plan.js';
@@ -283,6 +284,7 @@ export function startOnboarding({ planOnly = false } = {}) {
       if (native) refreshProfile(x, x.health || {});
       x.goal = input.goal;
       x.plan = plan;
+      if (x.prefs?.ttEvery) scheduleTimeTrials(x.plan, x.prefs.ttEvery, ymd());
     });
     s.close();
     toast(`Plan ready: ${plan.weeks.length} weeks`);

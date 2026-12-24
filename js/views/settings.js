@@ -1,8 +1,9 @@
 import { get, update, reset } from '../store.js';
-import { h, row, section, list, seg, inputRow, toast, confirmSheet, emptyState, tile } from '../ui.js';
+import { h, row, section, list, seg, inputRow, toast, confirmSheet, emptyState, tile, sheet } from '../ui.js';
+import { shoesSection } from './progress.js';
 import { hrZones, vdotFromRace, paces, estimateMaxHR } from '../science.js';
 import { listModels, pickModel } from '../ai.js';
-import { downloadBackup, importSheet } from './common.js';
+import { downloadBackup, importSheet, exportForAI } from './common.js';
 import { applyTheme } from '../theme.js';
 import { native, call, syncWatch } from '../native.js';
 import { refreshProfile } from '../fromhealth.js';
@@ -15,30 +16,33 @@ let models = null;
 export function render(root) {
   const st = get();
   const p = st.profile || {};
-  root.append(h('div', { class: 'nav' }, h('div', {}, h('a', { class: 'btn plain', href: '#today', style: { padding: 0, minHeight: 'auto' } }, '‹ Today'), h('h1', {}, 'Settings'))));
+  root.append(h('div', { class: 'nav' }, h('div', {}, h('a', { class: 'btn plain', href: '#today', style: { padding: 0, minHeight: 'auto' } }, '‹ Today'), h('h1', {}, 'You'))));
   if (!st.profile) {
     root.append(emptyState({ title: 'Nothing to set yet', text: 'Settings fill in once you have answered the plan questions.', actions: [['Set up your profile', () => startOnboarding()], ['Load a backup', () => importSheet()]] }));
   }
-  // Appearance: kept on this device only, outside the data and backups.
-  const theme = localStorage.getItem('rc-theme') || 'system';
-  root.append(section('Appearance', h('div', { class: 'list' }, h('div', { class: 'row' },
-    seg([['system', 'Auto'], ['light', 'Light'], ['dark', 'Dark']], theme, v => {
-      if (v === 'system') localStorage.removeItem('rc-theme'); else localStorage.setItem('rc-theme', v);
-      applyTheme();
-    }, 'appearance')))));
+  // The things people come here for, first.
+  if (st.profile) {
+    const shoes = st.shoes.filter(x => !x.retired);
+    root.append(section('', list(
+      row({ left: tile('book', 'indigo'), title: 'Handbook', meta: 'How training works, in short reads', onclick: () => { location.hash = '#learn'; } }),
+      row({ left: tile('shoe', 'teal'), title: 'Shoes', meta: shoes.length ? shoes.map(x => x.name).join(', ') : 'Track the kilometres on each pair', onclick: () => sheet('Shoes', () => { const el = h('div'); shoesSection(el, get()); return el; }) }),
+      row({ left: tile('doc', 'blue'), title: 'Export for an AI', meta: 'All your runs and health data as one text file for Claude or another assistant', onclick: exportForAI }),
+      row({ left: tile('import', 'gray'), title: native ? 'Save a backup' : 'Export backup', meta: st.profile?.lastBackup ? `Last saved ${fmtDate(st.profile.lastBackup, { year: true })}` : 'Your data lives only on this ' + (native ? 'iPhone' : 'device'), onclick: downloadBackup }))));
+  }
 
   // iPhone app: Apple Health and the Watch.
   if (native) {
     const sy = st.sync || {};
     root.append(section('Apple Health and Watch', list(
-      row({ left: tile('heart', 'red'), title: 'Read from Apple Health', meta: sy.health ? `Last read ${fmtDate(sy.health.slice(0, 10), { day: true })} at ${new Date(sy.health).toTimeString().slice(0, 5)}. Read-only: nothing in Health is changed.` : 'Not read yet. Read-only: nothing in Health is changed.', onclick: () => syncHealth() }),
+      row({ left: tile('heart', 'red'), title: 'Read from Apple Health', meta: sy.health ? `Last read ${fmtDate(sy.health.slice(0, 10), { day: true })} at ${new Date(sy.health).toTimeString().slice(0, 5)}` : 'Not read yet', onclick: () => syncHealth() }),
       h('div', { class: 'row' }, h('div', { class: 'main' }, h('div', { class: 'title' }, 'Send coming runs to the Watch'), h('div', { class: 'meta' }, 'The next 7 days appear in the Workout app with pace and heart-rate alerts.')),
         h('input', { type: 'checkbox', role: 'switch', 'aria-label': 'Send coming runs to the Watch', checked: sy.watch !== false, onchange: e => {
           const on = e.target.checked;
           update(x => { x.sync = { ...(x.sync || {}), watch: on }; });
           if (on) { syncWatch(get()); toast('Coming runs sent to the Watch'); } else call('watch.clear').then(() => toast('Removed from the Watch'), () => {});
-        } }))),
-      h('div', { class: 'foot' }, 'Health access can be changed any time in the Settings app → Health → Data Access & Devices → Run Coach.')));
+        } })),
+      row({ left: tile('bell', 'red'), title: 'Notifications', meta: 'When a Watch run is ticked off', onclick: async () => { const ok = await call('notify.authorize').catch(() => false); update(x => { x.ui = { ...(x.ui || {}), notifyAsked: true }; }); toast(ok ? 'Notifications are on' : 'Turn them on in the iPhone Settings app → Notifications → Run Coach'); } })),
+      h('div', { class: 'foot' }, 'Read-only. Change access in the Settings app → Health → Data Access & Devices.')));
   }
 
   const set = (k, parse = v => v) => e => { const v = parse(e.target.value); update(x => { x.profile = x.profile || {}; x.profile[k] = v; }); };
@@ -118,13 +122,18 @@ export function render(root) {
 
   // Data
   root.append(section('Your data', list(
-    row({ title: native ? 'Save a backup' : 'Export backup', meta: st.profile?.lastBackup ? `Last backup ${fmtDate(st.profile.lastBackup, { year: true })}` : native ? 'To Files, AirDrop or Mail. Your plan and notes are only in this app.' : 'Everything lives in this browser. Save a copy now and then.', onclick: downloadBackup }),
     row({ title: native ? 'Load a backup or add files' : 'Import runs or a backup', onclick: importSheet }),
     row({ title: native ? 'Delete everything in this app' : 'Delete everything on this device', cls: 'danger-row', onclick: () => confirmSheet('Delete all data?', native ? 'This removes your plan, runs, chat and AI key from Run Coach. Nothing in Apple Health is touched, and runs come back with the next sync.' : 'This removes your plan, runs, health data, chat and AI key from this browser. It cannot be undone unless you have a backup.', 'Delete everything', () => { reset(); location.hash = '#today'; toast('All data deleted'); }, true) })),
     h('div', { class: 'foot' }, `${st.runs.length} runs · ${st.metrics.length} health values · stored only on this ${native ? 'iPhone' : 'device'}.`)));
 
+  // Appearance: kept on this device only, outside the data and backups.
+  const theme = localStorage.getItem('rc-theme') || 'system';
+  root.append(section('Appearance', h('div', { class: 'list' }, h('div', { class: 'row' },
+    seg([['system', 'Auto'], ['light', 'Light'], ['dark', 'Dark']], theme, v => {
+      if (v === 'system') localStorage.removeItem('rc-theme'); else localStorage.setItem('rc-theme', v);
+      applyTheme();
+    }, 'appearance')))));
+
   root.append(section('About', h('div', { class: 'card small' },
-    h('p', { style: { marginTop: 0 } }, 'Plans follow published research: about 80% easy running (Stöggl & Sperlich 2015), long runs kept within 10% of your 30-day longest (Frandsen et al. 2025), a 2-week taper with volume cut by roughly half (Bosquet et al. 2007), paces from the Daniels–Gilbert VDOT formula and zones from heart-rate reserve.'),
-    h('p', { style: { margin: 0 } }, 'Not medical advice. Stop and see a doctor for chest pain, fainting or pain that changes how you run.'),
-    h('p', { style: { margin: '8px 0 0' } }, h('a', { href: '#learn' }, 'Open the handbook')))));
+    h('p', { style: { margin: 0 } }, 'Not medical advice. Stop and see a doctor for chest pain, fainting or pain that changes how you run.'))));
 }

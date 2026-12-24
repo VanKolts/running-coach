@@ -57,6 +57,21 @@ const P = {
   expand: '<path d="M14 4h6v6M10 20H4v-6M20 4l-6.5 6.5M4 20l6.5-6.5"/>',
   close: '<circle cx="12" cy="12" r="9"/><path d="M9 9l6 6M15 9l-6 6"/>',
   trophy: '<path d="M8 4h8v5a4 4 0 0 1-8 0zM8 6H4.5a3 3 0 0 0 3.5 4M16 6h3.5a3 3 0 0 1-3.5 4M12 13v4M8.5 20.5h7M10 17h4"/>',
+  more: '<circle cx="5.5" cy="12" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="18.5" cy="12" r="1.6" fill="currentColor"/>',
+  user: '<circle cx="12" cy="8.5" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/>',
+  map: '<path d="M9 4L3.5 6v14L9 18l6 2 5.5-2V4L15 6z"/><path d="M9 4v14M15 6v14"/>',
+  cloud: '<path d="M7 18h10a4 4 0 0 0 .5-8 6 6 0 0 0-11.4 1.5A3.3 3.3 0 0 0 7 18z"/>',
+  timer: '<circle cx="12" cy="13.5" r="7.5"/><path d="M12 13.5V9.5M10 2.5h4"/>',
+  dumbbell: '<path d="M6.5 6.5v11M3.5 9v6M17.5 6.5v11M20.5 9v6M6.5 12h11"/>',
+  gauge: '<path d="M4 17a8 8 0 1 1 16 0"/><path d="M12 17l4-5"/>',
+  doc: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>',
+  play: '<path d="M8 5l11 7-11 7z" fill="currentColor"/>',
+  pause: '<path d="M8 5v14M16 5v14"/>',
+  bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>',
+  pin: '<path d="M12 21s-6-5.5-6-11a6 6 0 0 1 12 0c0 5.5-6 11-6 11z"/><circle cx="12" cy="10" r="2"/>',
+  shoe: '<path d="M3 17h18v-2.5c0-1-1-1.8-2-2L13 11l-2-4H8l-.5 2H5L3 13z"/>',
+  star: '<path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 16.9l-5.2 2.8 1-5.9-4.3-4.1 5.9-.8z"/>',
 };
 // In the iPhone app the same names map to Apple's SF Symbols, which the app draws
 // (runcoach://app/sf/…): Apple's licence allows them in apps on its devices only,
@@ -67,6 +82,9 @@ const SF = {
   import: 'square.and.arrow.down', book: 'book.fill', send: 'paperplane.fill', copy: 'printer.fill', heart: 'heart.fill',
   dot: 'circle.fill', ring: 'circle', minus: 'minus', sync: 'arrow.triangle.2.circlepath', expand: 'arrow.up.left.and.arrow.down.right',
   run: 'figure.run', flame: 'flame.fill', trophy: 'trophy.fill', moon: 'moon.zzz.fill', bolt: 'bolt.heart.fill', close: 'xmark.circle.fill',
+  more: 'ellipsis', user: 'person.crop.circle.fill', map: 'map.fill', cloud: 'cloud.sun.fill', timer: 'timer', dumbbell: 'dumbbell.fill',
+  gauge: 'gauge.with.dots.needle.67percent', doc: 'doc.text.fill', info: 'info.circle', play: 'play.fill', pause: 'pause.fill',
+  bell: 'bell.fill', pin: 'mappin.and.ellipse', shoe: 'shoeprints.fill', star: 'star.fill',
 };
 export function icon(name, cls = '') {
   if (native && SF[name] && location.protocol === 'runcoach:') {

@@ -1,18 +1,28 @@
 import { get, update, metricSeries } from '../store.js';
-import { h, row, section, list, seg, barChart, lineChart, zoneBar, toast, sheet, inputRow, emptyState, expandable } from '../ui.js';
+import { h, row, section, list, seg, barChart, lineChart, zoneBar, toast, sheet, inputRow, emptyState, expandable, tile } from '../ui.js';
 import { hrZones, intensitySplit, efficiencyFactor, predictTime, vdotFromRace } from '../science.js';
-import { projection, potential, byDate, raceGoals, zoneCheck, LEVELS, SCENARIOS } from '../analysis.js';
+import { projection, potential, byDate, raceGoals, zoneCheck, LEVELS, SCENARIOS, highlights, weekStreak } from '../analysis.js';
+import { effortTab } from './effort.js';
+import { streakBadge } from './today.js';
 import { GOALS } from '../plan.js';
 import { openRun, importSheet, logRunSheet, syncHealth } from './common.js';
 import { native } from '../native.js';
 import * as runsView from './log.js';
 import { icon } from '../ui.js';
-import { scroller, milestones, bib, consistencyMap, weekStreak, trends, trendTile } from './widgets.js';
+import { scroller, milestones, bib, consistencyMap, trends, trendTile } from './widgets.js';
 import { ymd, fmtDate, fmtTime, fmtPace, fmtKm, mondayOf, addDays, daysBetween, parseTime, parseYmd, MONTHS, mean, uuid } from '../util.js';
 
 let tab = 'runs';
-// Old addresses still work: #progress/predict, #progress/zones.
-const OLD = { predict: 'race', zones: 'health' };
+// Old addresses still work: #progress/predict, #progress/zones, #progress/training, #progress/race.
+const OLD = { predict: 'fitness', zones: 'health', training: 'runs', race: 'fitness' };
+// A section title with an ⓘ that opens the explanation, instead of grey text under it.
+const isec = (title, info, ...kids) => {
+  const el = section(title, ...kids);
+  if (info) el.querySelector('h2')?.append(h('button', { class: 'info-i', type: 'button', 'aria-label': 'About ' + title, onclick: () => sheet(title, () => h('div', { class: 'prose' }, ...[].concat(info).map(t => h('p', {}, t)))) }, icon('info')));
+  return el;
+};
+// Less-used detail, folded away at the end of a tab.
+const more = (...kids) => h('details', { class: 'more-detail' }, h('summary', {}, 'More detail'), ...kids.filter(Boolean));
 const dateX = s => parseYmd(s).getTime() / 864e5; // days since epoch, as chart x
 const fmtX = x => { const d = new Date(x * 864e5); return `${MONTHS[d.getMonth()]} ${String(d.getFullYear()).slice(2)}`; };
 const fmtDay = x => { const d = new Date(x * 864e5); return `${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`; };
@@ -20,20 +30,25 @@ const fmtXd = x => { const d = new Date(x * 864e5); return `${d.getDate()} ${MON
 
 export function render(root, params) {
   if (params[0]) { tab = OLD[params[0]] || params[0]; if (OLD[params[0]]) history.replaceState(null, '', '#progress/' + tab); }
-  if (!['runs', 'training', 'race', 'health'].includes(tab)) tab = 'runs';
+  if (!['runs', 'effort', 'fitness', 'health'].includes(tab)) tab = 'runs';
   const st = get();
   root.append(h('div', { class: 'nav' }, h('div', {}, h('h1', {}, 'Progress'), h('div', { class: 'sub' }, st.runs.length ? `${st.runs.length} run${st.runs.length === 1 ? '' : 's'} logged` : 'Nothing logged yet')),
     h('div', { class: 'nav-actions' },
       native ? h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Sync with Apple Health', onclick: () => syncHealth() }, icon('sync'))
         : h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Import from Apple Health', onclick: () => importSheet() }, icon('import')),
       h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Log a run', onclick: () => logRunSheet() }, icon('plus')))));
-  root.append(seg([['runs', 'Runs'], ['training', 'Training'], ['race', 'Race'], ['health', 'Health']], tab, v => { tab = v; history.replaceState(null, '', '#progress/' + v); draw(); }, 'progress section'));
+  // The two or three things worth knowing, above the tabs; each opens its tab.
+  const hl = highlights(st);
+  if (hl.length) root.append(h('div', { class: 'highlights' }, ...hl.map(x => h('button', { class: 'hl', type: 'button', onclick: () => { tab = x.tab; history.replaceState(null, '', '#progress/' + tab); segEl.querySelector(`[data-v="${tab}"]`)?.click(); } },
+    tile(x.icon, x.tone), h('div', {}, h('b', {}, x.title), h('span', {}, x.meta))))));
+  const segEl = seg([['runs', 'Runs'], ['effort', 'Effort'], ['fitness', 'Fitness'], ['health', 'Health']], tab, v => { tab = v; history.replaceState(null, '', '#progress/' + v); draw(); }, 'progress section');
+  root.append(segEl);
   const holder = h('div', { class: 'tab-body' });
   root.append(holder);
   const draw = () => {
     holder.replaceChildren();
-    if (tab === 'runs') runsView.render(holder, params[0] === 'runs' && params[1] ? [params[1]] : []);
-    else ({ training, race: predict, health })[tab]?.(holder, st);
+    if (tab === 'runs') { training(holder, st); runsList(holder, params[0] === 'runs' && params[1] ? [params[1]] : []); }
+    else ({ effort: effortTabFull, fitness: predict, health })[tab]?.(holder, st);
     params = [];
     if (!matchMedia('(prefers-reduced-motion: reduce)').matches) holder.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200 });
   };
@@ -46,21 +61,20 @@ function training(el, st) {
   if (!st.runs.length) { el.append(emptyState({ title: 'Your training shows up here', text: `A year of run days, trends, this month against last, and milestones. ${native ? 'They fill in as runs arrive from Apple Health.' : 'They fill in as you log or import runs.'}`, actions: native ? [['Sync with Apple Health', () => syncHealth()]] : [['Import Apple Watch runs', () => importSheet()], ['Log a run', () => logRunSheet()]] })); return; }
   const z = hrZones(st.profile);
 
-  // Consistency: a year of run days, and weeks in a row.
-  const streak = weekStreak(st.runs, today);
+  // Consistency: a year of run days, and the weekly streak.
+  const streak = weekStreak(st, today);
   const yearRuns = st.runs.filter(r => daysBetween(r.date, today) < 364 && r.date <= today);
   el.append(section('Consistency', h('div', { class: 'cmap-card' },
     h('div', { class: 'cmap-head' },
-      streak.current ? h('div', { class: 'big-num' }, h('b', {}, String(streak.current)), h('span', {}, streak.current === 1 ? ' week' : ' weeks'), h('div', { class: 'small muted' }, 'in a row with 2+ runs'))
-        : h('div', { class: 'big-num' }, h('b', {}, 'New'), h('span', {}, ' streak'), h('div', { class: 'small muted' }, 'starts with 2 runs this week')),
+      streakBadge(streak) || h('div', { class: 'big-num' }, h('b', {}, '0'), h('span', {}, ' weeks'), h('div', { class: 'small muted' }, 'streak')),
       h('div', { class: 'big-num' }, h('b', {}, String(yearRuns.length)), h('span', {}, ' runs'), h('div', { class: 'small muted' }, 'in the last year'))),
     expandable('Consistency', o => consistencyMap(st.runs, { today, cell: o.full ? 22 : undefined }), { note: 'Hold a day to see it. Swipe sideways for earlier weeks.' }),
     h('div', { class: 'cmap-key', 'aria-hidden': 'true' }, 'less ', ...['', 'l1', 'l2', 'l3', 'l4'].map(c => h('i', { class: 'cmap-keyi ' + c, style: { background: { '': 'var(--fill)', l1: 'var(--z1)', l2: 'var(--z2)', l3: 'var(--z3)', l4: 'var(--navy)' }[c] } })), ' more')),
-    h('div', { class: 'foot' }, `${streak.best >= 2 ? `Your best: ${streak.best} weeks in a row. ` : ''}Steady weeks build the aerobic base better than the odd big one.`)));
+    streak.best >= 2 ? h('div', { class: 'foot' }, `Best streak: ${streak.best} weeks.`) : null));
 
   // Trends: the last 4 weeks against the 12 before.
   const tr = trends(st.runs, today);
-  if (tr) el.append(section('Trends', scroller(tr.map(trendTile), { label: 'Trends, last 4 weeks against the 12 before', dots: false }), h('div', { class: 'foot' }, `Last 4 weeks, against the ${tr.weeksB} weeks before.`)));
+  if (tr) el.append(isec('Last 4 weeks', `Each number is the last 4 weeks; the arrow compares it with the ${tr.weeksB} weeks before (the longest run with the 4 weeks before).`, scroller(tr.map(trendTile), { label: 'Trends, last 4 weeks against the weeks before', dots: false })));
 
   // This month against last month, distance added up day by day.
   const mStart = today.slice(0, 8) + '01';
@@ -77,7 +91,7 @@ function training(el, st) {
   }
 
   // Milestones, as race bibs.
-  el.append(section('Milestones', scroller(milestones(st).map(bib), { label: 'Milestones, swipe for more' })));
+  el.append(section('Milestones', scroller(milestones(st).map(bib), { label: 'Milestones: the closest first, swipe for more' })));
 
   // Weekly distance, last 16 weeks
   const m0 = mondayOf(today);
@@ -90,30 +104,42 @@ function training(el, st) {
   const kmTot = weeks.slice(-4).reduce((a, w) => a + w.km, 0);
   el.append(section('Distance per week', h('div', { class: 'card' },
     expandable('Distance per week', o => barChart(weeks.map(w => ({ label: String(parseYmd(w.mon).getDate()), value: w.km, title: `Week of ${fmtDate(w.mon)}: ${w.km.toFixed(1)} km, ${w.n} run${w.n === 1 ? '' : 's'}` })), { fmt: v => v.toFixed(0) + ' km', label: 'km per week, last 16 weeks', ...o })),
-    h('p', { class: 'small muted', style: { margin: '6px 0 0' } }, `Last 4 weeks: ${kmTot.toFixed(1)} km, ${(n => `${n} run${n === 1 ? '' : 's'}`)(weeks.slice(-4).reduce((a, w) => a + w.n, 0))}. Weeks start on the Monday shown.`))));
+    h('p', { class: 'small muted', style: { margin: '6px 0 0' } }, `Last 4 weeks: ${kmTot.toFixed(1)} km in ${(n => `${n} run${n === 1 ? '' : 's'}`)(weeks.slice(-4).reduce((a, w) => a + w.n, 0))}.`))));
 
+}
+
+
+// Easy against hard, and the long-run limit: detail behind the Effort tab.
+function effortDetail(st) {
+  const today = ymd(), z = hrZones(st.profile);
+  const el = h('div');
   // Intensity split, last 28 days
   const recent = st.runs.filter(r => daysBetween(r.date, today) <= 28);
   const sp = z ? intensitySplit(recent, z) : null;
   if (sp && (recent.length < 3 || sp.seconds < 3600)) {
-    el.append(section('Easy vs hard, last 4 weeks', h('div', { class: 'card small' }, `Only ${recent.length} run${recent.length === 1 ? '' : 's'} with heart rate in the last 4 weeks: not enough to judge the easy/hard balance yet. Aim for about 80% of running time in zones 1–2.`)));
+    el.append(isec('Easy vs hard, last 4 weeks', null, h('div', { class: 'card small' }, `Not enough runs with heart rate yet to judge (${recent.length}).`)));
   } else if (sp) {
     const ok = sp.easy >= 0.75;
-    el.append(section('Easy vs hard, last 4 weeks', h('div', { class: 'card' },
+    el.append(isec('Easy vs hard, last 4 weeks', 'About 80% of running time easy (zones 1–2) is what research on endurance athletes supports (Stöggl & Sperlich 2015).', h('div', { class: 'card' },
       zoneBar([sp.easy, 0, sp.moderate, sp.hard, 0].map(v => v * 1000)),
       h('div', { class: 'legend' }, h('span', {}, h('i', { class: 'z1' }), `Easy ${Math.round(sp.easy * 100)}%`), h('span', {}, h('i', { class: 'z3' }), `Moderate ${Math.round(sp.moderate * 100)}%`), h('span', {}, h('i', { class: 'z4' }), `Hard ${Math.round(sp.hard * 100)}%`)),
       h('p', { style: { margin: '10px 0 0' } }, h('span', { class: 'badge ' + (ok ? 'good' : 'warn') }, ok ? '✓' : '!'), ' ',
-        ok ? 'On target: about 80% easy is what research on endurance athletes supports (Stöggl & Sperlich 2015).'
-          : `Too much hard running. Aim for about 80% easy (zone 1–2, under ${z[1].hi} bpm). Slow the easy runs down until they feel conversational.`))));
+        ok ? 'On target.' : `Too much hard running: keep easy runs under ${z[1].hi} bpm.`))));
   }
 
   // Longest run and the 30-day cap
   const last30 = st.runs.filter(r => daysBetween(r.date, today) <= 30 && daysBetween(r.date, today) >= 0);
   const longest = last30.sort((a, b) => (b.distance || 0) - (a.distance || 0))[0];
   if (longest?.distance) {
-    el.append(section('Long run limit', list(row({ title: `Longest in 30 days: ${fmtKm(longest.distance)}`, meta: `Keep the next one under ${fmtKm(longest.distance * 1.1)} (10% more). In a 2025 study of 5,205 runners, single runs more than 10% longer than the 30-day longest raised injury rates by about half.`, onclick: () => openRun(longest.id) }))));
+    el.append(isec('Long run limit', 'In a 2025 study of 5,205 runners, single runs more than 10% longer than the longest of the last 30 days raised injury rates by about half (Frandsen et al.).', list(row({ title: `Next long run under ${fmtKm(longest.distance * 1.1)}`, meta: `Your longest in 30 days: ${fmtKm(longest.distance)}`, onclick: () => openRun(longest.id) }))));
   }
 
+  return el.children.length ? el : null;
+}
+
+// Speed per heartbeat on easy runs.
+function aerobic(el, st) {
+  const z = hrZones(st.profile);
   // Efficiency trend: easy runs with HR
   const efRuns = st.runs.filter(r => r.avgHR && r.distance && r.duration >= 15 * 60 && r.kind !== 'race' && r.kind !== 'time trial' && (!z || r.avgHR <= z[2].hi)).slice(0, 60).reverse();
   if (efRuns.length >= 4) {
@@ -122,16 +148,26 @@ function training(el, st) {
     const smooth = pts.map((p, i) => ({ x: p.x, y: mean(pts.slice(Math.max(0, i - k + 1), i + 1).map(q => q.y)) }));
     const first = mean(pts.slice(0, k).map(p => p.y)), last = mean(pts.slice(-k).map(p => p.y));
     const ch = last / first - 1;
-    el.append(section('Aerobic fitness (efficiency factor)', h('div', { class: 'card' },
+    el.append(isec('Aerobic fitness', 'Efficiency factor: speed divided by heart rate on easy and steady runs. When it rises, you run faster for the same heartbeat, which is what aerobic training does.', h('div', { class: 'card' },
       expandable('Aerobic fitness', o => lineChart([{ points: pts, dotsOnly: true, color: 'var(--z2)', r: 2.5, name: 'That run' }, { points: smooth, color: 'var(--navy)', name: 'Trend' }], { xFmt: fmtX, tipX: fmtDay, yFmt: v => v.toFixed(2), label: 'efficiency factor trend', ...o })),
-      h('p', { class: 'small', style: { margin: '6px 0 0' } }, `Speed per heartbeat on easy and steady runs. ${Math.abs(ch) < 0.02 ? 'Flat so far.' : ch > 0 ? `Up ${Math.round(ch * 100)}%: you run faster at the same heart rate.` : `Down ${Math.round(-ch * 100)}%: heat, fatigue or a break can do this.`}`))));
+      h('p', { class: 'small', style: { margin: '6px 0 0' } }, Math.abs(ch) < 0.02 ? 'Flat so far.' : ch > 0 ? `Up ${Math.round(ch * 100)}%: faster at the same heart rate.` : `Down ${Math.round(-ch * 100)}%: heat, fatigue or a break can do this.`))));
   }
 
-  // Shoes
-  shoesSection(el, st);
 }
 
-function shoesSection(el, st) {
+function effortTabFull(el, st) {
+  effortTab(el, st);
+  const d = effortDetail(st);
+  if (d) el.append(more(d));
+}
+
+function runsList(el, params) {
+  const box = h('div', { class: 'section' }, h('h2', {}, 'All runs'));
+  runsView.render(box, params);
+  el.append(box);
+}
+
+export function shoesSection(el, st) {
   const kmSince = s => st.runs.filter(r => r.date >= s.added && (!s.retired || r.date <= s.retired)).reduce((a, r) => a + (r.distance || 0), 0) / 1000 + (s.startKm || 0);
   const rows = st.shoes.filter(s => !s.retired).map(s => {
     const km = kmSince(s);
@@ -150,7 +186,6 @@ function shoesSection(el, st) {
 // ---------- Health ----------
 function health(el, st) {
   const today = ymd();
-  zones(el, st);
   const any = ['rhr', 'hrv', 'vo2', 'sleep', 'weight'].some(k => metricSeries(k).length);
   if (!any) el.append(native
     ? emptyState({ title: 'No health data yet', text: 'Resting heart rate, HRV, VO₂max and sleep come from your Apple Watch. If they stay empty after a sync, allow them in the Settings app → Health → Data Access & Devices → Run Coach.', actions: [['Sync now', () => syncHealth()]] })
@@ -163,21 +198,24 @@ function health(el, st) {
     // missing nights don't stretch it).
     const smooth = s.map((m, i) => ({ x: pts[i].x, y: mean(s.filter(q => q.date <= m.date && daysBetween(q.date, m.date) < 7).map(q => q.value)) }));
     const last = s[s.length - 1], recent = s.filter(m => daysBetween(m.date, last.date) < 28), avg = mean(recent.map(m => m.value));
-    el.append(section(title, h('div', { class: 'card' },
+    el.append(isec(title, note, h('div', { class: 'card' },
       h('div', { class: 'big-num' }, h('b', {}, last.value.toFixed(dp)), ` ${unit}`, h('span', { class: 'small muted' }, `  ${fmtDate(last.date)} · 4-week average ${avg.toFixed(dp)}`)),
       expandable(title, o => lineChart([{ points: pts, dotsOnly: true, color: 'var(--z2)', r: 2, name: 'That day' }, { points: smooth, color: 'var(--navy)', name: 'Trend' }], { xFmt: fmtXd, tipX: fmtDay, yFmt: v => v.toFixed(dp) + ' ' + unit, label: title, ...o })),
-      note ? h('p', { class: 'small muted', style: { margin: '6px 0 0' } }, note) : null)));
+    )));
   };
   chart('rhr', 'Resting heart rate', 'bpm', 'A rise of 5+ bpm over your normal for several days often means illness, poor sleep or too much load: readiness turns amber or red.');
   chart('hrv', 'Heart rate variability', 'ms', 'Compare with your own normal only: values vary a lot between people. A drop for several days points to stress or fatigue.');
   chart('vo2', 'Apple VO₂max (cardio fitness)', 'ml/kg/min', 'An estimate. Studies find Apple Watch reads about 6 lower than lab tests on average, with big individual errors. Watch the trend, not the number.', 730, 1);
-  chart('sleep', 'Sleep', 'h', 'Most adults need 7–9 hours; teenagers 8–10. Short sleep slows recovery more than most training mistakes.', 60, 1);
+  chart('sleep', 'Sleep', 'h', ['Hours asleep each night, dated by the morning you woke up. Naps are not counted.', 'Most adults need 7–9 hours; teenagers 8–10. Short sleep slows recovery more than most training mistakes.'], 60, 1);
   chart('weight', 'Weight', 'kg', null, 365, 1);
 
   const open = st.niggles.filter(n => !n.resolved);
   el.append(section('Niggles', list(
     ...open.map(n => row({ title: `${n.where} · pain ${n.pain}/10`, meta: `Since ${fmtDate(n.date, { year: true })} (${daysBetween(n.date, today)} days)${daysBetween(n.date, today) > 10 ? ' · lasting over 10 days: get it looked at' : ''}. Tap when it's gone.`, left: h('span', { class: 'badge ' + (n.pain >= 4 ? 'bad' : 'warn') }, '!'), onclick: () => { update(x => { x.niggles.find(q => q.id === n.id).resolved = ymd(); }); toast('Marked as better'); } })),
     !open.length ? row({ title: 'None open', meta: 'Report pain in one spot in the daily check-in.' }) : null)));
+  const z = h('div');
+  zones(z, st);
+  el.append(more(z));
 }
 
 // ---------- Predictions ----------
@@ -189,12 +227,11 @@ function predict(el, st) {
   }
   const b = pr.baseline;
   const now5 = predictTime(b.vdot, 5000);
-  el.append(h('div', { class: 'card' },
+  el.append(isec('If you raced today', ['Equivalent times from the Daniels–Gilbert formula, from your best recent hard effort.', 'Longer races assume you have done the training for them.'], h('div', { class: 'card' },
     h('div', { class: 'stats tight' },
       h('div', { class: 'stat' }, h('div', { class: 'k' }, 'Fitness (VDOT)'), h('div', { class: 'v' }, b.vdot.toFixed(1)), h('div', { class: 'u' }, b.run ? `from ${fmtDate(b.date, { year: true })}${b.adjusted ? ', pacing-adjusted' : ''}` : 'from your profile')),
       ...[[5000, '5K'], [10000, '10K'], [21097.5, 'Half'], [42195, 'Marathon']].map(([d, l]) => h('div', { class: 'stat' }, h('div', { class: 'k' }, l), h('div', { class: 'v' }, fmtTime(predictTime(b.vdot, d))), h('div', { class: 'u' }, fmtPace(predictTime(b.vdot, d) / (d / 1000)))))),
-    b.adjusted ? h('p', { class: 'small muted', style: { margin: '8px 0 0' } }, `Your uneven pacing cost time, so this uses the even-paced equivalent (VDOT ${b.rawVdot.toFixed(1)} as run).`) : null,
-    h('p', { class: 'small muted', style: { margin: '6px 0 0' } }, 'Equivalent times from the Daniels–Gilbert formula. Longer races assume you have done the training for them.')));
+    b.adjusted ? h('p', { class: 'small muted', style: { margin: '8px 0 0' } }, `Pacing-adjusted (VDOT ${b.rawVdot.toFixed(1)} as run).`) : null)));
 
   // Projection curve
   const pts = pr.pts;
@@ -211,27 +248,26 @@ function predict(el, st) {
     const r = pts.find(p => p.realistic.time <= target), bb = pts.find(p => p.best.time <= target);
     milestones.push({ t: target, r: r?.date, b: bb?.date });
   }
-  el.append(section('5K projection, next 2½ years', h('div', { class: 'card' },
+  el.append(isec('5K projection', [`Assumes ${pr.runsPerWeek} runs a week, mostly easy, with the plan's progression.${pr.adherence != null ? ` You've done ${Math.round(pr.adherence * 100)}% of planned runs in the last 6 weeks${pr.adherence < 0.7 ? ', so expect the slower end' : ''}.` : ''}`, 'Gains slow down as you get fitter, and people respond very differently to the same training, so your tests matter more than this line.', 'Hold the chart to read any date; tap it for full screen.'], h('div', { class: 'card' },
     expandable('5K projection', o => lineChart([
       { points: real, band: bandPts, color: 'var(--navy)', name: 'Realistic' },
       { points: best, color: 'var(--z4)', dash: '5 4', width: 1.6, name: 'Everything right' },
     ], { invert: true, xFmt: fmtX, tipX: fmtDay, yFmt: v => fmtTime(v * 60), yNice: [0.5, 1, 2, 5], markers: tests, label: '5K projection', ...o })),
     h('div', { class: 'legend' }, h('span', {}, h('i', { style: { background: 'var(--navy)' } }), 'realistic'), h('span', {}, h('i', { style: { background: 'var(--z4)' } }), 'everything right'), h('span', {}, h('i', { style: { background: 'var(--z1)' } }), 'likely range'), tests.length ? h('span', {}, '○ your tests') : null),
-    h('table', { class: 't', style: { marginTop: '10px' } },
-      h('thead', {}, h('tr', {}, h('th', {}, 'When'), h('th', { class: 'n' }, 'Realistic'), h('th', { class: 'n' }, 'Everything right'))),
-      h('tbody', {}, ...[8, 16, 26, 52, 78, 104].map(w => pts[w]).filter(Boolean).map(p => h('tr', {}, h('td', {}, fmtDate(p.date, { year: true })), h('td', { class: 'n' }, fmtTime(p.realistic.time)), h('td', { class: 'n' }, fmtTime(p.best.time)))))),
-    milestones.length ? h('ul', { class: 'facts' }, ...milestones.map(m => h('li', {}, `Sub-${fmtTime(m.t)}: ${m.r ? fmtMonth(m.r) : 'beyond 2½ years'} realistic${m.b ? `, ${fmtMonth(m.b)} if everything goes right` : ''}`))) : null,
-    h('p', { class: 'small muted', style: { margin: '8px 0 0' } }, `Assumes ${pr.runsPerWeek} runs a week, mostly easy, with the plan's progression. ${pr.adherence != null ? `You've done ${Math.round(pr.adherence * 100)}% of planned runs in the last 6 weeks${pr.adherence < 0.7 ? ', so expect the slower end' : ''}. ` : ''}Gains slow down as you get fitter. People respond very differently to the same training, so your tests matter more than this line.`))));
+    milestones.length ? list(...milestones.map(m => row({ title: `Sub-${fmtTime(m.t)}`, meta: m.b ? `${fmtMonth(m.b)} if everything goes right` : null, val: m.r ? fmtMonth(m.r) : 'later' }))) : null)));
+  aerobic(el, st);
 
-  if (pr.tests.length) el.append(section('Your tests against the curve', list(...pr.tests.slice(-6).reverse().map(t => row({ title: `${fmtDate(t.run.date, { year: true })}: ${fmtTime(t.run.duration)} for ${fmtKm(t.run.distance, 2)}`, meta: `Worth ${fmtTime(t.equiv)} for 5K; curve expected ${fmtTime(t.expected)}.`, val: t.status, onclick: () => openRun(t.run.id) })))));
-  if (ttPlanned.length) el.append(section('Coming time trials: what to expect', list(...ttPlanned.map(s => { const p = atDate(s.date); return row({ title: fmtDate(s.date, { day: true, year: true }), meta: `Realistic ${fmtTime(p.realistic.lo)}–${fmtTime(p.realistic.hi)}. Under ${fmtTime(p.best.time)} means you are responding faster than average.` }); }))));
+  const detail = h('div');
+  if (pr.tests.length) detail.append(section('Your tests against the curve', list(...pr.tests.slice(-6).reverse().map(t => row({ title: `${fmtDate(t.run.date, { year: true })}: ${fmtTime(t.run.duration)} for ${fmtKm(t.run.distance, 2)}`, meta: `Worth ${fmtTime(t.equiv)} for 5K; curve expected ${fmtTime(t.expected)}.`, val: t.status, onclick: () => openRun(t.run.id) })))));
+  if (ttPlanned.length) detail.append(section('Coming time trials: what to expect', list(...ttPlanned.map(s => { const p = atDate(s.date); return row({ title: fmtDate(s.date, { day: true, year: true }), meta: `Realistic ${fmtTime(p.realistic.lo)}–${fmtTime(p.realistic.hi)}. Under ${fmtTime(p.best.time)} means you are responding faster than average.` }); }))));
 
-  raceSection(el, st);
-  potentialSection(el, st);
+  raceSection(el, st, detail);
+  potentialSection(detail, st);
+  el.append(more(detail));
 }
 const fmtMonth = s => { const d = parseYmd(s); return `${['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][d.getMonth()]} ${d.getFullYear()}`; };
 
-function raceSection(el, st) {
+function raceSection(el, st, detail = el) {
   const rg = raceGoals(st);
   if (!rg) return;
   const G = GOALS[st.goal.type];
@@ -242,10 +278,10 @@ function raceSection(el, st) {
       h('tr', {}, h('td', {}, h('b', {}, 'B goal'), h('div', { class: 'small muted' }, 'realistic')), h('td', { class: 'n' }, fmtTime(rg.B)), h('td', { class: 'n' }, pace(rg.B))),
       h('tr', {}, h('td', {}, h('b', {}, 'C goal'), h('div', { class: 'small muted' }, 'a bad day')), h('td', { class: 'n' }, fmtTime(rg.C)), h('td', { class: 'n' }, pace(rg.C))),
       st.goal.targetSec ? h('tr', {}, h('td', {}, h('b', {}, 'Your target')), h('td', { class: 'n' }, fmtTime(st.goal.targetSec)), h('td', { class: 'n' }, pace(st.goal.targetSec))) : null)),
-    h('p', { class: 'small muted', style: { margin: '8px 0 0' } }, `If you raced today: about ${fmtTime(rg.now)}.${rg.firstPenalty > 1 ? ` These times add about ${Math.round((rg.firstPenalty - 1) * 100)}% because first races at a distance usually come out slower than predicted.` : ''} Start 5–10 s/km slower than goal pace for the first few km.`))));
-  if (rg.checkpoints.length) el.append(section(`Checkpoints for ${fmtTime(rg.target)}`, list(...rg.checkpoints.map(c => row({ title: `5K time trial ${fmtDate(c.date, { day: true })}`, meta: `${fmtTime(c.faster)} or faster: ahead · ${fmtTime(c.slower)} or slower: aim lower`, val: fmtTime(c.fiveK) }))),
+    h('p', { class: 'small muted', style: { margin: '8px 0 0' } }, `If you raced today: about ${fmtTime(rg.now)}. Start 5–10 s/km slower than goal pace.`))));
+  if (rg.checkpoints.length) detail.append(section(`Checkpoints for ${fmtTime(rg.target)}`, list(...rg.checkpoints.map(c => row({ title: `5K time trial ${fmtDate(c.date, { day: true })}`, meta: `${fmtTime(c.faster)} or faster: ahead · ${fmtTime(c.slower)} or slower: aim lower`, val: fmtTime(c.fiveK) }))),
     h('div', { class: 'foot' }, 'The 5K you need at each test to stay on course for your target.')));
-  el.append(section('If your 5K by race day is…', list(...rg.table.map(t => row({ title: `5K ${fmtTime(t.fiveK)}`, val: `${G.label.split(' ')[0]} ${fmtTime(t.race)}` })))));
+  detail.append(section('If your 5K by race day is…', list(...rg.table.map(t => row({ title: `5K ${fmtTime(t.fiveK)}`, val: `${G.label.split(' ')[0]} ${fmtTime(t.race)}` })))));
 }
 
 let potTarget = '20:00', potDate = null;
@@ -286,7 +322,7 @@ function zones(el, st) {
     el.append(section('Your heart-rate zones', list(...z.map((x, i) => row({
       title: h('span', {}, h('span', { class: `zpill z${i + 1}`, style: { marginRight: '8px' } }, `Z${i + 1}`), ['Recovery', 'Easy', 'Steady', 'Threshold', 'Hard'][i]),
       val: `${x.lo}–${x.hi}` }))),
-      h('div', { class: 'foot' }, (p.zonesMode === 'manual' ? 'Set by hand. ' : `From resting ${p.restHR || '?'} and maximum ${p.maxHR || '?'} bpm. `) + 'Zone 2 is where most of your running should be. Heart-rate reserve (Karvonen) zones account for your resting heart rate, so they fit fitter and younger runners better than % of max.')));
+      h('div', { class: 'foot' }, p.zonesMode === 'manual' ? 'Set by hand.' : `From resting ${p.restHR || '?'} and maximum ${p.maxHR || '?'} bpm (heart-rate reserve).`)));
   } else el.append(section('Your zones', list(row({ title: 'Add your resting and maximum heart rate', meta: native ? 'They fill in from Apple Health after a sync with a few runs and resting heart rate. Or set them in Settings.' : 'Resting is in Apple Health; maximum is the highest you have seen in a hard effort.', onclick: () => { location.hash = '#settings'; } }))));
 
   const zc = zoneCheck(st);

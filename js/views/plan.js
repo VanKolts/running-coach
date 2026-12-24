@@ -1,26 +1,29 @@
 import { get, update } from '../store.js';
-import { h, icon, row, section, list, toast, barChart, lineChart, confirmSheet, emptyState, tile, expandable, swipeable } from '../ui.js';
+import { h, icon, row, section, list, toast, barChart, lineChart, confirmSheet, emptyState, tile, expandable, swipeable, sheet, chartFull } from '../ui.js';
 import { GOALS, SESSION_INFO, phaseName } from '../plan.js';
 import { paces, hrZones, PACE_NAMES, predictTime } from '../science.js';
 import { history, monthName } from '../analysis.js';
-import { openSession, partText, typeName, isHard, markSession, loadPlanSheet, justTicked } from './common.js';
+import { openSession, partText, typeName, isHard, markSession, loadPlanSheet, justTicked, watchTicks } from './common.js';
 import { kindOf } from './widgets.js';
 import { startOnboarding } from './onboarding.js';
 import { rebuildSheet } from './today.js';
+import { TT_CHOICES, scheduleTimeTrials } from '../timetrials.js';
 import { ymd, fmtDate, fmtTime, fmtPace, fmtMins, fmtKm, DAY_NAMES, parseYmd, addDays, daysBetween } from '../util.js';
 
 const open = new Set(); // expanded weeks, kept across re-renders
+const openGroups = new Set(); // expanded phase groups
 
 export function render(root) {
   const st = get();
   const today = ymd();
   root.append(h('div', { class: 'nav' }, h('div', {}, h('h1', {}, 'Plan'), st.plan ? h('div', { class: 'sub' }, planTitle(st)) : null),
-    st.plan ? h('div', { class: 'nav-actions' }, h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Print or save as PDF', onclick: () => printPlan(st) }, icon('copy'))) : null));
+    st.plan ? h('div', { class: 'nav-actions' }, h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Plan options', onclick: () => optionsSheet(st) }, icon('more'))) : null));
   if (!st.plan) {
     root.append(emptyState({ title: 'No plan yet', text: 'Five questions about your running and your goal. Every run in the plan then says why it is that long.', actions: [['Make my plan', () => startOnboarding()], ['Load my own plan', loadPlanSheet]] }));
     return;
   }
   const P = st.plan;
+  const auto = watchTicks(st);
   const cur = P.weeks.find(w => w.monday <= today && addDays(w.monday, 6) >= today);
   const runs = P.weeks.flatMap(w => w.sessions).filter(s => !s.noRun);
   const past = runs.filter(s => s.date < today);
@@ -53,13 +56,15 @@ export function render(root) {
     for (const s of ss) {
       const state = s.done ? 'done' : s.skipped ? 'skipped' : s.date < today && !s.noRun ? 'missed' : '';
       const mk = s.done ? h('span', { class: 'tick on' + (s.id === justTicked ? ' just' : ''), 'aria-hidden': 'true' }, icon('check')) : h('span', { class: 'tick' + (state === 'missed' ? ' miss' : ''), 'aria-hidden': 'true' }, state === 'skipped' ? icon('minus') : state === 'missed' ? icon('x') : null);
-      const toggle = h('button', { class: 'tick-btn', type: 'button', 'aria-label': s.done ? `Untick ${s.title}` : `Tick off ${s.title}`, 'aria-pressed': String(!!s.done), onclick: e => {
+      // While the Watch ticks runs off, the mark only shows the state (strength can still be ticked).
+      const byHand = !auto || s.noRun;
+      const toggle = byHand ? h('button', { class: 'tick-btn', type: 'button', 'aria-label': s.done ? `Untick ${s.title}` : `Tick off ${s.title}`, 'aria-pressed': String(!!s.done), onclick: e => {
         e.stopPropagation();
         markSession(s.id, s.done ? { done: false } : { done: true, skipped: false });
-      } }, mk);
-      const r = row({ title: s.title, meta: `${DAY_NAMES[parseYmd(s.date).getDay()]} ${parseYmd(s.date).getDate()} · ${typeName(s)}${state ? ' · ' + state : ''}`, left: toggle, right: isHard(s) ? h('span', { class: 'badge hard' }, 'Q') : null, onclick: () => openSession(s.id), cls: s.date === today ? 'is-today' : '' });
+      } }, mk) : h('span', { class: 'tick-btn' }, mk);
+      const r = row({ title: s.title, meta: `${DAY_NAMES[parseYmd(s.date).getDay()]} ${parseYmd(s.date).getDate()}${state ? ' · ' + state : s.mins && !/\d\s*min/.test(s.title) && !s.noRun ? ' · ' + Math.round(s.mins) + ' min' : ''}`, left: toggle, right: isHard(s) ? h('span', { class: 'badge hard' }, 'Q') : null, onclick: () => openSession(s.id), cls: s.date === today ? 'is-today' : '' });
       body.append(s.noRun ? r : swipeable(r, {
-        right: { label: s.done ? 'Not done' : 'Done', icon: s.done ? 'x' : 'check', color: s.done ? '#7b8494' : '#2c9a52', action: () => markSession(s.id, s.done ? { done: false } : { done: true, skipped: false }) },
+        right: auto ? null : { label: s.done ? 'Not done' : 'Done', icon: s.done ? 'x' : 'check', color: s.done ? '#7b8494' : '#2c9a52', action: () => markSession(s.id, s.done ? { done: false } : { done: true, skipped: false }) },
         left: s.done ? null : { label: s.skipped ? 'Back in' : 'Skip', icon: s.skipped ? 'plus' : 'minus', color: s.skipped ? '#1d6fe0' : '#ef7d22', action: () => markSession(s.id, s.skipped ? { skipped: false } : { skipped: true, done: false }) },
       }));
     }
@@ -76,19 +81,85 @@ export function render(root) {
     return h('div', { class: 'week-block' + (w === cur ? ' is-current' : '') }, head, body);
   };
   if (cur) { open.add(cur.n); root.append(section('This week', weekBlock(cur))); }
-  if (P.custom) root.append(h('div', { class: 'infobox', style: { marginTop: '16px' } },
-    h('p', { style: { margin: 0 } }, h('b', {}, P.custom.name), `. Your own plan, loaded ${fmtDate(P.custom.loadedAt, { day: true })}. The app follows it as written: runs tick off from Apple Health, each session goes to your Watch, and time trials update your paces. To change the plan, load an updated file.`)));
-  else if (P.build) root.append(buildCard(P));
-  else root.append(h('div', { class: 'infobox', style: { marginTop: '16px' } },
-    h('p', { style: { margin: '0 0 8px' } }, 'This plan was made before the app explained how it builds. Rebuild it to see why every run is the length it is. Past weeks and ticks are kept.'),
-    h('button', { class: 'btn', type: 'button', onclick: rebuildSheet }, 'Rebuild from this week')));
 
+  // Paces in use, short.
+  if (st.profile?.vdot) {
+    const p = paces(st.profile.vdot), z = hrZones(st.profile);
+    const easyHR = P.easyHR ? `${P.easyHR.lo}–${P.easyHR.hi} bpm` : z ? `${z[1].lo}–${z[1].hi} bpm` : null;
+    const hasGoal = !!(st.goal?.targetSec && GOALS[st.goal.type]?.distance);
+    root.append(section('Your paces', h('div', { class: 'pace-grid' + (hasGoal ? ' four' : '') },
+      h('div', { class: 'pg easy' }, h('span', {}, 'Easy'), h('b', {}, `${fmtPace(p.E[1], false)}–${fmtPace(p.E[0], false)}`), easyHR ? h('small', {}, easyHR + ', heart rate wins') : null),
+      ...['T', 'I', 'R'].map(k => h('div', { class: 'pg' }, h('span', {}, PACE_NAMES[k].replace(/ \(.*\)/, '')), h('b', {}, fmtPace(p[k], false)), h('small', {}, '/km'))),
+      st.goal?.targetSec && GOALS[st.goal.type]?.distance ? h('div', { class: 'pg goal' }, h('span', {}, 'Race pace'), h('b', {}, fmtPace(st.goal.targetSec / (GOALS[st.goal.type].distance / 1000), false)), h('small', {}, '/km')) : null)));
+  }
 
+  // The other weeks, folded by phase: the phase you're heading into is open.
+  const rest = P.weeks.filter(w => w !== cur);
+  const groups = [];
+  for (const w of rest) {
+    const key = w.monday < today ? 'Done' : phaseName(w).replace(/,? *\(?recovery( week)?\)?$/i, '').trim();
+    const g = groups[groups.length - 1];
+    if (g && g.key === key) g.weeks.push(w); else groups.push({ key, weeks: [w] });
+  }
+  const firstAhead = groups.find(g => g.key !== 'Done');
   const wl = h('div', { class: 'section' }, h('h2', {}, 'All weeks'));
-  for (const w of P.weeks) if (w !== cur) wl.append(weekBlock(w));
+  for (const g of groups) {
+    const a = g.weeks[0].n, b = g.weeks[g.weeks.length - 1].n;
+    const mins = g.weeks.map(w => w.mins);
+    const isOpen = openGroups.has(g.key + a) || (!openGroups.size && g === firstAhead);
+    if (isOpen) openGroups.add(g.key + a);
+    const body = h('div', { class: 'group-body', hidden: !isOpen }, ...g.weeks.map(weekBlock));
+    const head = h('button', { class: 'group-head', type: 'button', 'aria-expanded': String(isOpen), onclick: () => {
+      const k = g.key + a, on = !openGroups.has(k);
+      if (on) openGroups.add(k); else openGroups.delete(k);
+      head.setAttribute('aria-expanded', String(on)); body.hidden = !on;
+    } },
+      h('span', { class: 'gh-name' }, g.key === 'Done' ? 'Done' : g.key),
+      h('span', { class: 'gh-meta' }, `${a === b ? 'Week ' + a : `Weeks ${a}–${b}`} · ${Math.min(...mins) === Math.max(...mins) ? fmtMins(mins[0]) : `${fmtMins(Math.min(...mins))}–${fmtMins(Math.max(...mins))}`} a week`),
+      icon('chev', 'chev'));
+    wl.append(head, body);
+  }
   root.append(wl);
+}
 
-  // Load chart: planned minutes per week, done minutes in front.
+function ttMeta(st) {
+  const e = st.prefs?.ttEvery;
+  return e == null ? 'Choose how often to test your 5K' : e ? `A 5K test every ${e} weeks` : 'Only the ones in your plan';
+}
+
+// How often to test; the app finds the best day for each.
+export function ttSheet() {
+  const st = get();
+  sheet('Time trials', s => h('div', {},
+    h('p', {}, 'A 5K time trial shows your progress and resets your paces. How often do you want one?'),
+    list(...TT_CHOICES.map(([n, label]) => row({ title: label, right: (st.prefs?.ttEvery ?? null) === n ? icon('check') : null, onclick: () => {
+      let placed = 0;
+      update(x => { x.prefs = { ...(x.prefs || {}), ttEvery: n }; placed = scheduleTimeTrials(x.plan, n, ymd()); });
+      s.close();
+      toast(n ? `${placed} time trial${placed === 1 ? '' : 's'} added on the best days` : 'Only the tests in your plan');
+    } }))),
+    h('p', { class: 'small muted' }, 'Each one goes in a normal week, never a recovery week, the taper or the two weeks before a race. It takes the place of that week\u2019s hard session, or an easy run after a rest day. Tests you already have count.')));
+}
+
+// Everything else about the plan, one tap away.
+function optionsSheet(st) {
+  const P = st.plan;
+  sheet('Plan', s => h('div', {},
+    P.custom ? h('p', { class: 'small muted' }, `${P.custom.name}: your own plan, loaded ${fmtDate(P.custom.loadedAt, { day: true })}. The app follows it as written.`) : null,
+    section('See', list(
+      row({ left: tile('progress', 'blue'), title: 'Weekly running time', meta: 'Planned and done, every week', onclick: () => { s.close(); weeklyChart(st); } }),
+      P.build ? row({ left: tile('book', 'indigo'), title: 'How your plan builds', meta: 'The long run, easy runs and the rules behind them', onclick: () => { s.close(); sheet('How your plan builds', () => buildCard(P), { tall: true }); } }) : null,
+      row({ left: tile('copy', 'gray'), title: 'Print or save as PDF', meta: 'Your running history, then every week', onclick: () => { s.close(); printPlan(st); } }))),
+    section('Change', list(
+      P.custom ? row({ left: tile('import', 'teal'), title: 'Load an updated plan', meta: 'Runs since it starts are ticked off again.', onclick: () => { s.close(); loadPlanSheet(); } })
+        : row({ left: tile('sync', 'blue'), title: 'Rebuild from this week', meta: 'After missed runs or illness. Past weeks stay.', onclick: () => { s.close(); rebuildSheet(); } }),
+      row({ left: tile('trophy', 'orange'), title: 'Time trials', meta: ttMeta(st), onclick: () => { s.close(); ttSheet(); } }),
+      row({ left: tile('plus', 'green'), title: 'Make a new plan', meta: 'New goal, race or days. Your runs stay.', onclick: () => { s.close(); confirmSheet('Make a new plan?', 'The current plan and its ticks are replaced. Your logged runs stay.', 'Continue', () => startOnboarding({ planOnly: true })); } }),
+      P.custom ? null : row({ left: tile('import', 'teal'), title: 'Load my own plan', meta: 'A plan file you already follow.', onclick: () => { s.close(); loadPlanSheet(); } })))));
+}
+
+function weeklyChart(st) {
+  const P = st.plan, today = ymd();
   const data = P.weeks.map(w => {
     const doneMins = w.sessions.filter(s => s.done && !s.noRun).reduce((a, s) => {
       const r = s.runId ? st.runs.find(x => x.id === s.runId) : null;
@@ -96,27 +167,8 @@ export function render(root) {
     }, 0);
     return { label: String(w.n), value: w.monday <= today ? doneMins : 0, value2: w.mins, color: w.recovery ? 'var(--tint)' : 'var(--navy)', title: `Week ${w.n} (${phaseName(w)}): ${Math.round(w.mins)} min planned${w.monday <= today ? `, ${Math.round(doneMins)} done` : ''}` };
   });
-  root.append(section('Weekly running time', h('div', { class: 'card' }, expandable('Weekly running time', o => barChart(data, { fmt: v => Math.round(v) + ' min', label: 'planned and done minutes per week', ...o })),
-    h('div', { class: 'legend' }, h('span', {}, h('i', { style: { background: 'var(--z1)' } }), 'planned'), h('span', {}, h('i', { style: { background: 'var(--navy)' } }), 'done')),
-    h('p', { class: 'small muted', style: { margin: '8px 0 0' } }, P.custom ? 'Planned minutes from your plan, not counting strides. Lighter bars are recovery weeks.' : 'Every 4th week is lighter so your body absorbs the work. The last weeks taper: less running, same intensity.'))));
-
-  // Paces in use
-  if (st.profile?.vdot) {
-    const p = paces(st.profile.vdot), z = hrZones(st.profile);
-    root.append(section('Your paces', list(
-      row({ title: 'Easy', meta: P.easyHR ? `or heart rate ${P.easyHR.lo}–${P.easyHR.hi}, never above ${P.easyHR.max} (your plan): heart rate wins` : z ? `or heart rate ${z[1].lo}–${z[1].hi} (zone 2): heart rate wins on hills and hot days` : 'conversational', val: `${fmtPace(p.E[1], false)}–${fmtPace(p.E[0])}` }),
-      ...['T', 'I', 'R'].map(k => row({ title: PACE_NAMES[k], val: fmtPace(p[k]) })),
-      st.goal?.targetSec && GOALS[st.goal.type]?.distance ? row({ title: 'Goal race pace', val: fmtPace(st.goal.targetSec / (GOALS[st.goal.type].distance / 1000)) }) : null),
-      h('div', { class: 'foot' }, `From ${st.profile.vdotFrom || 'your best recent effort'} (VDOT ${st.profile.vdot.toFixed(1)}). Each time trial updates them.`)));
-  }
-
-
-  root.append(section('Change the plan', list(
-    P.custom ? row({ left: tile('import', 'teal'), title: 'Load an updated plan', meta: 'A new version of your plan file. Runs since it starts are ticked off again.', onclick: loadPlanSheet })
-      : row({ left: tile('sync', 'blue'), title: 'Rebuild from this week', meta: 'After missed runs, illness or a change in schedule. Past weeks are kept.', onclick: rebuildSheet }),
-    row({ left: tile('plus', 'green'), title: 'Make a new plan', meta: 'New goal, race or days. Your runs and health data stay.', onclick: () => confirmSheet('Make a new plan?', 'The current plan and its ticks are replaced. Your logged runs stay.', 'Continue', () => startOnboarding({ planOnly: true })) }),
-    P.custom ? null : row({ left: tile('import', 'teal'), title: 'Load my own plan', meta: 'A plan file you already follow. The app ticks it off and sends it to your Watch.', onclick: loadPlanSheet }),
-    row({ left: tile('copy', 'gray'), title: 'Print or save as PDF', meta: 'Your running history on top, then every week.', onclick: () => printPlan(st) }))));
+  chartFull('Weekly running time', o => barChart(data, { fmt: v => Math.round(v) + ' min', label: 'planned and done minutes per week', ...o }),
+    { note: 'Pale bars are planned, dark bars done. Lighter weeks are recovery weeks.' });
 }
 
 // "How your plan builds": the phases, the two ladders (long run, easy runs) and the rules.
@@ -138,7 +190,7 @@ function buildCard(P) {
     ['Hard sessions', 'None in the base phase, then one a week. Each one adds a minute or two of hard running over the last of its kind.'],
     ['Taper', 'The last weeks cut the running but keep some speed, so you arrive rested (Bosquet et al. 2007).'],
   ];
-  return section('How your plan builds', h('div', { class: 'card' },
+  return h('div', {}, h('div', { class: 'card' },
     strip, chart,
     h('div', { class: 'legend' }, h('span', {}, h('i', { style: { background: 'var(--navy)' } }), 'long run'), h('span', {}, h('i', { style: { background: 'var(--z3)' } }), 'easy runs'), h('span', {}, 'every 4th week is lighter')),
     list(

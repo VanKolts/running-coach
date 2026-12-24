@@ -1,3 +1,4 @@
+import { scheduleTimeTrials } from '../timetrials.js';
 import { get, update } from '../store.js';
 import { h, icon, row, section, list, sheet, toast, tile } from '../ui.js';
 import { sessionsOn, weekOf, allSessions, GOALS, SESSION_INFO, rebuildFrom, phaseName } from '../plan.js';
@@ -6,6 +7,7 @@ import { zoneCheck, easyTooHard, runCountAdvice, weekStreak } from '../analysis.
 import { openSession, openRun, partText, logRunSheet, checkinSheet, importSheet, isHard, downloadBackup, markSession, justTicked, watchTicks } from './common.js';
 import { native, call } from '../native.js';
 import { startOnboarding } from './onboarding.js';
+import { ttSheet } from './plan.js';
 import { trackRing, kindOf, stageBar } from './widgets.js';
 import { ymd, fmtDate, addDays, daysBetween, DAY_NAMES, fmtTime, parseYmd } from '../util.js';
 
@@ -187,6 +189,7 @@ function needsYou(st, today) {
       update(x => { x.ui = { ...(x.ui || {}), notifyAsked: true }; });
       toast(ok ? 'Notifications on' : 'Off for now. Turn them on in the iPhone Settings app, under Notifications.');
     } });
+  if (st.plan && st.prefs?.ttEvery == null && st.plan.weeks.length >= 8) return row({ left: tile('trophy', 'orange'), title: 'How often do you want a 5K test?', meta: 'The app puts each one on the best day.', onclick: () => ttSheet() });
   const zc = zoneCheck(st);
   if (zc?.needsFix && zc.issues.length) return row({ left: tile('heart', 'red'), title: 'Your heart-rate zones look too low', meta: `Suggested max ${zc.suggestedMax}. Tap to see why.`, onclick: () => { location.hash = '#progress/health'; } });
   const eh = easyTooHard(st, 28, today);
@@ -205,7 +208,7 @@ export function rebuildSheet() {
   sheet('Rebuild plan from this week', s => h('div', {},
     h('p', {}, 'The plan keeps your past weeks and ticks. From this Monday it is rebuilt from what your log says you can do now: your longest run in the last 30 days and your typical run length. The race date stays the same.'),
     h('div', { class: 'btn-row' }, h('button', { class: 'btn block', type: 'button', onclick: () => {
-      try { update(x => { x.plan = rebuildFrom(x.plan, x); }); s.close(); toast('Plan rebuilt from this week'); }
+      try { update(x => { x.plan = rebuildFrom(x.plan, x); if (x.prefs?.ttEvery) scheduleTimeTrials(x.plan, x.prefs.ttEvery, ymd()); }); s.close(); toast('Plan rebuilt from this week'); }
       catch (e) { toast(e.message); }
     } }, 'Rebuild'))));
 }
@@ -217,7 +220,7 @@ export function addRunDaySheet() {
   sheet('Add an easy run', s => h('div', {},
     h('p', {}, 'Extra runs are short and easy. Pick a day that is not next to your long run if you can.'),
     list(...free.map(d => row({ title: DAY_NAMES[d], onclick: () => {
-      update(x => { x.plan.input.runDays = [...days, d]; x.profile.runCountChanged = ymd(); x.plan = rebuildFrom(x.plan, x); });
+      update(x => { x.plan.input.runDays = [...days, d]; x.profile.runCountChanged = ymd(); x.plan = rebuildFrom(x.plan, x); if (x.prefs?.ttEvery) scheduleTimeTrials(x.plan, x.prefs.ttEvery, ymd()); });
       s.close(); toast(`Added a run on ${DAY_NAMES[d]}s`);
     } })))));
 }

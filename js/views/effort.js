@@ -1,0 +1,88 @@
+// The Effort tab, and the "how hard did it feel?" rating used after each run.
+
+import { get, update } from '../store.js';
+import { h, row, section, list, sheet, barChart, expandable, icon } from '../ui.js';
+import { haptic } from '../native.js';
+import { runEffort, weeklyEffort, effortVerdict, RPE_WORDS } from '../effort.js';
+import { fmtDate, fmtTime, ymd, daysBetween, parseYmd } from '../util.js';
+import { openRun } from './common.js';
+
+const VERDICT = {
+  new: ['blue', 'Building your baseline', 'After two weeks of runs the app can tell you whether a week is too much or too little.'],
+  light: ['blue', 'A light week', 'Less than your usual. Fine for a recovery week; otherwise there is room for more.'],
+  steady: ['green', 'About right', 'In your steady range: enough to improve, not so much it piles up.'],
+  high: ['orange', 'On the high side', 'More than usual. Keep the next few days easy and sleep well.'],
+  'too much': ['red', 'Too much, too soon', 'A big jump on your last four weeks. Big jumps are when injuries happen: ease off.'],
+};
+
+export function effortTab(el, st) {
+  const today = ymd();
+  const v = effortVerdict(st, today);
+  const [tone, title, text] = VERDICT[v.level];
+  const max = Math.max(v.hi || 0, v.last7, 1) * 1.25;
+  const pct = x => Math.min(100, x / max * 100) + '%';
+  el.append(h('div', { class: 'effort-hero tone-' + tone },
+    h('div', { class: 'eh-top' }, h('div', {}, h('div', { class: 'eh-k' }, 'Last 7 days'), h('div', { class: 'eh-v' }, h('b', {}, v.last7), h('span', {}, 'effort points'))),
+      h('button', { class: 'icon-btn info', type: 'button', 'aria-label': 'How effort points work', onclick: explain }, icon('info'))),
+    h('div', { class: 'eh-gauge' },
+      v.base ? h('i', { class: 'eh-band', style: { left: pct(v.lo), width: `calc(${pct(v.hi)} - ${pct(v.lo)})` } }) : null,
+      h('i', { class: 'eh-fill', style: { width: pct(v.last7) } })),
+    v.base ? h('div', { class: 'eh-scale' }, h('span', {}, '0'), h('span', { style: { left: pct(v.lo) } }, v.lo), h('span', { style: { left: pct(v.hi) } }, v.hi)) : null,
+    h('div', { class: 'eh-verdict' }, h('b', {}, title), h('span', {}, text))));
+
+  // This week against the plan.
+  const wk = v.cur;
+  if (wk.planned) el.append(section('This week', list(row({ title: 'Against your plan', meta: `${wk.pts} of about ${wk.planned} planned points`, val: Math.round(wk.pts / wk.planned * 100) + '%' }))));
+
+  // Twelve weeks.
+  const weeks = weeklyEffort(st, 12, today);
+  if (weeks.some(w => w.pts)) el.append(section('Weekly effort', h('div', { class: 'card' },
+    expandable('Weekly effort', o => barChart(weeks.map(w => ({ label: String(parseYmd(w.mon).getDate()), value: w.pts, value2: w.planned || 0, title: `Week of ${fmtDate(w.mon)}: ${w.pts} points${w.planned ? ` of ${w.planned} planned` : ''}` })), { fmt: v => Math.round(v) + ' pts', label: 'effort points per week', ...o })),
+    h('p', { class: 'small muted', style: { margin: '6px 0 0' } }, 'Dark: what you did. Pale: what the plan asked for.'))));
+
+  // Runs this fortnight, with their points; unrated ones can be rated here.
+  const recent = st.runs.filter(r => daysBetween(r.date, today) >= 0 && daysBetween(r.date, today) < 14);
+  if (recent.length) el.append(section('Recent runs', list(...recent.map(r => {
+    const e = runEffort(r, st.profile);
+    return row({ title: fmtDate(r.date, { day: true }), meta: `${r.distance ? (r.distance / 1000).toFixed(1) + ' km · ' : ''}${fmtTime(r.duration)}${r.rpe ? ` · felt ${r.rpe}/10` : ' · tap to rate'}`, val: `${e.pts} pts`, onclick: () => r.rpe ? openRun(r.id) : rateSheet(r.id) });
+  }))));
+}
+
+function explain() {
+  sheet('Effort points', () => h('div', { class: 'prose' },
+    h('p', {}, 'Each minute of running counts, weighted by how hard it was. An easy 30 minutes is about 45 points; a tempo session about 100; a hard 5K test about 120.'),
+    h('p', {}, h('b', {}, 'Heart rate: '), 'zone 1 counts 1 a minute, zone 2 1.5, zone 3 2.5, zone 4 4 and zone 5 6, because harder minutes cost disproportionately more.'),
+    h('p', {}, h('b', {}, 'Your rating: '), 'after each run, rate how hard it felt from 1 to 10. With heart rate, the two are averaged, so heat, hills and tired legs count too. Without heart rate, pace against your training paces is used.'),
+    h('p', {}, h('b', {}, 'The verdict: '), 'the last 7 days against your average week over the 4 before. Between 0.8 and 1.3 times is the steady range; much more than 1.5 is a jump worth easing off.')));
+}
+
+// The 1–10 rating, as one row of buttons with the word for the chosen number.
+export function rateRow(runId, { onDone } = {}) {
+  const run = get().runs.find(r => r.id === runId);
+  const word = h('div', { class: 'rpe-word' }, run?.rpe ? `${run.rpe}: ${RPE_WORDS[run.rpe]}` : 'How hard did it feel?');
+  const btns = [];
+  const set = n => {
+    update(x => { const r = x.runs.find(q => q.id === runId); if (r) r.rpe = n; });
+    btns.forEach((b, i) => b.classList.toggle('on', i + 1 === n));
+    word.textContent = `${n}: ${RPE_WORDS[n]}`;
+    haptic('selection');
+    onDone?.(n);
+  };
+  for (let n = 1; n <= 10; n++) btns.push(h('button', { class: 'rpe-b r' + n + (run?.rpe === n ? ' on' : ''), type: 'button', 'aria-label': `${n}, ${RPE_WORDS[n]}`, onclick: () => set(n) }, n));
+  return h('div', { class: 'rpe' }, word, h('div', { class: 'rpe-row' }, ...btns));
+}
+
+export function rateSheet(runId) {
+  const r = get().runs.find(x => x.id === runId);
+  if (!r) return;
+  sheet('How did it feel?', s => h('div', {},
+    h('p', { class: 'muted' }, `${fmtDate(r.date, { day: true })} · ${r.distance ? (r.distance / 1000).toFixed(1) + ' km in ' : ''}${fmtTime(r.duration)}`),
+    rateRow(runId, { onDone: () => setTimeout(() => s.close(), 450) }),
+    h('p', { class: 'small muted' }, '1 is barely running, 3 easy chatting, 5 hard work, 7 very hard, 10 all out.')));
+}
+
+/** The most recent unrated run from the last two days, if any. */
+export function unrated(st, today = ymd()) {
+  return st.runs.find(r => !r.rpe && daysBetween(r.date, today) >= 0 && daysBetween(r.date, today) <= 2) || null;
+}
+

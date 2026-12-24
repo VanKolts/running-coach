@@ -10,7 +10,7 @@
 // Model choices and their limits are written next to each function.
 
 import { vdotFromRace, predictTime, riegel, hrZones, efficiencyFactor, readiness } from './science.js';
-import { mean, median, round, daysBetween, addDays, ymd, fmtTime, fmtPace, MONTHS, parseYmd, mondayOf } from './util.js';
+import { mean, median, round, daysBetween, addDays, ymd, fmtTime, fmtPace, fmtDate, MONTHS, parseYmd, mondayOf } from './util.js';
 import { GOALS, allSessions } from './plan.js';
 
 const pace = r => (r.distance ? r.duration / (r.distance / 1000) : null);
@@ -400,4 +400,48 @@ export function weekStreak(st, today = ymd()) {
   const thisWeek = kept(thisMon);
   if (thisWeek) { cur++; best = Math.max(best, cur); }
   return { weeks: cur, best, thisWeek };
+}
+
+// ---- highlights: the two or three things worth knowing about your progress ----
+// Each compares a recent window with your own earlier normal and only speaks up when
+// the change is big enough to mean something.
+export function highlights(st, today = ymd()) {
+  const out = [];
+  const age = d => daysBetween(d, today);
+  const win = (xs, a, b) => xs.filter(x => age(x.date) >= a && age(x.date) < b);
+  const z = hrZones(st.profile);
+  // Aerobic fitness: speed per heartbeat on easy runs, last 4 weeks against the 8 before.
+  const easy = st.runs.filter(r => r.avgHR && r.distance && r.duration >= 900 && r.kind !== 'race' && r.kind !== 'time trial' && (!z || r.avgHR <= z[2].hi));
+  const eA = win(easy, 0, 28), eB = win(easy, 28, 84);
+  if (eA.length >= 3 && eB.length >= 3) {
+    const ch = mean(eA.map(efficiencyFactor)) / mean(eB.map(efficiencyFactor)) - 1;
+    if (Math.abs(ch) >= 0.03) out.push({ score: 3 + Math.abs(ch) * 20, icon: 'heart', tone: ch > 0 ? 'green' : 'orange', tab: 'fitness',
+      title: `Aerobic fitness ${ch > 0 ? 'up' : 'down'} ${Math.round(Math.abs(ch) * 100)}%`,
+      meta: ch > 0 ? 'Faster at the same heart rate than last month' : 'Heat, tiredness or a break can do this' });
+  }
+  // A recent test or race.
+  const test = st.runs.filter(r => (r.kind === 'time trial' || r.kind === 'race') && age(r.date) >= 0 && age(r.date) <= 14).sort((a, b) => b.date.localeCompare(a.date))[0];
+  if (test) out.push({ score: 5, icon: 'trophy', tone: 'orange', tab: 'fitness', title: `${test.kind === 'race' ? 'Race' : 'Time trial'}: ${fmtTime(test.duration)}`, meta: `${(test.distance / 1000).toFixed(2)} km, ${fmtDate(test.date, { day: true })}` });
+  // Resting heart rate and sleep against your normal.
+  const metric = k => st.metrics.filter(m => m.kind === k);
+  const rA = win(metric('rhr'), 0, 7), rB = win(metric('rhr'), 7, 42);
+  if (rA.length >= 4 && rB.length >= 10) {
+    const d = mean(rA.map(m => m.value)) - mean(rB.map(m => m.value));
+    if (Math.abs(d) >= 2.5) out.push({ score: 2 + Math.abs(d) / 2, icon: 'heart', tone: d < 0 ? 'green' : 'red', tab: 'health', title: `Resting heart rate ${d < 0 ? 'down' : 'up'} ${Math.round(Math.abs(d))} bpm`, meta: d < 0 ? 'Below your normal: a sign of fitness or good recovery' : 'Above your normal: tiredness, stress or illness' });
+  }
+  const sA = win(metric('sleep'), 0, 7), sB = win(metric('sleep'), 7, 42);
+  if (sA.length >= 4 && sB.length >= 10) {
+    const d = (mean(sA.map(m => m.value)) - mean(sB.map(m => m.value))) * 60;
+    if (Math.abs(d) >= 30) out.push({ score: 2 + Math.abs(d) / 30, icon: 'moon', tone: d > 0 ? 'indigo' : 'orange', tab: 'health', title: `Sleeping ${Math.round(Math.abs(d))} min ${d > 0 ? 'more' : 'less'} a night`, meta: 'This week, against your normal' });
+  }
+  // Running time, last 4 weeks against before.
+  const tr = trends(st.runs, today);
+  const mins = tr?.find(t => t.k === 'Minutes a week');
+  if (mins && mins.b) {
+    const ch = mins.a / mins.b - 1;
+    if (Math.abs(ch) >= 0.15) out.push({ score: 1.5 + Math.abs(ch) * 3, icon: 'run', tone: ch > 0 ? 'blue' : 'gray', tab: 'runs', title: `${Math.round(mins.a)} min a week`, meta: `${ch > 0 ? 'Up' : 'Down'} ${Math.round(Math.abs(ch) * 100)}% on the weeks before` });
+  }
+  const sk = weekStreak(st, today);
+  if (sk.weeks >= 3) out.push({ score: 1 + sk.weeks / 10, icon: 'flame', tone: 'blue', tab: 'runs', title: `${sk.weeks} weeks in a row`, meta: sk.weeks >= sk.best ? 'Your best streak yet' : `Best: ${sk.best} weeks` });
+  return out.sort((a, b) => b.score - a.score).slice(0, 3);
 }

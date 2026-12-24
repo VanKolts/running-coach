@@ -1,6 +1,8 @@
 // Pieces several tabs share: pace text, the session sheet, the run sheet,
 // the log-a-run form, imports and the daily check-in.
 
+import { scheduleTimeTrials } from '../timetrials.js';
+import { exportMarkdown } from '../export.js';
 import { get, update, addRuns, addMetrics, latestMetric, importJSON, exportJSON } from '../store.js';
 import { h, icon, row, section, list, sheet, toast, seg, chips, inputRow, zoneBar, lineChart, confirmSheet, countUp, md, burst, expandable } from '../ui.js';
 import { stageBar, shareRun } from './widgets.js';
@@ -553,6 +555,7 @@ export function confirmPlanFile(obj) {
         let linked = 0;
         update(x => {
           x.plan = plan;
+          if (x.prefs?.ttEvery) scheduleTimeTrials(x.plan, x.prefs.ttEvery, ymd());
           if (goal) x.goal = goal;
           if (!x.profile) {
             // No setup done: take what Apple Health knows, so the rest of the app has a profile.
@@ -569,6 +572,15 @@ export function confirmPlanFile(obj) {
         location.hash = '#plan';
       } }, 'Use this plan'),
       h('button', { class: 'btn secondary', type: 'button', onclick: () => s.close() }, 'Cancel'))));
+}
+
+// All the data as one Markdown file for a chat assistant to read (see export.js).
+export function exportForAI() {
+  const name = `run-coach-data-${ymd()}.md`, text = exportMarkdown(get());
+  if (native) { shareFile(name, 'text/markdown', text).catch(e => toast('Export failed: ' + e.message)); return; }
+  const a = h('a', { href: URL.createObjectURL(new Blob([text], { type: 'text/markdown' })), download: name });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
 
 export function downloadBackup() {

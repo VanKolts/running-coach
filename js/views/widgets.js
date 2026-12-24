@@ -3,6 +3,7 @@
 // consistency map. All drawn from the user's own data.
 
 import { h, countUp, scrubbable } from '../ui.js';
+import { weekStreak } from '../analysis.js';
 import { SESSION_INFO, HARD_TYPES } from '../plan.js';
 import { ymd, fmtDate, fmtTime, addDays, daysBetween, mondayOf, parseYmd, DAY_NAMES, MONTHS } from '../util.js';
 import { native, shareImage } from '../native.js';
@@ -105,7 +106,7 @@ const LADDERS = [
   { key: 'long', label: 'min in one run', steps: [30, 45, 60, 90, 120, 150, 180], value: st => Math.max(0, ...st.runs.map(r => r.duration / 60)), fmt: v => String(v) },
   { key: 'dist', label: 'in one run', steps: [5, 10, 21.1, 42.2], value: st => Math.max(0, ...st.runs.map(r => (r.distance || 0) / 1000)) + 0.05, fmt: v => v === 21.1 ? 'Half' : v === 42.2 ? 'Full' : v + 'K', name: v => v === 21.1 ? 'half marathon in one run' : v === 42.2 ? 'marathon in one run' : 'in one run' },
   { key: 'pb5', label: '5K', steps: [35, 30, 27.5, 25, 22.5, 20, 18], lower: true, value: st => { const f = st.runs.filter(r => r.distance >= 4950 && r.distance <= 5300).map(r => r.duration / r.distance * 5000 / 60); return f.length ? Math.min(...f) : null; }, fmt: v => fmtTime(v * 60), name: (v, earned) => earned ? '5K, beaten' : '5K time to beat' },
-  { key: 'streak', label: 'weeks in a row', steps: [2, 4, 8, 12, 26, 52], value: st => weekStreak(st.runs).best, fmt: v => String(v), name: () => 'weeks in a row with 2+ runs' },
+  { key: 'streak', label: 'weeks in a row', steps: [2, 4, 8, 12, 26, 52], value: st => weekStreak(st).best, fmt: v => String(v), name: () => 'weeks in a row with 2+ runs' },
   { key: 'ticks', label: 'plan sessions done', steps: [5, 10, 25, 50, 100], value: st => (st.plan?.weeks || []).reduce((a, w) => a + w.sessions.filter(s => s.done && !s.noRun).length, 0), fmt: v => String(v) },
 ];
 
@@ -124,7 +125,8 @@ export function milestones(st) {
       out.push({ big: L.fmt(next), sub: L.name?.(next, false) || L.label, earned: false, k, hint: togo });
     }
   }
-  return out.sort((a, b) => (b.earned - a.earned) || ((b.k || 0) - (a.k || 0)));
+  // The closest ones to earn first; the ones you've earned after them.
+  return out.sort((a, b) => (a.earned - b.earned) || ((b.k || 0) - (a.k || 0)));
 }
 
 export function bib(m) {
@@ -137,24 +139,7 @@ export function bib(m) {
     m.earned ? h('div', { class: 'bc-hint' }, 'Earned') : h('div', { class: 'bc-prog' }, h('div', { class: 'bc-track' }, fill), h('div', { class: 'bc-hint' }, m.hint)));
 }
 
-// ---- consistency: weeks in a row and a year-long map ----
-export function weekStreak(runs, today = ymd()) {
-  const per = new Map();
-  for (const r of runs) { const m = mondayOf(r.date); per.set(m, (per.get(m) || 0) + 1); }
-  let best = 0, run = 0, cur = 0;
-  const weeks = [...per.keys()].sort();
-  if (!weeks.length) return { best: 0, current: 0 };
-  for (let m = weeks[0]; m <= mondayOf(today); m = addDays(m, 7)) {
-    if ((per.get(m) || 0) >= 2) { run++; best = Math.max(best, run); } else if (m !== mondayOf(today)) run = 0;
-  }
-  // Current streak counts back from last week (this week may still be in progress).
-  for (let m = mondayOf(today); ; m = addDays(m, -7)) {
-    const n = per.get(m) || 0;
-    if (n >= 2) cur++; else if (m !== mondayOf(today)) break;
-    if (cur > 520) break;
-  }
-  return { best, current: cur };
-}
+// ---- consistency: a year-long map ----
 
 export function consistencyMap(runs, { weeks = 52, today = ymd(), cell } = {}) {
   const mins = new Map(), byDay = new Map();
