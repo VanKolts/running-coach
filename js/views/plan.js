@@ -208,7 +208,7 @@ function buildCard(P) {
 function planTitle(st) {
   const G = GOALS[st.goal?.type];
   if (!G) return '';
-  return G.race && st.goal.date ? `${G.label} · ${fmtDate(st.goal.date, { day: true, year: true })}${st.goal.targetSec ? ' · target ' + fmtTime(st.goal.targetSec) : ''}` : G.label;
+  return G.race && st.goal.date ? `${G.label} · ${fmtDate(st.goal.date, { day: true, year: daysBetween(ymd(), st.goal.date) > 300 })}${st.goal.targetSec ? ' · aim ' + fmtTime(st.goal.targetSec) : ''}` : G.label;
 }
 
 // Print view: history first (what the runner has done), then the plan.
