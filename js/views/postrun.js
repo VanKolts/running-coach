@@ -112,7 +112,7 @@ export function reviewSheet(runId) {
         h('h3', { class: 'pr-q' }, 'How hard did it feel?'),
         h('p', { class: 'small muted' }, '1 barely running, 3 easy chatting, 5 hard work, 7 very hard, 10 all out.'),
         word,
-        rpeDial(run.rpe || 4, n => { update(x => { const r = x.runs.find(q => q.id === run.id); if (r) r.rpe = n; }); word.textContent = `${n}: ${RPE_WORDS[n]}`; word.classList.remove('saved'); void word.offsetWidth; word.classList.add('saved'); },
+        rpeDial(run.rpe || 4, n => { haptic('medium'); update(x => { const r = x.runs.find(q => q.id === run.id); if (r) r.rpe = n; }); word.textContent = `${n}: ${RPE_WORDS[n]}`; word.classList.remove('saved'); void word.offsetWidth; word.classList.add('saved'); },
           { onchange: n => { word.textContent = `${n}: ${RPE_WORDS[n]}`; } }),
         next());
     }

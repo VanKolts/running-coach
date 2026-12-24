@@ -25,7 +25,7 @@ export function call(cmd, data = {}) {
 let lastSel = 0;
 export const haptic = (style = 'light') => {
   if (!native) return;
-  if (style === 'selection') { const t = performance.now(); if (t - lastSel < 35) return; lastSel = t; }
+  if (style === 'selection' || style === 'tick') { const t = performance.now(); if (t - lastSel < 35) return; lastSel = t; }
   call('haptic', { style }).catch(() => {});
 };
 

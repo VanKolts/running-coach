@@ -9,7 +9,7 @@ import { haptic } from './native.js';
 // A scroll-snap list that spins like a slot reel: the centre row is the value, rows
 // tilt away on a cylinder, each new row ticks with a light haptic.
 let lastTick = 0;
-const tick = () => { const t = performance.now(); if (t - lastTick > 45) { lastTick = t; haptic('selection'); } };
+const tick = () => { const t = performance.now(); if (t - lastTick > 40) { lastTick = t; haptic('tick'); } };
 
 export function wheel({ values, value, format = String, itemClass, onchange, onsettle, label = '', horizontal = false, size, visible = 5, className = '' }) {
   size = size || (horizontal ? 48 : 38);
@@ -19,7 +19,7 @@ export function wheel({ values, value, format = String, itemClass, onchange, ons
   const items = values.map((v, i) => h('div', { class: 'wi' + (itemClass ? ' ' + itemClass(v) : ''), onclick: () => {
     touched = true;
     // A tap picks that number now; the glide to it must not pick the ones it passes.
-    haptic('selection'); onsettle?.(values[i]);
+    haptic('tick'); onsettle?.(values[i]);
     if (i !== idx) { gliding = i; go(i, true); }
   } }, format(v)));
   const pad = ((visible - 1) / 2) * size;
