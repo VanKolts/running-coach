@@ -594,7 +594,11 @@ test('weekly streak: plan weeks at 80%, frozen weeks, this week once earned', as
   eq(r.weeks, 3); eq(r.thisWeek, false); // 16 Nov, 23 Nov (4 of 5), [30 Nov frozen], 7 Dec
   st.plan.weeks[6].sessions.forEach(s => { s.done = true; });
   r = A.weekStreak(st, '2026-12-16');
-  eq(r.weeks, 4); eq(r.thisWeek, true);
+  eq(r.weeks, 4); eq(r.thisWeek, true);  // The same week paused for illness instead of a niggle: still frozen, not broken.
+  st.niggles = [];
+  eq(A.weekStreak(st, '2026-12-16').weeks, 2);           // unfrozen, the 0-of-4 week breaks it
+  st.plan.weeks[4].sessions.forEach(s => { s.skipped = 'ill'; });
+  eq(A.weekStreak(st, '2026-12-16').weeks, 4);
 });
 
 test('time trials: placed every n weeks on a sensible day, undone on change', async () => {
