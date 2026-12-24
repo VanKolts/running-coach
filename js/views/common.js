@@ -25,6 +25,7 @@ import { skipSheet, kmh } from './review.js';
 import { runExtras, paceRoute } from './runextras.js';
 import { parseFeel } from './extras.js';
 import { lighterSheet } from './lighter.js';
+import { durationWheels, distanceWheels, wheel, dial } from '../motion.js';
 
 // ---------- paces ----------
 export function goalPace(st = get()) {
@@ -437,13 +438,13 @@ export function logRunSheet(pre = {}) {
         h('div', { class: 'meta' }, `${fmtDate(editing.date, { day: true })} · measured by ${editing.source === 'apple' ? 'your Apple Watch' : 'GPS'}`)))) :
       h('div', { class: 'list' },
         inputRow('Date', h('input', { type: 'date', value: f.date, max: ymd(), onchange: e => { f.date = e.target.value; s.refresh(); } })),
-        inputRow('Distance', num('km', { placeholder: 'km' })),
-        inputRow('Time', num('time', { placeholder: '24:50', inputmode: 'text' }), 'mm:ss or h:mm:ss'),
-        inputRow('Average heart rate', num('avgHR', { placeholder: 'bpm', inputmode: 'numeric' })),
-        inputRow('Max heart rate', num('maxHR', { placeholder: 'bpm', inputmode: 'numeric' })),
-        inputRow('Climb', num('elev', { placeholder: 'm', inputmode: 'numeric' }))),
+        pickRow('Distance', distanceWheels(Math.round((parseFloat(String(f.km).replace(',', '.')) || 0) * 1000), m => { f.km = m ? (m / 1000).toFixed(2) : ''; })),
+        pickRow('Time', durationWheels(parseTime(f.time) || 0, sec => { f.time = sec ? fmtTime(sec) : ''; })),
+        pickRow('Heart rate', h('div', { class: 'pick-pair' },
+          hrWheel('average', f.avgHR, v => { f.avgHR = v ?? ''; }), hrWheel('max', f.maxHR, v => { f.maxHR = v ?? ''; }))),
+        pickRow('Climb', wheelOf([null, ...Array.from({ length: 301 }, (_, i) => i * 5)], f.elev === '' ? null : +f.elev, v => { f.elev = v ?? ''; }, 'climb in metres', v => v == null ? '–' : v + ' m'))),
       section('What kind of run', seg([['run', 'Run'], ['time trial', 'Time trial'], ['race', 'Race']], f.kind, v => { f.kind = v; }, 'kind of run')),
-      section('How hard did it feel? (1 = very easy, 10 = all out)', chips([1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => [n, String(n)]), f.rpe ? [f.rpe] : [], v => { f.rpe = v; }, { multi: false })),
+      section('How hard did it feel? (1 = very easy, 10 = all out)', rpeDial(f.rpe, v => { f.rpe = v; })),
       opts.length ? section('Planned session', h('div', { class: 'list' }, inputRow('Counts as', h('select', { onchange: e => { f.sessionId = e.target.value; } },
         h('option', { value: '' }, 'Not a planned run'), ...opts.map(o => h('option', { value: o.id, selected: o.id === f.sessionId }, o.title)))))) : null,
       section('Notes: pain, niggles, weather, sleep', h('div', { class: 'list' }, h('div', { class: 'row stack' }, h('textarea', { 'aria-label': 'notes', placeholder: 'e.g. cold and windy, calves tight, slept 6 h', oninput: e => { f.notes = e.target.value; } }, f.notes)))),
@@ -748,7 +749,8 @@ export function checkinSheet() {
       f.spot && isOn('bone') ? bodyMap(f.where, v => { f.where = v; const i = document.getElementById('nig-where'); if (i) i.value = v; }) : null,
       f.spot ? h('div', { class: 'list', style: { marginTop: '10px', background: 'var(--bg)' } },
         inputRow('Where', h('input', { type: 'text', id: 'nig-where', value: f.where, placeholder: 'e.g. left shin', oninput: e => { f.where = e.target.value; } })),
-        inputRow('Pain (0–10)', h('input', { type: 'number', min: 0, max: 10, value: f.pain, oninput: e => { f.pain = +e.target.value; } }))) : null,
+        h('div', { class: 'row stack' }, h('div', { class: 'title' }, 'Pain, 0 to 10'),
+          dial({ values: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10], value: +f.pain || 0, label: 'pain from 0 to 10', itemClass: v => 'p' + Math.min(3, Math.ceil(v / 3)), onchange: v => { f.pain = v; }, onsettle: v => { f.pain = v; } }))) : null,
       f.spot && isOn('bone') ? h('div', { style: { marginTop: '10px' } }, h('div', { class: 'small', style: { marginBottom: '6px' } }, 'What kind of pain?'),
         seg([['muscle', 'Muscle or tendon'], ['bone', 'On the bone, one spot']], f.type || 'muscle', v => { f.type = v; }, 'kind of pain'),
         h('label', { class: 'check-line' }, h('input', { type: 'checkbox', checked: !!f.worse, onchange: e => { f.worse = e.target.checked; } }), 'It gets worse while I run'),
@@ -765,3 +767,21 @@ export function checkinSheet() {
 }
 
 export { HARD_TYPES, round };
+
+// ---- spinning pickers for the forms ----
+function pickRow(label, picker) {
+  return h('div', { class: 'row stack pick' }, h('div', { class: 'title' }, label), picker);
+}
+function wheelOf(values, value, onchange, label, format) {
+  return h('div', { class: 'wheel-group' }, wheel({ values, value, onchange, label, format, visible: 3 }));
+}
+function hrWheel(which, v, onchange) {
+  const values = [null, ...Array.from({ length: 171 }, (_, i) => 50 + i)];
+  return h('div', { class: 'pick-col' }, h('span', { class: 'meta' }, which),
+    h('div', { class: 'wheel-group' }, wheel({ values, value: v === '' || v == null ? null : +v, onchange, label: which + ' heart rate', format: x => x == null ? '–' : String(x), visible: 3 }), h('span', { class: 'wsep unit' }, 'bpm')));
+}
+/** The 1–10 effort rating as a dial; colours go green → red. */
+export function rpeDial(value, onpick, { dark = false, onchange } = {}) {
+  const tone = n => 'r' + (n <= 3 ? 1 : n <= 5 ? 2 : n <= 7 ? 3 : 4);
+  return dial({ values: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], value: value || 5, label: 'how hard it felt, 1 to 10', itemClass: tone, dark, onchange, onsettle: onpick });
+}

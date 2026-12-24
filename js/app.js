@@ -6,6 +6,7 @@ import { applyTheme } from './theme.js';
 import { native, call, syncWatch, sendSnapshot } from './native.js';
 import { syncHealth, maybePB } from './views/common.js';
 import { installErrorLog } from './labcore.js';
+import { pageTransition, revealBelowFold } from './motion.js';
 installErrorLog();
 applyTheme();
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyTheme);
@@ -38,12 +39,15 @@ function route() {
   return { name, params: rest };
 }
 
-let lastName = null;
+let lastName = null, lastTab = null;
 export function render({ animate = false } = {}) {
   const { name, params } = route();
   const mod = TABS.find(t => t[0] === name)?.[3] || EXTRA[name] || today;
   const tabName = TAB_OF[name] || name;
   tabs.replaceChildren(...TABS.map(([id, label, ic]) => h('a', { class: 'tab', href: '#' + id, 'aria-current': (id === tabName || (id === 'today' && !TABS.some(t => t[0] === tabName) && name !== 'settings')) ? 'page' : null }, icon(ic), label)));
+  // The tab that just became current gives a little hop.
+  if (tabName !== lastTab) { requestAnimationFrame(() => tabs.querySelector('[aria-current=page]')?.classList.add('just')); lastTab = tabName; }
+  const moved = name !== lastName;
   const y = name === lastName ? window.scrollY : 0;
   root.replaceChildren();
   try {
@@ -56,8 +60,9 @@ export function render({ animate = false } = {}) {
   if (animate) enter(root);
   window.scrollTo(0, y);
   if (native && name !== lastName) call('ui.tab', { tab: TABS.some(t => t[0] === tabName) ? tabName : (EXTRA[name] ? null : 'today') }).catch(() => {});
-  lastName = name;
+  lastName = name; lastParams = params;
   watchTitle();
+  if (moved || animate) revealBelowFold(root);
 }
 
 // The same You button at the top right of every tab: settings, data and your things.
@@ -84,7 +89,36 @@ function watchTitle() {
   titleObs.observe(h1);
 }
 
-window.addEventListener('hashchange', () => { closeAllSheets(); render({ animate: true }); });
+// How a move between pages should look: tabs slide in tab order, You grows out of its
+// button, a page inside a tab pushes in from the right and pops back out.
+let lastParams = [];
+const tabIndex = n => TABS.findIndex(t => t[0] === (TAB_OF[n] || n));
+function moveKind(from, fromParams, to, toParams) {
+  if (from === to) return toParams.length > fromParams.length && to === 'learn' ? 'push' : toParams.length < fromParams.length && to === 'learn' ? 'pop' : null;
+  if (to === 'settings') return 'you-open';
+  if (from === 'settings') return 'you-close';
+  if (to === 'learn' && TAB_OF[to] === from) return 'push';
+  if (from === 'learn' && TAB_OF[from] === to) return 'pop';
+  const a = tabIndex(from), b = tabIndex(to);
+  if (a < 0 || b < 0 || a === b) return 'fade';
+  return b > a ? 'tab-fwd' : 'tab-back';
+}
+// Where the You button sits, so the page can grow out of it.
+document.addEventListener('click', e => {
+  const you = e.target.closest?.('.you-btn');
+  if (!you) return;
+  const r = you.getBoundingClientRect();
+  document.documentElement.style.setProperty('--vx', Math.round(r.left + r.width / 2) + 'px');
+  document.documentElement.style.setProperty('--vy', Math.round(r.top + r.height / 2) + 'px');
+}, true);
+window.addEventListener('hashchange', () => {
+  const from = lastName, fromParams = lastParams, { name, params } = route();
+  const sheetOpen = document.querySelector('.overlay');
+  closeAllSheets();
+  const kind = sheetOpen ? null : moveKind(from, fromParams, name, params);
+  if (!kind) { render({ animate: from !== name }); return; }
+  if (!pageTransition(kind, () => render())) render({ animate: true });
+});
 // Re-render the current view when data changes (sheets stay open: they refresh themselves).
 let pending = false;
 onChange(() => {

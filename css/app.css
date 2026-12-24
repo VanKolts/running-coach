@@ -1120,3 +1120,139 @@ html { touch-action: manipulation; }
 .bdg.got { border-style: solid; color: var(--text); } .bdg b { display: block; font-size: 14px; } .bdg span { font-size: 12px; }
 .poster svg { width: 100%; max-width: 360px; display: block; margin: 0 auto 12px; }
 .lab-line { color: var(--accent); }
+
+/* =====================================================================
+   v0.14: motion. Pages flow into each other, pickers spin, cards lean.
+   Everything here is switched off by prefers-reduced-motion (rule near the top
+   of the motion section plus the checks in motion.js).
+   ===================================================================== */
+:root { --flow: cubic-bezier(.22, 1, .36, 1); --bounce: cubic-bezier(.3, 1.35, .45, 1); }
+
+/* ---- page transitions (View Transitions API) ---- */
+.tabbar { view-transition-name: tabbar; }
+.topbar { view-transition-name: topbar; }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: .46s; animation-timing-function: var(--flow); mix-blend-mode: normal; }
+::view-transition-group(tabbar), ::view-transition-group(topbar) { animation-duration: .3s; }
+html[data-vt=tab-fwd]::view-transition-old(root) { animation-name: vt-out-left; }
+html[data-vt=tab-fwd]::view-transition-new(root) { animation-name: vt-in-right; }
+html[data-vt=tab-back]::view-transition-old(root) { animation-name: vt-out-right; }
+html[data-vt=tab-back]::view-transition-new(root) { animation-name: vt-in-left; }
+@keyframes vt-out-left { to { transform: translateX(-22%) scale(.97); opacity: 0; filter: blur(2px); } }
+@keyframes vt-in-right { from { transform: translateX(26%) scale(.97); opacity: 0; filter: blur(2px); } }
+@keyframes vt-out-right { to { transform: translateX(22%) scale(.97); opacity: 0; filter: blur(2px); } }
+@keyframes vt-in-left { from { transform: translateX(-26%) scale(.97); opacity: 0; filter: blur(2px); } }
+/* A page inside a tab pushes in over the one below and pops back off. */
+html[data-vt=push]::view-transition-old(root) { animation-name: vt-sink; }
+html[data-vt=push]::view-transition-new(root) { animation-name: vt-push-in; box-shadow: -12px 0 30px rgba(11, 37, 69, .14); }
+html[data-vt=pop]::view-transition-old(root) { animation-name: vt-pop-out; z-index: 2; box-shadow: -12px 0 30px rgba(11, 37, 69, .14); }
+html[data-vt=pop]::view-transition-new(root) { animation-name: vt-rise; }
+@keyframes vt-push-in { from { transform: translateX(100%); } }
+@keyframes vt-sink { to { transform: translateX(-28%); opacity: .5; } }
+@keyframes vt-pop-out { to { transform: translateX(100%); } }
+@keyframes vt-rise { from { transform: translateX(-28%); opacity: .5; } }
+/* You grows out of its button as a circle, and shrinks back into it. */
+html[data-vt=you-open]::view-transition-new(root) { animation: vt-grow .58s var(--flow) both; }
+html[data-vt=you-open]::view-transition-old(root) { animation: vt-back .58s var(--flow) both; }
+html[data-vt=you-close]::view-transition-old(root) { animation: vt-shrink .48s var(--flow) both; z-index: 2; }
+html[data-vt=you-close]::view-transition-new(root) { animation: vt-front .48s var(--flow) both; }
+@keyframes vt-grow { from { clip-path: circle(22px at var(--vx, 92%) var(--vy, 60px)); } to { clip-path: circle(150% at var(--vx, 92%) var(--vy, 60px)); } }
+@keyframes vt-shrink { from { clip-path: circle(150% at var(--vx, 92%) var(--vy, 60px)); } to { clip-path: circle(22px at var(--vx, 92%) var(--vy, 60px)); opacity: .4; } }
+@keyframes vt-back { to { transform: scale(.94); opacity: .6; } }
+@keyframes vt-front { from { transform: scale(.94); opacity: .6; } }
+html[data-vt=fade]::view-transition-old(root) { animation: vt-fade-out .22s ease both; }
+html[data-vt=fade]::view-transition-new(root) { animation: vt-fade-in .32s var(--flow) both; }
+@keyframes vt-fade-out { to { opacity: 0; } }
+@keyframes vt-fade-in { from { opacity: 0; transform: translateY(8px); } }
+
+/* ---- sections rise in as you scroll to them ---- */
+.reveal { opacity: 0; transform: translateY(26px) scale(.985); transition: opacity .6s var(--flow), transform .75s var(--flow); }
+.reveal.shown { opacity: 1; transform: none; }
+@media print { .reveal { opacity: 1 !important; transform: none !important; } }
+
+/* ---- segmented controls: the choice is a pill that slides over ---- */
+.seg.pilled { position: relative; isolation: isolate; }
+.seg-pill { position: absolute; top: 2px; bottom: 2px; left: 2px; z-index: -1; border-radius: 7px; background: var(--card); pointer-events: none;
+  box-shadow: 0 1px 3px rgba(11, 37, 69, .14), 0 4px 10px rgba(11, 37, 69, .06);
+  transition: transform .5s var(--bounce), width .5s var(--bounce), opacity .2s; }
+.seg.pilled button, .seg.pilled button[aria-pressed=true] { background: none !important; box-shadow: none; position: relative; transition: color .25s, transform .3s var(--bounce); }
+.seg.pilled button:active { transform: scale(.94); }
+@media (prefers-color-scheme: dark) { html:not([data-theme=light]) .seg-pill { background: #3a4554; } }
+html[data-theme=dark] .seg-pill { background: #3a4554; }
+
+/* ---- spinning wheels (like the iOS time picker) ---- */
+.wheel { position: relative; z-index: 1; flex: 1 1 0; min-width: 54px; overflow-y: auto; overflow-x: hidden; scroll-snap-type: y mandatory;
+  scrollbar-width: none; overscroll-behavior: contain; outline: none; touch-action: pan-y;
+  -webkit-mask-image: linear-gradient(transparent, #000 34%, #000 66%, transparent); mask-image: linear-gradient(transparent, #000 34%, #000 66%, transparent); }
+.wheel::-webkit-scrollbar { display: none; }
+.wheel .wi { height: var(--ws); display: flex; align-items: center; justify-content: center; scroll-snap-align: center; cursor: pointer; user-select: none; -webkit-user-select: none;
+  font-family: var(--num); font-size: 21px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--muted); will-change: transform, opacity; transition: color .15s; }
+.wheel .wi.on { color: var(--text); }
+.wheel:focus-visible { outline: 2px solid var(--tint); outline-offset: -2px; border-radius: 10px; }
+.wheel-group { --ws: 38px; position: relative; display: flex; align-items: center; justify-content: center; gap: 2px; padding: 0 10px; border-radius: 14px; background: var(--bg); }
+.wheel-group::before { content: ""; position: absolute; left: 6px; right: 6px; top: 50%; height: 38px; transform: translateY(-50%); border-radius: 10px; background: var(--fill); pointer-events: none; }
+.wsep { position: relative; z-index: 1; font-family: var(--num); font-size: 21px; font-weight: 600; color: var(--muted); padding: 0 1px; }
+.wsep.unit { font-family: inherit; font-size: 14px; font-weight: 600; padding: 0 4px 0 2px; }
+.row.pick { gap: 8px; }
+.row.pick > .title { font-size: 15px; }
+.pick-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: 100%; }
+.pick-col { display: grid; gap: 4px; } .pick-col > .meta { text-align: center; text-transform: capitalize; }
+
+/* ---- the dial: a horizontal wheel for 1–10 ratings and pain ---- */
+.dial { position: relative; padding-bottom: 10px; }
+.wheel.h { overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; touch-action: pan-x; width: 100%; height: 48px;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 22%, #000 78%, transparent); mask-image: linear-gradient(90deg, transparent, #000 22%, #000 78%, transparent); }
+.wheel.h .wl { display: flex; width: max-content; }
+.wheel.h .wi { width: var(--ws); height: var(--ws); flex: none; border-radius: 50%; font-size: 20px; font-weight: 700; color: var(--text);
+  transition: background-color .25s, color .25s, box-shadow .25s; }
+.wheel.h .wi.on { color: #fff; background: var(--tint); box-shadow: 0 6px 16px rgba(11, 37, 69, .22); }
+.wheel.h .wi.on.r1 { background: #2c9a52; } .wheel.h .wi.on.r2 { background: #c8a400; } .wheel.h .wi.on.r3 { background: #ef7d22; } .wheel.h .wi.on.r4 { background: #e5484d; }
+.wheel.h .wi.on.p0 { background: #2c9a52; } .wheel.h .wi.on.p1 { background: #c8a400; } .wheel.h .wi.on.p2 { background: #ef7d22; } .wheel.h .wi.on.p3 { background: #e5484d; }
+.dial-mark { position: absolute; left: 50%; bottom: 0; width: 6px; height: 6px; margin-left: -3px; border-radius: 3px; background: var(--muted); opacity: .5; }
+.hero .wheel.h .wi { color: #fff; }
+.hero .dial-mark { background: #fff; }
+.rpe-hint { font-size: 13px; color: var(--muted); text-align: center; margin-top: 4px; }
+.hero .rpe-hint { color: rgba(255, 255, 255, .65); }
+.rpe-word.saved { animation: saved .5s var(--bounce); }
+@keyframes saved { 0% { transform: scale(.9); opacity: .4; } 100% { transform: none; opacity: 1; } }
+
+/* ---- rolling numbers ---- */
+.roll { display: inline-flex; overflow: hidden; line-height: 1.05; }
+.roll .rd { display: inline-block; height: 1.05em; overflow: hidden; }
+.roll .rstrip { display: flex; flex-direction: column; }
+.roll .rstrip > span, .roll .rch { height: 1.05em; line-height: 1.05em; display: block; text-align: center; }
+
+/* ---- springier touch everywhere ---- */
+.btn, .icon-btn, .chip, .choice, .day, .hl, button.row, .tab, .lane, .tile { transition: transform .45s var(--bounce), background-color .2s, box-shadow .2s, color .2s, filter .2s; }
+.btn:active, .icon-btn:active, .chip:active, .choice:active, .day:active, .hl:active { transform: scale(.95); transition-duration: .12s; }
+button.row:active { transform: scale(.985); transition-duration: .12s; }
+.chip[aria-pressed=true] { animation: chip-on .42s var(--bounce); }
+@keyframes chip-on { 0% { transform: scale(.88); } 100% { transform: none; } }
+.tab.just svg, .tab.just .sf { animation: tab-hop .55s var(--bounce); }
+@keyframes tab-hop { 0% { transform: translateY(0) scale(1); } 35% { transform: translateY(-5px) scale(1.14); } 100% { transform: translateY(-1px) scale(1.06); } }
+.you-btn { transition: transform .5s var(--bounce), box-shadow .3s; }
+.you-btn:active { transform: scale(.86) rotate(-8deg); }
+
+/* Sheets spring up; on phones the page behind steps back like an iOS card. */
+.sheet { transition: transform .5s cubic-bezier(.25, 1.12, .4, 1); }
+@media (max-width: 719px) {
+  .sheet { margin-bottom: -40px; padding-bottom: calc(64px + var(--safe-b)); }
+  .app { transition: transform .5s var(--flow), filter .5s var(--flow); transform-origin: 50% calc(var(--sy, 0px) + 45vh); }
+  html.sheet-open .app { transform: scale(.955); filter: brightness(.97) saturate(.9); }
+}
+
+/* Highlights as a swipeable row. */
+.hl-scroll .hl { width: min(78vw, 300px); min-height: 72px; box-shadow: 0 1px 2px rgba(11, 37, 69, .05); }
+.scroller > * { will-change: transform; transform-origin: 50% 50%; }
+
+/* Today's hero: its rings drift slowly, like a breath. */
+.hero::after { animation: hero-drift 14s ease-in-out infinite alternate; }
+@keyframes hero-drift { from { transform: translate(0, 0) rotate(0); } to { transform: translate(-18px, -10px) rotate(12deg); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .reveal { opacity: 1; transform: none; }
+  .hero::after { animation: none; }
+  html.sheet-open .app { transform: none; filter: none; }
+  ::view-transition-old(root), ::view-transition-new(root) { animation: none !important; }
+}
+/* The sheet title stays above spinning wheels (their 3D rows make their own layers). */
+.sheet-head { z-index: 5; }

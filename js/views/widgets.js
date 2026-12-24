@@ -12,10 +12,34 @@ const NS = 'http://www.w3.org/2000/svg';
 const svg = (tag, attrs = {}) => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) if (v != null) e.setAttribute(k, v); return e; };
 const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+// Cards in a scroller lean back and shrink a little as they slide off, so the row
+// feels like it has depth while it moves.
+function depth(track, items) {
+  if (reduceMotion()) return;
+  let raf = 0;
+  const paint = () => {
+    raf = 0;
+    const r = track.getBoundingClientRect();
+    if (!r.width) return;
+    for (const it of items) {
+      const b = it.getBoundingClientRect();
+      const off = (b.left + b.width / 2 - (r.left + r.width / 2)) / r.width; // -1 … 1
+      const a = Math.min(1, Math.abs(off));
+      it.style.transform = `perspective(700px) rotateY(${(-off * 10).toFixed(2)}deg) scale(${(1 - a * 0.07).toFixed(3)})`;
+      it.style.opacity = String(1 - a * 0.35);
+    }
+  };
+  track.addEventListener('scroll', () => { if (!raf) raf = requestAnimationFrame(paint); }, { passive: true });
+  let tries = 0;
+  const first = () => { if (!track.isConnected || !track.clientWidth) { if (tries++ < 40) requestAnimationFrame(first); return; } paint(); };
+  requestAnimationFrame(first);
+}
+
 // ---- horizontal scroller with snap and page dots ----
 export function scroller(items, { label, cls = '', dots = true, startEnd = false } = {}) {
   const track = h('div', { class: 'scroller ' + cls, role: 'list', 'aria-label': label, tabindex: '0' }, ...items.map(it => { it.setAttribute('role', 'listitem'); return it; }));
   if (!dots || items.length < 3) {
+    depth(track, items);
     if (startEnd) requestAnimationFrame(() => { track.scrollLeft = track.scrollWidth; });
     return h('div', { class: 'scroller-wrap' }, track);
   }
@@ -30,6 +54,7 @@ export function scroller(items, { label, cls = '', dots = true, startEnd = false
     track.classList.toggle('at-end', track.scrollLeft > max - 4);
   };
   track.addEventListener('scroll', mark, { passive: true });
+  depth(track, items);
   requestAnimationFrame(() => { if (startEnd) track.scrollLeft = track.scrollWidth; mark(); });
   return h('div', { class: 'scroller-wrap' }, track, bar);
 }

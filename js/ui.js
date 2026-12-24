@@ -205,6 +205,7 @@ export function sheet(title, build, { onClose, wide, closeLabel = 'Done', tall =
   const api = { close, body, el: sh, setTitle: t => { head.firstChild.textContent = t; sh.setAttribute('aria-label', t); } };
   stack.push(api);
   document.body.append(ov);
+  if (!stack.length || stack.length === 1) document.documentElement.style.setProperty('--sy', Math.round(window.scrollY) + 'px');
   document.documentElement.classList.add('sheet-open');
   nativeBar(true);
   document.addEventListener('keydown', onKey);
@@ -220,7 +221,7 @@ export function sheet(title, build, { onClose, wide, closeLabel = 'Done', tall =
   // Drag down to dismiss, from the grabber or the title bar (or anywhere when scrolled to the top).
   let drag = null;
   const startDrag = e => {
-    if (e.button > 0 || e.target.closest('button, a, input, select, textarea, summary')) return;
+    if (e.button > 0 || e.target.closest('button, a, input, select, textarea, summary, .wheel, .scroller')) return;
     if (!e.target.closest('.grab, .sheet-head') && sh.scrollTop > 0) return;
     drag = { y0: e.clientY, t0: performance.now(), dy: 0, id: e.pointerId, armed: false };
   };
@@ -281,11 +282,32 @@ export function seg(options, value, onchange, label) {
   for (const [v, text] of options) {
     wrap.append(h('button', { type: 'button', 'data-v': String(v), 'aria-pressed': String(v === value), onclick: e => {
       if (e.currentTarget.getAttribute('aria-pressed') !== 'true') haptic('selection');
-      for (const b of wrap.children) b.setAttribute('aria-pressed', 'false');
-      wrap.children[options.findIndex(o => o[0] === v)].setAttribute('aria-pressed', 'true');
+      for (const b of wrap.querySelectorAll('button')) b.setAttribute('aria-pressed', 'false');
+      e.currentTarget.setAttribute('aria-pressed', 'true');
       onchange(v);
     } }, text));
   }
+  return segPill(wrap);
+}
+
+// The chosen segment gets a pill that slides (with a little overshoot) to the new choice.
+function segPill(wrap) {
+  const pill = h('i', { class: 'seg-pill', 'aria-hidden': 'true' });
+  wrap.prepend(pill);
+  wrap.classList.add('pilled');
+  const place = animate => {
+    const b = wrap.querySelector('button[aria-pressed=true]');
+    if (!b || !b.offsetWidth) { pill.style.opacity = '0'; return; }
+    pill.style.opacity = '1';
+    pill.style.transition = animate && !reduceMotion() ? '' : 'none';
+    pill.style.width = b.offsetWidth + 'px';
+    pill.style.transform = `translateX(${b.offsetLeft - 2}px)`;
+  };
+  let tries = 0;
+  const first = () => { if (!wrap.isConnected || !wrap.offsetWidth) { if (tries++ < 40) requestAnimationFrame(first); return; } place(false); };
+  requestAnimationFrame(first);
+  wrap.addEventListener('click', () => requestAnimationFrame(() => place(true)));
+  if ('ResizeObserver' in window) new ResizeObserver(() => place(false)).observe(wrap);
   return wrap;
 }
 export function chips(options, selected, onchange, { multi = true } = {}) {

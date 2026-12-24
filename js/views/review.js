@@ -14,7 +14,8 @@ import { allSessions, findSession, weekOf, HARD_TYPES } from '../plan.js';
 import { hrZones, zoneSeconds } from '../science.js';
 import { weeklyEffort, rpeWeight } from '../effort.js';
 import { logChange } from './safety.js';
-import { illSheet, markSession } from './common.js';
+import { illSheet, markSession, rpeDial } from './common.js';
+import { wheel } from '../motion.js';
 import { ymd, fmtDate, addDays, mondayOf, daysBetween, DAY_NAMES, uuid, parseYmd } from '../util.js';
 
 export const GOAL_CHOICES = [
@@ -201,8 +202,10 @@ export function crossSheet() {
     return h('div', {},
       chips(SPORTS.map(x => [x[0], x[1]]), [f.sport], v => { f.sport = v; upd(); }, { multi: false }),
       h('div', { class: 'list', style: { marginTop: '10px' } },
-        inputRow('Minutes', h('input', { type: 'number', value: f.mins, oninput: e => { f.mins = +e.target.value || 0; upd(); } })),
-        inputRow('How hard (1–10)', h('input', { type: 'number', min: 1, max: 10, value: f.rpe, oninput: e => { f.rpe = Math.max(1, Math.min(10, +e.target.value || 5)); upd(); } })),
+        h('div', { class: 'row stack pick' }, h('div', { class: 'title' }, 'Minutes'),
+          h('div', { class: 'wheel-group' }, wheel({ values: Array.from({ length: 48 }, (_, i) => (i + 1) * 5), value: f.mins, visible: 3, label: 'minutes', onchange: v => { f.mins = v; upd(); } }), h('span', { class: 'wsep unit' }, 'min'))),
+        h('div', { class: 'row stack pick' }, h('div', { class: 'title' }, 'How hard, 1 to 10'),
+          rpeDial(f.rpe, v => { f.rpe = v; upd(); }, { onchange: v => { f.rpe = v; upd(); } })),
         inputRow('Day', h('input', { type: 'date', value: f.date, onchange: e => { f.date = e.target.value || ymd(); } }))),
       out,
       h('div', { class: 'btn-row' }, h('button', { class: 'btn block', type: 'button', onclick: () => {

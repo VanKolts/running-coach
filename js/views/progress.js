@@ -44,7 +44,7 @@ export function render(root, params) {
       h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Log a run', onclick: () => logRunSheet() }, icon('plus')))));
   // The two or three things worth knowing, above the tabs; each opens its tab.
   const hl = highlights(st);
-  if (hl.length) root.append(h('div', { class: 'highlights' }, ...hl.map(x => h('button', { class: 'hl', type: 'button', onclick: () => { segEl.querySelector(`[data-v="${x.tab}"]`)?.click(); holder.scrollIntoView?.({ behavior: 'smooth', block: 'start' }); } },
+  if (hl.length) root.append((hl.length > 1 ? (items => scroller(items, { label: 'Highlights, swipe for more', cls: 'hl-scroll' })) : (items => h('div', { class: 'highlights' }, ...items)))(hl.map(x => h('button', { class: 'hl', type: 'button', onclick: () => { segEl.querySelector(`[data-v="${x.tab}"]`)?.click(); holder.scrollIntoView?.({ behavior: 'smooth', block: 'start' }); } },
     tile(x.icon, x.tone), h('div', {}, h('b', {}, x.title), h('span', {}, x.meta))))));
   const segEl = seg([['runs', 'Runs'], ['effort', 'Effort'], ['fitness', 'Fitness'], ['health', 'Health'], ['journey', 'Journey']], tab, v => { tab = v; history.replaceState(null, '', '#progress/' + v); draw(); }, 'progress section');
   root.append(segEl);

@@ -25,6 +25,9 @@ import { postcardSection, onThisDay, todaysArm } from './lab.js';
 import { toneLine, whyBtn, sharePlan } from './extras.js';
 import { lighterSheet, lightWord } from './lighter.js';
 import { readinessSplit } from '../guards.js';
+import { roll } from '../motion.js';
+// Each run's numbers roll in once, the first time they show, not on every redraw.
+const rolled = new Set();
 
 export function maybeOnboard() { if (!get().profile) startOnboarding(); }
 
@@ -153,7 +156,8 @@ function sessionHero(st, s, today, rd) {
     s.noRun ? h('div', { class: 'why' }, s.parts[0]?.label) : null,
     run ? h('div', { class: 'hero-result' },
       ...[[run.distance ? (run.distance / 1000).toFixed(2) : null, 'km'], [fmtTime(run.duration), 'time'], [run.avgHR ? Math.round(run.avgHR) : null, 'bpm']]
-        .filter(([v]) => v).map(([v, l]) => h('div', {}, h('b', {}, v), h('span', {}, l)))) : null,
+        .filter(([v]) => v).map(([v, l]) => h('div', {}, rolled.has(run.id) ? h('b', {}, v) : roll(h('b'), v), h('span', {}, l)))) : null,
+    run ? (rolled.add(run.id), null) : null,
     run && !run.rpe ? rateRow(run.id) : null,
     !s.noRun && !s.done ? stageBar(s) : null,
     // One part: just the target. Several: the steps.

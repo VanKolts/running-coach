@@ -5,7 +5,7 @@ import { h, row, section, list, sheet, barChart, expandable, icon } from '../ui.
 import { haptic } from '../native.js';
 import { runEffort, weeklyEffort, effortVerdict, RPE_WORDS, estimateRpe } from '../effort.js';
 import { fmtDate, fmtTime, ymd, daysBetween, parseYmd } from '../util.js';
-import { openRun } from './common.js';
+import { openRun, rpeDial } from './common.js';
 
 const VERDICT = {
   new: ['blue', 'Building your baseline', 'After two weeks of runs the app can tell you whether a week is too much or too little.'],
@@ -63,22 +63,22 @@ function explain() {
     h('p', {}, h('b', {}, 'The verdict: '), 'the last 7 days against your average week over the 4 before. Between 0.8 and 1.3 times is the steady range; much more than 1.5 is a jump worth easing off.')));
 }
 
-// The 1–10 rating, as one row of buttons with the word for the chosen number.
+// The 1–10 rating, as a dial with the word for the number in the middle.
 export function rateRow(runId, { onDone } = {}) {
   const run = get().runs.find(r => r.id === runId);
   const guess = run && !run.rpe ? estimateRpe(run, get().profile) : null;
   const word = h('div', { class: 'rpe-word' }, run?.rpe ? `${run.rpe}: ${RPE_WORDS[run.rpe]}` : 'How hard did it feel?',
     guess ? h('span', { class: 'rpe-guess' }, `Heart rate says about ${guess}`) : null);
-  const btns = [];
   const set = n => {
     update(x => { const r = x.runs.find(q => q.id === runId); if (r) r.rpe = n; });
-    btns.forEach((b, i) => { b.classList.toggle('on', i + 1 === n); b.classList.remove('guess'); });
     word.textContent = `${n}: ${RPE_WORDS[n]}`;
-    haptic('selection');
+    word.classList.remove('saved'); void word.offsetWidth; word.classList.add('saved');
+    haptic('success');
     onDone?.(n);
   };
-  for (let n = 1; n <= 10; n++) btns.push(h('button', { class: 'rpe-b r' + n + (run?.rpe === n ? ' on' : '') + (guess === n ? ' guess' : ''), type: 'button', 'aria-label': `${n}, ${RPE_WORDS[n]}`, onclick: () => set(n) }, n));
-  return h('div', { class: 'rpe' }, word, h('div', { class: 'rpe-row' }, ...btns));
+  // Spin or tap the dial; the word follows as it turns, and it saves when it stops.
+  const d = rpeDial(run?.rpe || guess || 5, set, { onchange: n => { word.firstChild.textContent = `${n}: ${RPE_WORDS[n]}`; } });
+  return h('div', { class: 'rpe' }, word, d, h('div', { class: 'rpe-hint' }, run?.rpe ? 'Spin to change' : 'Spin to your number, or tap it'));
 }
 
 export function rateSheet(runId) {
