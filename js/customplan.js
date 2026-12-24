@@ -8,7 +8,7 @@
 //   phases?: { key: 'Label' },
 //   weeks: [{ phase, recovery?, note?, days: [[session…] × 7, Monday first] }] }
 // A session: { type, title, parts, mins?, hardMins?, noRun?, race?, note?, done? }.
-import { SESSION_INFO, HARD_TYPES, sessionsOn } from './plan.js';
+import { SESSION_INFO, HARD_TYPES, sessionsOn, matchSession } from './plan.js';
 import { addDays, uuid, parseYmd } from './util.js';
 
 export const PLAN_KIND = 'run-coach-plan';
@@ -106,9 +106,10 @@ export function relinkRuns(plan, runs, today) {
   const inRange = r => r.date >= plan.start && r.date <= today;
   for (const r of runs) if (inRange(r)) delete r.sessionId;
   const ordered = runs.filter(inRange).sort((a, b) => (a.start || a.date).localeCompare(b.start || b.date));
-  for (const r of ordered) {
-    const free = sessionsOn(plan, r.date).filter(s => !s.noRun && !s.runId);
-    const s = free.find(x => !x.done) || free.find(x => x.done);
+  // Same-day runs first, so a moved run can't take a day that has its own run.
+  for (const otherDays of [false, true]) for (const r of ordered) {
+    if (r.sessionId) continue;
+    const s = matchSession(plan, r, { otherDays });
     if (!s) continue;
     s.done = true; s.runId = r.id; r.sessionId = s.id; n++;
   }

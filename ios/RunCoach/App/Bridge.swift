@@ -39,7 +39,15 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
 
         case "health.authorize":
             try await HealthSync.shared.authorize()
+            RunWatcher.healthAsked = true
+            RunWatcher.shared.start()
             return true
+
+        case "notify.authorize":
+            return await RunWatcher.askForNotifications()
+
+        case "notify.status":
+            return await RunWatcher.notificationStatus()
         case "health.workouts":
             let since = (d["since"] as? NSNumber).map { Date(timeIntervalSince1970: $0.doubleValue / 1000) }
             let limit = max(1, min(100, (d["limit"] as? NSNumber)?.intValue ?? 25))

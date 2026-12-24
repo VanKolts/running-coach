@@ -534,6 +534,35 @@ test('a Watch run on a test day counts as the test', () => {
   eq(e.kind, 'run');
 });
 
+test('a run on another day of the week ticks the session it fits', () => {
+  const { plan } = C.planFromFile(fakePlan());
+  const [, , tempo, tt, long] = plan.weeks[0].sessions;
+  // long run done on Friday instead of Sunday: closest fit is the long run, not the tempo
+  const r1 = { id: 'r1', date: '2026-11-06', duration: 62 * 60, kind: 'run' };
+  eq(P.autoLink(plan, r1)?.id, long.id); eq(long.runId, 'r1');
+  // a 5K test done a day early goes to the test, not a nearby easy-ish slot
+  const r2 = { id: 'r2', date: '2026-11-06', duration: 24 * 60, kind: 'time trial' };
+  eq(P.autoLink(plan, r2)?.id, tt.id);
+  // far too short for anything left: nothing ticked
+  const r3 = { id: 'r3', date: '2026-11-04', duration: 8 * 60, kind: 'run' };
+  eq(P.autoLink(plan, r3), null); eq(!!tempo.done, false);
+  // a skipped session is never taken
+  const { plan: p2 } = C.planFromFile(fakePlan());
+  eq(P.matchSession(p2, { date: '2026-11-06', duration: 32 * 60 })?.type, 'threshold');
+  p2.weeks[0].sessions[2].skipped = true;
+  eq(P.matchSession(p2, { date: '2026-11-06', duration: 32 * 60 }), null);
+});
+test('loading a plan: same-day runs claim their day before moved runs', () => {
+  const { plan } = C.planFromFile(fakePlan());
+  const runs = [
+    { id: 'early', date: '2026-11-04', start: '2026-11-04T07:00:00Z', duration: 30 * 60 },
+    { id: 'tempo', date: '2026-11-05', start: '2026-11-05T07:00:00Z', duration: 31 * 60 },
+  ];
+  C.relinkRuns(plan, runs, '2026-11-06');
+  eq(runs[1].sessionId, plan.weeks[0].sessions[2].id);
+  eq(runs[0].sessionId, undefined); // Tuesday is already done and the tempo has its run
+});
+
 // ---------- run ----------
 let pass = 0, fail = 0;
 const failures = [];

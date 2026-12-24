@@ -20,6 +20,18 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
     ]
     private let bridge = Bridge()
 
+    /// The page on screen, if the app has one; a headless page (RunWatcher) is never it.
+    static weak var live: WebViewController?
+    private let headless: Bool
+    private(set) var isReady = false
+    private var readyWaiters: [CheckedContinuation<Bool, Never>] = []
+
+    init(headless: Bool = false) {
+        self.headless = headless
+        super.init(nibName: nil, bundle: nil)
+    }
+    required init?(coder: NSCoder) { fatalError("not used") }
+
     static let background = UIColor { $0.userInterfaceStyle == .dark
         ? UIColor(red: 0x0b / 255, green: 0x0e / 255, blue: 0x13 / 255, alpha: 1)
         : UIColor(red: 0xf2 / 255, green: 0xf4 / 255, blue: 0xf8 / 255, alpha: 1) }
@@ -33,7 +45,7 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         config.dataDetectorTypes = []
         config.limitsNavigationsToAppBoundDomains = false
 
-        webView = WKWebView(frame: .zero, configuration: config)
+        webView = WKWebView(frame: headless ? CGRect(x: 0, y: 0, width: 390, height: 844) : .zero, configuration: config)
         bridge.controller = self
         webView.navigationDelegate = self
         webView.uiDelegate = self
@@ -112,7 +124,28 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        if !headless { Self.live = self }
         load()
+    }
+
+    // MARK: Background sync (RunWatcher)
+
+    func waitUntilReady(seconds: Double) async -> Bool {
+        if isReady { return true }
+        return await withCheckedContinuation { cont in
+            readyWaiters.append(cont)
+            DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { [weak self] in self?.finishWaiting(false) }
+        }
+    }
+    private func finishWaiting(_ ok: Bool) {
+        let waiters = readyWaiters; readyWaiters = []
+        for w in waiters { w.resume(returning: ok) }
+    }
+
+    /// Ask the page to read new runs from Health; returns what came in, or nil.
+    func backgroundSync() async -> [String: Any]? {
+        let js = "if (!window.rcBgSync) return null; return await window.rcBgSync();"
+        return try? await webView.callAsyncJavaScript(js, arguments: [:], in: nil, contentWorld: .page) as? [String: Any]
     }
 
     /// (Re)load the app with the latest saved data handed over before any page script runs.
@@ -167,9 +200,16 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
 
     // iOS may stop the page's process while the app is in the background; start it
     // again with the data as last saved.
-    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { load() }
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { isReady = false; load() }
 
-    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { sendTabBarHeight() }
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        sendTabBarHeight()
+        // The page's scripts are modules and run after load; give them a moment.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+            self?.isReady = true
+            self?.finishWaiting(true)
+        }
+    }
 
     // MARK: Share sheet (backups and run images)
 

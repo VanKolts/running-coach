@@ -586,10 +586,34 @@ export function weekOf(plan, date) {
   return (plan?.weeks || []).find(w => w.monday === m) || null;
 }
 
-// Link a logged run to the planned run on the same day (first not-done one).
-export function autoLink(plan, run) {
+// Which planned run a logged run counts for. The same day first; failing that, the
+// closest open run in the same week that fits it (a swapped day, a long run done on
+// Sunday instead of Saturday), so the moved day doesn't show as missed.
+export function matchSession(plan, run, { otherDays = true } = {}) {
   if (!plan) return null;
-  const s = sessionsOn(plan, run.date).find(x => !x.noRun && !x.done);
+  const same = sessionsOn(plan, run.date).filter(s => !s.noRun && !s.runId);
+  const s0 = same.find(x => !x.done) || same.find(x => x.done);
+  if (s0 || !otherDays) return s0 || null;
+  const w = weekOf(plan, run.date);
+  const mins = (run.duration || 0) / 60;
+  if (!w || !mins) return null;
+  const hardRun = run.kind === 'time trial' || run.kind === 'race';
+  let best = null, bestScore = Infinity;
+  for (const s of w.sessions) {
+    if (s.noRun || s.done || s.skipped || s.runId || s.date === run.date || !s.mins) continue;
+    if (Math.abs(daysBetween(run.date, s.date)) > 2) continue; // a swap, not a different run
+    if ((s.type === 'tt' || s.type === 'race') && !hardRun) continue; // an easy run is never the test
+    const ratio = mins / s.mins;
+    if (ratio < 0.6 || ratio > 1.7) continue; // too different to be the same run
+    const score = Math.abs(daysBetween(run.date, s.date)) + 3 * Math.abs(Math.log(ratio)) + (hardRun && s.type !== 'tt' && s.type !== 'race' ? 2 : 0);
+    if (score < bestScore) { best = s; bestScore = score; }
+  }
+  return best;
+}
+
+// Link a logged run to its planned run (see matchSession).
+export function autoLink(plan, run) {
+  const s = matchSession(plan, run);
   if (!s) return null;
   s.done = true; s.runId = run.id; run.sessionId = s.id;
   // A Watch run on a test or race day is that test, so its result can update the paces.

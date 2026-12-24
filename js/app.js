@@ -1,10 +1,10 @@
 // Router and tab bar. Each view module exports render(root, params).
 
-import { get, onChange } from './store.js';
+import { get, update, onChange } from './store.js';
 import { h, icon, enter, closeAllSheets, burst } from './ui.js';
 import { applyTheme } from './theme.js';
 import { native, call, syncWatch, sendSnapshot } from './native.js';
-import { syncHealth } from './views/common.js';
+import { syncHealth, maybePB } from './views/common.js';
 applyTheme();
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyTheme);
 import * as today from './views/today.js';
@@ -83,11 +83,16 @@ render({ animate: true });
 if (native) {
   onChange(st => { syncWatch(st); sendSnapshot(st); });
   syncWatch(get()); sendSnapshot(get());
-  const stale = () => { const t = get().sync?.health; return !t || Date.now() - Date.parse(t) > 15 * 60 * 1000; };
+  const stale = () => { const t = get().sync?.health; return !t || Date.now() - Date.parse(t) > 60 * 1000; };
   if (get().sync?.health && stale()) syncHealth({ quiet: true });
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { if (get().sync?.health && stale()) syncHealth({ quiet: true }); sendSnapshot(get()); } });
   // Pull to refresh (the iPhone app calls this).
   window.rcSync = () => syncHealth({ quiet: false });
+  // The app calls this when the Watch saves a run while Run Coach is closed.
+  window.rcBgSync = () => syncHealth({ quiet: true, background: true });
+  // A PB that came in while the app was closed gets its moment now.
+  const pb = get().ui?.pendingPB;
+  if (pb) { update(x => { delete x.ui.pendingPB; }); setTimeout(() => maybePB(pb.m, pb.date), 600); }
 }
 
 // A finished week gets one small moment on the ring, nothing more.

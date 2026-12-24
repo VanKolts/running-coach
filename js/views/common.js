@@ -383,7 +383,7 @@ export function afterNewRun(x, run) {
 let syncing = null;
 // Reads runs and health values added since the last sync. quiet: no toast unless
 // something new arrived (used on app start and pull-to-refresh).
-export function syncHealth({ quiet = false, onProgress } = {}) {
+export function syncHealth({ quiet = false, onProgress, background = false } = {}) {
   if (!native) return Promise.resolve(null);
   if (syncing) return syncing;
   const st = get();
@@ -405,6 +405,12 @@ export function syncHealth({ quiet = false, onProgress } = {}) {
         refreshProfile(x, x.health);
         x.sync = { ...(x.sync || {}), health: new Date().toISOString() };
       });
+      // In the background (RunWatcher), keep the PB moment for the next time the app opens
+      // and hand back one notification per new run.
+      if (background) {
+        if (pb) update(x => { x.ui = { ...(x.ui || {}), pendingPB: pb }; });
+        return { added: added.length, metrics: m, linked, notes: runNotes(get(), added, pb) };
+      }
       if (pb && maybePB(pb.m, pb.date)) { /* the PB card says it all */ }
       else if (added.length) { haptic('success'); toast(`${added.length} new run${added.length === 1 ? '' : 's'} from Apple Health${linked ? `, ${linked} ticked off` : ''}`); }
       else if (!quiet) toast(m ? `Up to date · ${m} new health values` : 'Up to date');
@@ -416,6 +422,25 @@ export function syncHealth({ quiet = false, onProgress } = {}) {
     } finally { syncing = null; }
   })();
   return syncing;
+}
+
+// Notification text for runs that came in while the app was closed.
+export function runNotes(st, runs, pb) {
+  const day = d => ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][new Date(d + 'T12:00:00').getDay()];
+  const notes = runs.map(r => {
+    const f = r.sessionId ? findSession(st.plan, r.sessionId) : null;
+    const what = [r.distance ? fmtKm(r.distance) : null, r.duration ? fmtTime(r.duration) : null].filter(Boolean).join(' in ');
+    if (!f) return { title: 'Run saved', body: `${what}. Not in your plan, so nothing was ticked off.` };
+    const s = f.session, left = f.week.sessions.filter(x => !x.noRun && !x.done && !x.skipped).length;
+    const moved = s.date !== r.date ? ` Counted for ${day(s.date)}'s run.` : '';
+    const week = left ? `${left} run${left === 1 ? '' : 's'} left this week.` : 'That\u2019s the week done.';
+    return { title: `${s.title} \u2713`, body: `${what}.${moved} ${week}` };
+  });
+  if (pb) {
+    const m = /VDOT ([\d.]+) \u2192 ([\d.]+)/.exec(pb.m);
+    if (m) notes.unshift({ title: 'New best', body: `Your fitness went from ${(+m[1]).toFixed(1)} to ${(+m[2]).toFixed(1)}. Open Run Coach to see your new paces.` });
+  }
+  return notes;
 }
 
 export function importSheet({ then } = {}) {

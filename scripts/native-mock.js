@@ -35,6 +35,8 @@
     'snapshot': d => { window.__snapshot = d; return true; },
     'share.file': () => true,
     'haptic': () => true,
+    'notify.authorize': () => true,
+    'notify.status': () => 'ask',
   };
   window.webkit = { messageHandlers: { rc: { postMessage(msg) {
     calls.push(msg);

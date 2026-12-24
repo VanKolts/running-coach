@@ -5,7 +5,10 @@ import SwiftUI
 
 @main
 struct RunCoachApp: App {
-    init() { WatchLink.shared.activate() }
+    init() {
+        WatchLink.shared.activate()
+        RunWatcher.shared.start() // also on a background launch for a new run
+    }
 
     var body: some Scene {
         WindowGroup {

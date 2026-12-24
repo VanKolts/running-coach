@@ -4,7 +4,7 @@ import { sessionsOn, weekOf, allSessions, GOALS, SESSION_INFO, rebuildFrom, phas
 import { readiness, hrZones } from '../science.js';
 import { zoneCheck, easyTooHard, runCountAdvice, raceGoals, projection } from '../analysis.js';
 import { openSession, partText, logRunSheet, checkinSheet, importSheet, typeName, isHard, downloadBackup, markSession, syncHealth, justTicked } from './common.js';
-import { native } from '../native.js';
+import { native, call } from '../native.js';
 import { startOnboarding } from './onboarding.js';
 import { QUICK } from '../ai.js';
 import { scroller, sessionCard, trackRing, kindOf, stageBar } from './widgets.js';
@@ -136,6 +136,13 @@ export function render(root) {
   const missed = allSessions(st.plan).filter(s => !s.noRun && !s.done && !s.skipped && s.date < today && daysBetween(s.date, today) <= 14);
   if (missed.length >= 3 && !st.plan.custom) cards.push(row({ left: tile('x', 'gray'), title: `${missed.length} runs missed in 2 weeks`, meta: 'Rebuild the plan from this week so the long run restarts from what you have actually done.', onclick: () => rebuildSheet() }));
   if (st.runs.length && (!st.profile.lastBackup || daysBetween(st.profile.lastBackup, today) > (native ? 30 : 14)) && !(native && !st.profile.lastBackup && st.plan && daysBetween(st.plan.start, today) < 14)) cards.push(row({ left: tile('import', 'blue'), title: 'Back up your data', meta: native ? 'Your data lives only in this app on this iPhone. Save a copy to Files now and then.' : 'Everything lives in this browser only. Save a backup file now and then.', onclick: downloadBackup }));
+  // iPhone app, once: runs tick themselves off in the background; offer a notification for it.
+  if (native && st.sync?.health && st.plan && !st.ui?.notifyAsked) cards.unshift(row({ left: tile('check', 'green'), title: 'Tell me when a run is ticked off',
+    meta: 'Watch runs tick off by themselves. Get a notification when one does.', onclick: async () => {
+      const ok = await call('notify.authorize').catch(() => false);
+      update(x => { x.ui = { ...(x.ui || {}), notifyAsked: true }; });
+      toast(ok ? 'Notifications on' : 'Off for now. Turn them on in the iPhone Settings app, under Notifications.');
+    } }));
   // At most three: the app should point things out, not pile them up.
   if (cards.length) root.append(section('From your data', list(...cards.slice(0, 3))));
 
