@@ -670,6 +670,19 @@ test('saved routes: a run on the same loop matches, a different one does not', a
   eq(n.nth, 3); eq(Math.round(n.pace[0]), 350);
 });
 
+test('month recap adds up one month only', async () => {
+  const A = await import('../js/analysis.js');
+  const st = { runs: [
+    { id: 'a', date: '2026-11-03', duration: 1800, distance: 5000 },
+    { id: 'b', date: '2026-11-10', duration: 3600, distance: 10000 },
+    { id: 'c', date: '2026-11-17', duration: 1500, distance: 5000 },
+    { id: 'd', date: '2026-12-01', duration: 1800, distance: 5000 },
+  ], metrics: [], plan: null };
+  const r = A.monthRecap(st, '2026-11');
+  eq(r.runs, 3); eq(Math.round(r.km), 20); eq(r.longest.id, 'b'); eq(r.quick.id, 'c'); eq(r.favDay, 2); // three Tuesdays
+  eq(A.monthRecap(st, '2026-10'), null);
+});
+
 // ---------- run ----------
 let pass = 0, fail = 0;
 const failures = [];

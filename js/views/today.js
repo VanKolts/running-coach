@@ -13,7 +13,8 @@ import { trackRing, kindOf, stageBar } from './widgets.js';
 import { rateRow, rateSheet, unrated } from './effort.js';
 import { startWorkout } from './workout.js';
 import { forecast, runWindow, advice } from '../weather.js';
-import { ymd, fmtDate, addDays, daysBetween, DAY_NAMES, fmtTime, parseYmd, mondayOf } from '../util.js';
+import { ymd, fmtDate, addDays, daysBetween, DAY_NAMES, fmtTime, parseYmd, mondayOf, MONTHS } from '../util.js';
+import { recapSheet } from './progress.js';
 
 export function maybeOnboard() { if (!get().profile) startOnboarding(); }
 
@@ -62,6 +63,11 @@ export function render(root) {
   // Monday to Wednesday: a short look back at last week, until dismissed.
   const rv = weekReview(st, today);
   if (rv) root.append(rv);
+  // First days of a month: last month's recap, one tap away.
+  const prevYm = (() => { const d = parseYmd(today.slice(0, 8) + '01'); d.setMonth(d.getMonth() - 1); return ymd(d).slice(0, 7); })();
+  if (+today.slice(8) <= 4 && st.ui?.recapDone !== prevYm && st.runs.some(r => r.date.slice(0, 7) === prevYm)) {
+    root.append(h('div', { class: 'list', style: { marginBottom: '12px' } }, row({ left: tile('star', 'orange'), title: `Your ${parseYmd(prevYm + '-01').toLocaleDateString('en-GB', { month: 'long' })} in running`, meta: 'The month in numbers', onclick: () => { update(x => { x.ui = { ...(x.ui || {}), recapDone: prevYm }; }); recapSheet(prevYm); } })));
+  }
 
   // 2. The week, with the streak.
   const wk = weekOf(st.plan, today);

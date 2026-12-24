@@ -1,7 +1,7 @@
 import { get, update, metricSeries } from '../store.js';
 import { h, row, section, list, seg, barChart, lineChart, zoneBar, toast, sheet, inputRow, emptyState, expandable, tile } from '../ui.js';
 import { hrZones, intensitySplit, efficiencyFactor, predictTime, vdotFromRace } from '../science.js';
-import { projection, potential, byDate, raceGoals, zoneCheck, LEVELS, SCENARIOS, highlights, weekStreak } from '../analysis.js';
+import { projection, potential, byDate, raceGoals, zoneCheck, LEVELS, SCENARIOS, highlights, weekStreak, monthRecap } from '../analysis.js';
 import { effortTab } from './effort.js';
 import { streakBadge } from './today.js';
 import { GOALS } from '../plan.js';
@@ -85,6 +85,7 @@ function training(el, st) {
   if (lastM.length && (thisM[thisM.length - 1]?.y || lastM[lastM.length - 1].y)) {
     const a = thisM[thisM.length - 1]?.y || 0, b = lastM[Math.min(lastM.length, thisM.length) - 1]?.y || 0;
     el.append(section('This month', h('div', { class: 'card' },
+      h('button', { class: 'btn plain small recap-link', type: 'button', onclick: () => recapSheet(today.slice(0, 7)) }, 'Month recap'),
       h('div', { class: 'big-num' }, h('b', {}, a.toFixed(1)), h('span', {}, ' km'), h('div', { class: 'small muted' }, b ? `${a >= b ? (a - b).toFixed(1) + ' km ahead of' : (b - a).toFixed(1) + ' km behind'} last month by this date` : 'Nothing logged last month')),
       lastM[lastM.length - 1].y > 0 && thisM.length > 1 ? expandable('This month against last', o => lineChart([{ points: lastM, color: 'var(--z2)', dash: '4 4', width: 1.8, name: MONTHS[pmD.getMonth()] }, { points: thisM, color: 'var(--accent)', width: 2.6, name: MONTHS[parseYmd(mStart).getMonth()] }], { xFmt: v => String(Math.round(v)), tipX: v => 'Day ' + Math.round(v), yFmt: v => v.toFixed(1) + ' km', yMin: 0, label: 'distance this month against last month', ...o })) : null,
       lastM[lastM.length - 1].y > 0 && thisM.length > 1 ? h('div', { class: 'legend' }, h('span', {}, h('i', { style: { background: 'var(--accent)' } }), MONTHS[parseYmd(mStart).getMonth()]), h('span', {}, h('i', { style: { background: 'var(--z2)' } }), MONTHS[pmD.getMonth()])) : null)));
@@ -346,4 +347,24 @@ function zones(el, st) {
     h('li', {}, 'Wrist readings jump in the first minutes and in the cold; a chest strap is more reliable.'),
     h('li', {}, 'Easy pace speeds up over weeks as the base builds. That is the point of the easy runs.')),
     h('a', { href: '#learn/watch-zone-5', class: 'btn plain' }, 'Read: why the watch says zone 5'))));
+}
+
+// A month in running: a private recap, opened from This month or Today's card.
+export function recapSheet(ym) {
+  const r = monthRecap(get(), ym);
+  if (!r) { toast('No runs that month'); return; }
+  const hm = m => m >= 60 ? `${Math.floor(m / 60)} h ${Math.round(m % 60)} min` : `${Math.round(m)} min`;
+  const lines = [
+    r.plan ? `${r.plan.done} of ${r.plan.of} planned runs done` : null,
+    r.favDay != null ? `Your day: ${['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][r.favDay]}` : null,
+    r.vsLast ? `${r.vsLast.km >= 0 ? '+' : '\u2212'}${Math.abs(r.vsLast.km).toFixed(1)} km on the month before` : null,
+    r.sleep ? `Sleep: ${Math.floor(r.sleep)} h ${Math.round(r.sleep % 1 * 60)} min a night on average` : null,
+    r.rhr ? `Resting heart rate: ${Math.round(r.rhr)} bpm on average` : null,
+  ].filter(Boolean);
+  sheet(`${r.label} in running`, () => h('div', { class: 'recap' },
+    h('div', { class: 'recap-hero' }, h('b', {}, r.km.toFixed(1)), h('span', {}, 'km'), h('div', {}, `${r.runs} runs \u00b7 ${hm(r.mins)}`)),
+    h('div', { class: 'stats tight' },
+      r.longest ? h('button', { class: 'stat', type: 'button', onclick: () => openRun(r.longest.id) }, h('div', { class: 'k' }, 'Longest'), h('div', { class: 'v' }, r.longest.distance ? fmtKm(r.longest.distance) : fmtTime(r.longest.duration)), h('div', { class: 'sub' }, fmtDate(r.longest.date))) : null,
+      r.quick ? h('button', { class: 'stat', type: 'button', onclick: () => openRun(r.quick.id) }, h('div', { class: 'k' }, 'Quickest pace'), h('div', { class: 'v' }, fmtPace(r.quick.duration / (r.quick.distance / 1000), false)), h('div', { class: 'sub' }, `per km, ${fmtDate(r.quick.date)}`)) : null),
+    lines.length ? h('ul', { class: 'recap-lines' }, ...lines.map(l => h('li', {}, l))) : null));
 }

@@ -445,3 +445,30 @@ export function highlights(st, today = ymd()) {
   if (sk.weeks >= 3) out.push({ score: 1 + sk.weeks / 10, icon: 'flame', tone: 'blue', tab: 'runs', title: `${sk.weeks} weeks in a row`, meta: sk.weeks >= sk.best ? 'Your best streak yet' : `Best: ${sk.best} weeks` });
   return out.sort((a, b) => b.score - a.score).slice(0, 3);
 }
+
+// ---------- month recap ----------
+// One month in numbers, for a private recap card: no comparison with anyone else.
+// ym is 'YYYY-MM'. Returns null for a month with no runs.
+export function monthRecap(st, ym) {
+  const runs = st.runs.filter(r => r.date.slice(0, 7) === ym);
+  if (!runs.length) return null;
+  const km = runs.reduce((a, r) => a + (r.distance || 0), 0) / 1000;
+  const mins = runs.reduce((a, r) => a + (r.duration || 0), 0) / 60;
+  const longest = [...runs].sort((a, b) => (b.distance || 0) - (a.distance || 0) || b.duration - a.duration)[0];
+  const quick = runs.filter(r => r.distance >= 4500).sort((a, b) => a.duration / a.distance - b.duration / b.distance)[0] || null;
+  const days = [0, 0, 0, 0, 0, 0, 0];
+  for (const r of runs) days[parseYmd(r.date).getDay()]++;
+  const fav = days.indexOf(Math.max(...days));
+  const today = ymd();
+  const planned = allSessions(st.plan).filter(s => s.date.slice(0, 7) === ym && !s.noRun && (s.date < today || s.done));
+  const metric = kind => { const xs = st.metrics.filter(m => m.kind === kind && m.date.slice(0, 7) === ym).map(m => m.value); return xs.length >= 5 ? mean(xs) : null; };
+  const prevYm = (() => { const d = parseYmd(ym + '-01'); d.setMonth(d.getMonth() - 1); return ymd(d).slice(0, 7); })();
+  const prevRuns = st.runs.filter(r => r.date.slice(0, 7) === prevYm);
+  return {
+    ym, label: parseYmd(ym + '-01').toLocaleDateString('en-GB', { month: 'long' }), runs: runs.length, km, mins, longest, quick,
+    favDay: days[fav] >= 2 ? fav : null,
+    plan: planned.length ? { done: planned.filter(s => s.done).length, of: planned.length } : null,
+    sleep: metric('sleep'), rhr: metric('rhr'),
+    vsLast: prevRuns.length ? { runs: runs.length - prevRuns.length, km: km - prevRuns.reduce((a, r) => a + (r.distance || 0), 0) / 1000 } : null,
+  };
+}
