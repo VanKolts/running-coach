@@ -45,7 +45,7 @@ export function effortTab(el, st) {
   const weeks = weeklyEffort(st, 12, today);
   if (weeks.some(w => w.pts)) el.append(section('Weekly effort', h('div', { class: 'card' },
     expandable('Weekly effort', o => barChart(weeks.map(w => ({ label: String(parseYmd(w.mon).getDate()), value: w.pts, value2: w.planned || 0, title: `Week of ${fmtDate(w.mon)}: ${w.pts} points${w.planned ? ` of ${w.planned} planned` : ''}` })), { fmt: v => Math.round(v) + ' pts', label: 'effort points per week', ...o })),
-    h('p', { class: 'small muted', style: { margin: '6px 0 0' } }, 'Dark: what you did. Pale: what the plan asked for.'))));
+    h('p', { class: 'small muted', style: { margin: '6px 0 0' } }, 'Narrow bars: what you did. Wide bars behind: what the plan asked for.'))));
 
   // Runs this fortnight, with their points; unrated ones can be rated here.
   const recent = st.runs.filter(r => daysBetween(r.date, today) >= 0 && daysBetween(r.date, today) < 14);

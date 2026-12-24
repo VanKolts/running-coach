@@ -170,7 +170,7 @@ function weeklyChart(st) {
     return { label: String(w.n), value: w.monday <= today ? doneMins : 0, value2: w.mins, color: w.recovery ? 'var(--tint)' : 'var(--navy)', title: `Week ${w.n} (${phaseName(w)}): ${Math.round(w.mins)} min planned${w.monday <= today ? `, ${Math.round(doneMins)} done` : ''}` };
   });
   chartFull('Weekly running time', o => barChart(data, { fmt: v => Math.round(v) + ' min', label: 'planned and done minutes per week', ...o }),
-    { note: 'Pale bars are planned, dark bars done. Lighter weeks are recovery weeks.' });
+    { note: 'Wide bars are planned, narrow bars done. Lower weeks are recovery weeks.' });
 }
 
 // "How your plan builds": the phases, the two ladders (long run, easy runs) and the rules.
