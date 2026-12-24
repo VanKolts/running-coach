@@ -8,6 +8,8 @@ struct RunCoachApp: App {
     init() {
         WatchLink.shared.activate()
         RunWatcher.shared.start() // also on a background launch for a new run
+        // A rest timer left on the Lock Screen by a workout that never closed (app quit).
+        Task { @MainActor in await LiveRest.end() }
     }
 
     var body: some Scene {

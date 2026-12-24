@@ -106,7 +106,7 @@ const LADDERS = [
   { key: 'long', label: 'min in one run', steps: [30, 45, 60, 90, 120, 150, 180], value: st => Math.max(0, ...st.runs.map(r => r.duration / 60)), fmt: v => String(v) },
   { key: 'dist', label: 'in one run', steps: [5, 10, 21.1, 42.2], value: st => Math.max(0, ...st.runs.map(r => (r.distance || 0) / 1000)) + 0.05, fmt: v => v === 21.1 ? 'Half' : v === 42.2 ? 'Full' : v + 'K', name: v => v === 21.1 ? 'half marathon in one run' : v === 42.2 ? 'marathon in one run' : 'in one run' },
   { key: 'pb5', label: '5K', steps: [35, 30, 27.5, 25, 22.5, 20, 18], lower: true, value: st => { const f = st.runs.filter(r => r.distance >= 4950 && r.distance <= 5300).map(r => r.duration / r.distance * 5000 / 60); return f.length ? Math.min(...f) : null; }, fmt: v => fmtTime(v * 60), name: (v, earned) => earned ? '5K, beaten' : '5K time to beat' },
-  { key: 'streak', label: 'weeks in a row', steps: [2, 4, 8, 12, 26, 52], value: st => weekStreak(st).best, fmt: v => String(v), name: () => 'weeks in a row with 2+ runs' },
+  { key: 'streak', label: 'weeks in a row', steps: [2, 4, 8, 12, 26, 52], value: st => weekStreak(st).best, fmt: v => String(v), name: () => 'weeks in a row on plan (a streak)' },
   { key: 'ticks', label: 'plan sessions done', steps: [5, 10, 25, 50, 100], value: st => (st.plan?.weeks || []).reduce((a, w) => a + w.sessions.filter(s => s.done && !s.noRun).length, 0), fmt: v => String(v) },
 ];
 

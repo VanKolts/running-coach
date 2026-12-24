@@ -277,7 +277,7 @@ export function emptyState({ title, text, actions = [] }) {
 export function seg(options, value, onchange, label) {
   const wrap = h('div', { class: 'seg', role: 'group', 'aria-label': label || '' });
   for (const [v, text] of options) {
-    wrap.append(h('button', { type: 'button', 'aria-pressed': String(v === value), onclick: e => {
+    wrap.append(h('button', { type: 'button', 'data-v': String(v), 'aria-pressed': String(v === value), onclick: e => {
       if (e.currentTarget.getAttribute('aria-pressed') !== 'true') haptic('selection');
       for (const b of wrap.children) b.setAttribute('aria-pressed', 'false');
       wrap.children[options.findIndex(o => o[0] === v)].setAttribute('aria-pressed', 'true');

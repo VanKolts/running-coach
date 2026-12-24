@@ -667,6 +667,8 @@ test('saved routes: a run on the same loop matches, a different one does not', a
   eq(RT.matchRoute({ route: wobble }, [rt])?.name, 'Square');
   const half = dense.slice(0, 30);
   eq(RT.matchRoute({ route: half }, [rt]), null);                // only half of it
+  const detour = dense.map(([a, b], i) => i >= 45 ? [a + 0.0025, b] : [a, b]); // last quarter 280 m off the route
+  eq(RT.matchRoute({ route: detour }, [rt]), null);
   const elsewhere = dense.map(([a, b]) => [a + 0.01, b]);
   eq(RT.matchRoute({ route: elsewhere }, [rt]), null);           // 1 km north
   const n = RT.routeNote({ id: 'x', date: '2026-12-10', duration: 600, distance: 2000 }, rt,

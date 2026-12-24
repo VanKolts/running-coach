@@ -26,7 +26,7 @@ export async function forecast() {
 
 // The hours a run is likely: from now (today) or the morning (another day), 2 hours.
 export function runWindow(data, date, now = new Date()) {
-  const today = date === now.toISOString().slice(0, 10) || date === localYmd(now);
+  const today = date === localYmd(now);
   const from = today ? Math.max(6, now.getHours()) : 8;
   const hrs = data.filter(x => x.t.slice(0, 10) === date && +x.t.slice(11, 13) >= from && +x.t.slice(11, 13) < from + 2);
   return hrs.length ? { hrs, from } : null;

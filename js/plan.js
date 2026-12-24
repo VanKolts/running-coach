@@ -616,7 +616,9 @@ export function matchSession(plan, run, { otherDays = true } = {}) {
 // Watch may only have recorded the effort itself.
 export function completes(run, s) {
   const dist = s.parts?.find(p => p.dist)?.dist;
-  if ((s.type === 'tt' || s.type === 'race') && dist && run.distance) return run.distance >= dist * 0.95;
+  // Tests and races: the effort's distance (GPS can read ~5–10% short). Their planned
+  // minutes include warm-up and cool-down, so time alone can't judge them.
+  if (s.type === 'tt' || s.type === 'race') return !dist || !run.distance || run.distance >= dist * 0.9;
   if (!s.mins || !run.duration) return true; // nothing to compare
   return (run.duration || 0) / 60 >= s.mins * 0.75;
 }
@@ -627,7 +629,7 @@ export function autoLink(plan, run) {
   const s = matchSession(plan, run);
   if (!s) return null;
   const ok = completes(run, s);
-  s.done = ok; s.partial = !ok; s.runId = run.id; run.sessionId = s.id;
+  s.done = ok || !!s.done; s.partial = !s.done; s.runId = run.id; run.sessionId = s.id;
   // A Watch run on a test or race day is that test, so its result can update the paces.
   if (run.kind === 'run' && (s.type === 'tt' || s.type === 'race')) run.kind = s.type === 'tt' ? 'time trial' : 'race';
   return s;

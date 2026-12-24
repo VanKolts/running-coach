@@ -378,7 +378,8 @@ export function weekStreak(st, today = ymd()) {
   const first = st.runs.reduce((a, r) => (!a || r.date < a ? r.date : a), null);
   if (!first) return { weeks: 0, best: 0, thisWeek: false };
   const planWeek = m => (st.plan?.weeks || []).find(w => w.monday === m);
-  const frozen = m => st.niggles.some(n => n.date <= addDays(m, 6) && (!n.resolved || n.resolved >= m)) ||
+  // An open niggle freezes at most 3 weeks: one forgotten in the list mustn't pause the streak for ever.
+  const frozen = m => st.niggles.some(n => n.date <= addDays(m, 6) && (n.resolved ? n.resolved >= m : m <= addDays(n.date, 21))) ||
     (planWeek(m)?.sessions || []).some(s => s.skipped === 'ill');
   const kept = m => {
     const w = planWeek(m);

@@ -39,7 +39,7 @@ export function render(root, params) {
       h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Log a run', onclick: () => logRunSheet() }, icon('plus')))));
   // The two or three things worth knowing, above the tabs; each opens its tab.
   const hl = highlights(st);
-  if (hl.length) root.append(h('div', { class: 'highlights' }, ...hl.map(x => h('button', { class: 'hl', type: 'button', onclick: () => { tab = x.tab; history.replaceState(null, '', '#progress/' + tab); segEl.querySelector(`[data-v="${tab}"]`)?.click(); } },
+  if (hl.length) root.append(h('div', { class: 'highlights' }, ...hl.map(x => h('button', { class: 'hl', type: 'button', onclick: () => { segEl.querySelector(`[data-v="${x.tab}"]`)?.click(); holder.scrollIntoView?.({ behavior: 'smooth', block: 'start' }); } },
     tile(x.icon, x.tone), h('div', {}, h('b', {}, x.title), h('span', {}, x.meta))))));
   const segEl = seg([['runs', 'Runs'], ['effort', 'Effort'], ['fitness', 'Fitness'], ['health', 'Health']], tab, v => { tab = v; history.replaceState(null, '', '#progress/' + v); draw(); }, 'progress section');
   root.append(segEl);

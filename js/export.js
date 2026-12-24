@@ -52,7 +52,7 @@ export function exportMarkdown(st, today = ymd()) {
   out.push(table(['Date', 'Kind', 'km', 'Time', 'Pace', 'Avg HR', 'Max HR', 'Effort pts', 'Felt (1–10)', 'Planned session', 'Notes'],
     runs.map(r => [r.date, r.kind || 'run', r.distance ? (r.distance / 1000).toFixed(2) : '', fmtTime(r.duration),
       r.distance ? fmtPace(r.duration / (r.distance / 1000), false) : '', r.avgHR ? Math.round(r.avgHR) : '', r.maxHR ? Math.round(r.maxHR) : '',
-      runEffort(r, p).pts, r.rpe ? `${r.rpe} (${RPE_WORDS[r.rpe].toLowerCase()})` : '', r.sessionId ? findS(r.sessionId)?.title || '' : '', r.note || ''])), '');
+      runEffort(r, p).pts, r.rpe ? `${r.rpe} (${RPE_WORDS[r.rpe].toLowerCase()})` : '', r.sessionId ? findS(r.sessionId)?.title || '' : '', r.notes || ''])), '');
 
   // Weeks
   const first = runs.length ? runs[runs.length - 1].date : today;

@@ -32,26 +32,37 @@ export function resample(pts, n) {
 }
 export const pathLength = pts => pts.slice(1).reduce((a, p, i) => a + metres(pts[i], p), 0);
 
-// Average distance from each point of a to the nearest point of b.
+// From each point of a to the nearest point of b: the average and the 90th percentile,
+// so a run that follows most of a route but leaves it for a stretch doesn't count.
 function near(a, b) {
-  let sum = 0;
-  for (const p of a) { let m = Infinity; for (const q of b) { const d = metres(p, q); if (d < m) m = d; } sum += m; }
-  return sum / a.length;
+  const ds = a.map(p => { let m = Infinity; for (const q of b) { const d = metres(p, q); if (d < m) m = d; } return m; }).sort((x, y) => x - y);
+  return { mean: ds.reduce((s, d) => s + d, 0) / ds.length, p90: ds[Math.floor(ds.length * 0.9)] };
 }
+
+// Resampled paths are cached: matching runs against routes is the slow part.
+const cache = new WeakMap();
+const sampled = (pts, n) => { let c = cache.get(pts); if (!c) cache.set(pts, c = {}); return c[n] || (c[n] = resample(pts, n)); };
+const seen = new Map(); // run id + route id → matched?
 
 // The saved route this run followed, if any: about the same length, and close to the
 // route both ways (so a run that only shares half of it doesn't count). Either
 // direction round a loop counts.
 export function matchRoute(run, routes) {
   if (!run?.route || run.route.length < 6 || !routes?.length) return null;
-  const len = pathLength(run.route);
-  const a = resample(run.route, 40);
   let best = null;
   for (const rt of routes) {
-    if (Math.abs(len - rt.m) / rt.m > 0.15) continue;
-    const b = resample(rt.pts, 80);
-    const score = Math.max(near(a, b), near(resample(rt.pts, 40), resample(run.route, 80)));
-    if (score <= 60 && (!best || score < best.score)) best = { route: rt, score };
+    const key = run.id && `${run.id}|${rt.id}|${rt.pts.length}`;
+    let score = key && seen.has(key) ? seen.get(key) : undefined;
+    if (score === undefined) {
+      score = null;
+      const len = pathLength(run.route);
+      if (Math.abs(len - rt.m) / rt.m <= 0.15) {
+        const f = near(sampled(run.route, 40), sampled(rt.pts, 80)), g = near(sampled(rt.pts, 40), sampled(run.route, 80));
+        if (Math.max(f.mean, g.mean) <= 60 && Math.max(f.p90, g.p90) <= 120) score = Math.max(f.mean, g.mean);
+      }
+      if (key) seen.set(key, score);
+    }
+    if (score != null && (!best || score < best.score)) best = { route: rt, score };
   }
   return best?.route || null;
 }

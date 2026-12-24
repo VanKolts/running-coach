@@ -64,7 +64,7 @@ export function workoutSteps(session, st = get()) {
 // ---------- player ----------
 export function startWorkout(session, { onFinish } = {}) {
   const list = workoutSteps(session);
-  if (!list.length) return;
+  if (!list.length || document.querySelector('.workout')) return; // one at a time
   const t0 = Date.now();
   let ex = 0, set = 1, mode = 'work', endAt = 0, holdEnd = 0, rest = REST_DEFAULT, timer = null, lastBeep = 0, howOpen = false, quitAsk = false;
 
@@ -107,7 +107,9 @@ export function startWorkout(session, { onFinish } = {}) {
     haptic('success');
     if (set < e.sets) { set++; startRest(); return; }
     if (ex < list.length - 1) { ex++; set = 1; startRest(); return; }
-    mode = 'done'; clearInterval(timer); draw();
+    mode = 'done'; clearInterval(timer);
+    if (native) { call('notify.cancel', { id: 'rest' }).catch(() => {}); call('activity.end').catch(() => {}); }
+    draw();
   };
   // The Lock Screen / Dynamic Island countdown (iPhone app only; quietly absent otherwise).
   const live = resting => {

@@ -128,6 +128,11 @@ export function render(root) {
     row({ title: native ? 'Delete everything in this app' : 'Delete everything on this device', cls: 'danger-row', onclick: () => confirmSheet('Delete all data?', native ? 'This removes your plan, runs, chat and AI key from Run Coach. Nothing in Apple Health is touched, and runs come back with the next sync.' : 'This removes your plan, runs, health data, chat and AI key from this browser. It cannot be undone unless you have a backup.', 'Delete everything', () => { reset(); location.hash = '#today'; toast('All data deleted'); }, true) })),
     h('div', { class: 'foot' }, `${st.runs.length} runs · ${st.metrics.length} health values · stored only on this ${native ? 'iPhone' : 'device'}.`)));
 
+  // What to wear: the only outside request besides the AI coach.
+  root.append(section('Weather', h('div', { class: 'list' }, h('div', { class: 'row' },
+    h('div', { class: 'main' }, h('div', { class: 'title' }, 'What to wear on Today'), h('div', { class: 'meta' }, 'Asks Open-Meteo for the forecast for central London. No location or account is sent.')),
+    h('input', { type: 'checkbox', role: 'switch', 'aria-label': 'What to wear on Today', checked: st.prefs?.weather !== false, onchange: e => { const on = e.target.checked; update(x => { x.prefs = { ...(x.prefs || {}), weather: on }; }); if (!on) localStorage.removeItem('rc-wx'); } })))));
+
   // Appearance: kept on this device only, outside the data and backups.
   const theme = localStorage.getItem('rc-theme') || 'system';
   root.append(section('Appearance', h('div', { class: 'list' }, h('div', { class: 'row' },

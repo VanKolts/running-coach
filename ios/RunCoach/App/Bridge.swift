@@ -59,7 +59,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
             content.title = String(((d["title"] as? String) ?? "Run Coach").prefix(80))
             content.body = String(((d["body"] as? String) ?? "").prefix(160))
             content.sound = .default
-            content.interruptionLevel = .timeSensitive
+            content.interruptionLevel = .active  // .timeSensitive needs an entitlement we don't have
             let id = "timer-" + String(((d["id"] as? String) ?? "rest").prefix(40))
             let req = UNNotificationRequest(identifier: id, content: content, trigger: UNTimeIntervalNotificationTrigger(timeInterval: secs, repeats: false))
             try await UNUserNotificationCenter.current().add(req)

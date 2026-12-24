@@ -226,7 +226,12 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         pc.printInfo = info
         pc.printFormatter = webView.viewPrintFormatter()
         return await withCheckedContinuation { cont in
-            pc.present(animated: true) { _, completed, _ in cont.resume(returning: completed) }
+            var finished = false
+            let shown = pc.present(animated: true) { _, completed, _ in
+                if !finished { finished = true; cont.resume(returning: completed) }
+            }
+            // If the sheet couldn't open, the handler may never run: don't leave the page waiting.
+            if !shown && !finished { finished = true; cont.resume(returning: false) }
         }
     }
 

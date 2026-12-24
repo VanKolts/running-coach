@@ -272,7 +272,7 @@ function needsYou(st, today) {
   if (zc?.needsFix && zc.issues.length) return row({ left: tile('heart', 'red'), title: 'Your heart-rate zones look too low', meta: `Suggested max ${zc.suggestedMax}. Tap to see why.`, onclick: () => { location.hash = '#progress/health'; } });
   const eh = easyTooHard(st, 28, today);
   if (eh && eh.over / eh.total >= 0.4 && eh.total >= 3) return row({ left: tile('heart', 'red'), title: 'Easy runs are too hard', meta: `${eh.over} of your last ${eh.total} averaged above ${eh.cut} bpm. Slow down.` });
-  const missed = allSessions(st.plan).filter(s => !s.noRun && !s.done && !s.skipped && s.date < today && daysBetween(s.date, today) <= 14);
+  const missed = allSessions(st.plan).filter(s => !s.noRun && !s.done && !s.skipped && !s.partial && s.date < today && daysBetween(s.date, today) <= 14);
   if (missed.length >= 3 && !st.plan.custom) return row({ left: tile('x', 'gray'), title: `${missed.length} runs missed in 2 weeks`, meta: 'Rebuild from this week so the plan fits.', onclick: () => rebuildSheet() });
   const rc = runCountAdvice(st, today);
   if (rc?.action === 'add') return row({ left: tile('plus', 'green'), title: 'Ready for one more run a week', meta: rc.why, onclick: () => addRunDaySheet() });

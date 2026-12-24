@@ -47,17 +47,18 @@ export function scheduleTimeTrials(plan, every, today) {
     if (w.monday <= thisMon) return;
     const taper = w.phase === 'taper' || /taper|race/i.test(w.phaseLabel || '');
     if (w.recovery || taper || (raceIdx >= 0 && i >= raceIdx - 2) || i - last < every) return;
-    const s = pick(w);
+    const s = pick(w, [...(plan.weeks[i - 1]?.sessions || []), ...w.sessions, ...(plan.weeks[i + 1]?.sessions || [])]);
     if (!s) return;
     convert(w, s); last = i; n++;
   });
   return n;
 }
 
-function pick(w) {
+// near: this week's sessions plus the weeks either side, so a Monday sees the Sunday before.
+function pick(w, near = w.sessions) {
   const runsOn = d => w.sessions.filter(x => !x.noRun && daysBetween(x.date, d) === 0);
-  const dayBefore = d => w.sessions.filter(x => !x.noRun && daysBetween(x.date, d) === 1);
-  const dayAfter = d => w.sessions.filter(x => !x.noRun && daysBetween(d, x.date) === 1);
+  const dayBefore = d => near.filter(x => !x.noRun && daysBetween(x.date, d) === 1);
+  const dayAfter = d => near.filter(x => !x.noRun && daysBetween(d, x.date) === 1);
   let best = null, bestScore = Infinity;
   for (const s of w.sessions) {
     if (s.noRun || s.done || s.skipped || s.runId || s.type === 'race' || s.type === 'long' || s.type === 'long_rp') continue;

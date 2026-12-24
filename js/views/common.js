@@ -61,7 +61,7 @@ export const isHard = s => HARD_TYPES.has(s.type);
 export const watchTicks = st => native && !!st.sync?.health && st.sync?.watch !== false;
 
 // ---------- strength ----------
-function strengthBlock(session, st) {
+function strengthBlock(session, st, closeSheet) {
   const p = st.profile || {};
   const stage = STRENGTH?.stages?.[strengthStage(session, st)];
   if (!stage) return h('p', {}, session.parts[0]?.label || '');
@@ -80,7 +80,7 @@ function strengthBlock(session, st) {
       body);
   });
   return h('div', {},
-    !session.done ? h('button', { class: 'btn block', type: 'button', style: { margin: '4px 0 14px' }, onclick: () => { document.querySelector('.overlay .sheet-head .btn')?.click(); startWorkout(session, { onFinish: r => markSession(session.id, { done: true, skipped: false, log: r }) }); } }, icon('play'), 'Start workout') : null,
+    !session.done ? h('button', { class: 'btn block', type: 'button', style: { margin: '4px 0 14px' }, onclick: () => { closeSheet?.(); startWorkout(session, { onFinish: r => markSession(session.id, { done: true, skipped: false, log: r }) }); } }, icon('play'), 'Start workout') : null,
     section(/core only/i.test(session.title) ? 'Core · about 5 min' : `${stage.name} · about 20 min`, h('div', { class: 'list ex-list' }, ...rows)),
     h('p', { class: 'foot small muted' }, 'Tap an exercise for how to do it. ' + (dropped ? 'Hops are left out: no soft ground. ' : '') + 'Rest 60–90 s between sets; finish each set with 2–3 reps to spare.'),
     null);
@@ -94,7 +94,8 @@ export let justTicked = null;
 export function markSession(id, patch) {
   const f0 = findSession(get().plan, id);
   if (!f0) return;
-  const before = { done: !!f0.session.done, skipped: !!f0.session.skipped };
+  const before = { done: !!f0.session.done, skipped: f0.session.skipped || false, partial: !!f0.session.partial };
+  if (patch.done) patch = { ...patch, partial: false };
   justTicked = patch.done ? id : null;
   update(() => Object.assign(f0.session, patch));
   haptic(patch.done ? 'success' : 'light');
@@ -130,7 +131,7 @@ export function openSession(id) {
         se.noRun ? null : stageBar(se),
         se.noRun ? null : h('ul', { class: 'parts' }, ...se.parts.map(p => { const [l, r] = partText(p, st); return h('li', {}, h('span', {}, l), h('span', {}, r)); })),
         info.feel ? h('div', { class: 'why' }, info.feel) : null),
-      se.type === 'strength' ? strengthBlock(se, st) : null,
+      se.type === 'strength' ? strengthBlock(se, st, () => s.close()) : null,
       se.note ? section('From your plan', h('div', { class: 'card' }, h('p', { style: { margin: 0 } }, se.note))) : null,
       se.why ? section('Why this length', h('div', { class: 'card' }, h('p', { style: { margin: 0 } }, se.why))) : null,
       section('Why it is in your plan', h('div', { class: 'card' },
@@ -451,7 +452,7 @@ export function logRunSheet(pre = {}) {
           else { run = { id: uuid(), source: 'manual', start: `${f.date}T12:00:00`, samples: [], splits: [], sessionId: null, ...data }; x.runs.push(run); x.runs.sort((a, b) => (b.start || b.date).localeCompare(a.start || a.date)); }
           // link to the chosen planned session
           for (const w of x.plan?.weeks || []) for (const se of w.sessions) if (se.runId === run.id && se.id !== f.sessionId) { se.runId = null; se.done = false; }
-          if (f.sessionId) { const fs = findSession(x.plan, f.sessionId); if (fs) { const ok = completes(run, fs.session); fs.session.done = ok; fs.session.partial = !ok; fs.session.runId = run.id; run.sessionId = fs.session.id; } }
+          if (f.sessionId) { const fs = findSession(x.plan, f.sessionId); if (fs) { const ok = completes(run, fs.session); fs.session.done = ok || !!fs.session.done; fs.session.partial = !fs.session.done; fs.session.runId = run.id; run.sessionId = fs.session.id; } }
           else run.sessionId = null;
           msg = afterNewRun(x, run);
         });
