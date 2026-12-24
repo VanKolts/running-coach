@@ -25,7 +25,7 @@ final class SchemeHandler: NSObject, WKURLSchemeHandler {
         "style-src 'self' 'unsafe-inline'",
         "img-src 'self' data: blob:",
         "font-src 'self'",
-        "connect-src 'self' https://generativelanguage.googleapis.com",
+        "connect-src 'self' https://generativelanguage.googleapis.com https://api.open-meteo.com",
         "media-src 'none'",
         "object-src 'none'",
         "frame-src 'none'",

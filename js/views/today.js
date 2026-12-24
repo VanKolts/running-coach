@@ -12,6 +12,7 @@ import { ttSheet } from './plan.js';
 import { trackRing, kindOf, stageBar } from './widgets.js';
 import { rateRow, rateSheet, unrated } from './effort.js';
 import { startWorkout } from './workout.js';
+import { forecast, runWindow, advice } from '../weather.js';
 import { ymd, fmtDate, addDays, daysBetween, DAY_NAMES, fmtTime, parseYmd, mondayOf } from '../util.js';
 
 export function maybeOnboard() { if (!get().profile) startOnboarding(); }
@@ -71,6 +72,7 @@ export function render(root) {
   if (need) root.append(section('', list(need)));
 
   showNewRun(st);
+  fillWear(root);
 
   // 4. The next few days.
   const upcoming = allSessions(st.plan).filter(s => s.date > today && !s.noRun).slice(0, 3);
@@ -159,6 +161,25 @@ export function weekReview(st, today) {
     h('div', { class: 'rv-top' }, h('div', {}, h('div', { class: 'kicker' }, 'Last week'), h('b', {}, `${fmtDate(lastMon)} – ${fmtDate(sun)}`)), sk.weeks ? streakBadge(sk) : null),
     h('ul', { class: 'rv-lines' }, ...lines.map(l => h('li', {}, l))),
     h('button', { class: 'btn plain small', type: 'button', onclick: () => update(x => { x.ui = { ...(x.ui || {}), reviewDone: mon }; }) }, 'Got it'));
+}
+
+// What to wear: filled in once the forecast arrives (cached for an hour). Quietly
+// absent offline or if the forecast can't be read.
+function fillWear(root) {
+  const slots = [...root.querySelectorAll('.wear[data-date]')];
+  if (!slots.length || get().prefs?.weather === false) return;
+  forecast().then(data => {
+    for (const el of slots) {
+      const w = runWindow(data, el.dataset.date);
+      if (!w) continue;
+      const a = advice(w.hrs, el.dataset.type);
+      el.replaceChildren(
+        h('div', { class: 'wear-top' }, icon(a.icon), h('b', {}, `${a.temp}°`), h('span', {}, `feels ${a.feels}° · ${a.rain}% rain · wind ${a.wind} km/h`)),
+        h('div', { class: 'wear-what' }, a.wear),
+        ...(a.note ? [h('div', { class: 'wear-note' }, a.note)] : []));
+      el.classList.add('on');
+    }
+  }, () => {});
 }
 
 // A run the app hasn't shown yet opens its summary once, the first time the app opens after it.

@@ -6,7 +6,7 @@ const CACHE = 'run-coach-v8';
 const SHELL = ['./', './index.html', './css/app.css', './manifest.webmanifest', './icons/icon.svg', './icons/icon-180.png',
   './js/app.js', './js/ai.js', './js/analysis.js', './js/importers.js', './js/learn.js', './js/plan.js', './js/rulebook.js',
   './js/science.js', './js/store.js', './js/ui.js', './js/util.js', './js/theme.js', './js/native.js', './js/fromhealth.js',
-  './js/customplan.js', './js/timetrials.js', './js/effort.js', './js/export.js', './js/exercises.js', './js/views/effort.js', './js/views/workout.js', './js/boot.js',
+  './js/customplan.js', './js/timetrials.js', './js/effort.js', './js/export.js', './js/weather.js', './js/exercises.js', './js/views/effort.js', './js/views/workout.js', './js/boot.js',
   './js/views/coach.js', './js/views/common.js', './js/views/learn.js', './js/views/log.js', './js/views/onboarding.js',
   './js/views/plan.js', './js/views/progress.js', './js/views/settings.js', './js/views/today.js', './js/views/widgets.js'];
 

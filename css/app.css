@@ -1036,3 +1036,12 @@ html { touch-action: manipulation; }
 .ex-row + .ex-row { border-top: 0.5px solid var(--sep); }
 .ex-row .main { flex: 1; min-width: 0; } .ex-row .val { color: var(--muted); font-family: var(--num); }
 .ex-guide { padding: 0 16px 12px; font-size: 15px; } .ex-guide ol, .ex-guide ul { padding-left: 20px; margin: 6px 0; } .ex-guide li { margin: 3px 0; }
+
+/* What to wear, on the session card */
+.wear:empty { display: none; }
+.wear.on { margin: 12px 0 2px; padding: 10px 12px; border-radius: 12px; background: rgba(255, 255, 255, .1); animation: fade-in .4s var(--ease); }
+.wear-top { display: flex; align-items: center; gap: 6px; font-size: 13px; opacity: .85; }
+.wear-top b { font-size: 15px; font-family: var(--num); opacity: 1; } .wear-top svg, .wear-top .sf { width: 18px; height: 18px; }
+.wear-what { font-weight: 600; margin-top: 4px; line-height: 1.35; }
+.wear-note { font-size: 13px; opacity: .85; margin-top: 2px; }
+@keyframes fade-in { from { opacity: 0; } }

@@ -61,6 +61,8 @@ const P = {
   user: '<circle cx="12" cy="8.5" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/>',
   map: '<path d="M9 4L3.5 6v14L9 18l6 2 5.5-2V4L15 6z"/><path d="M9 4v14M15 6v14"/>',
   cloud: '<path d="M7 18h10a4 4 0 0 0 .5-8 6 6 0 0 0-11.4 1.5A3.3 3.3 0 0 0 7 18z"/>',
+  rain: '<path d="M7 15h10a4 4 0 0 0 .5-8 6 6 0 0 0-11.4 1.5A3.3 3.3 0 0 0 7 15z"/><path d="M8 18l-1 2M12 18l-1 2M16 18l-1 2"/>',
+  snow: '<path d="M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9"/>',
   timer: '<circle cx="12" cy="13.5" r="7.5"/><path d="M12 13.5V9.5M10 2.5h4"/>',
   dumbbell: '<path d="M6.5 6.5v11M3.5 9v6M17.5 6.5v11M20.5 9v6M6.5 12h11"/>',
   gauge: '<path d="M4 17a8 8 0 1 1 16 0"/><path d="M12 17l4-5"/>',
@@ -82,7 +84,7 @@ const SF = {
   import: 'square.and.arrow.down', book: 'book.fill', send: 'paperplane.fill', copy: 'printer.fill', heart: 'heart.fill',
   dot: 'circle.fill', ring: 'circle', minus: 'minus', sync: 'arrow.triangle.2.circlepath', expand: 'arrow.up.left.and.arrow.down.right',
   run: 'figure.run', flame: 'flame.fill', trophy: 'trophy.fill', moon: 'moon.zzz.fill', bolt: 'bolt.heart.fill', close: 'xmark.circle.fill',
-  more: 'ellipsis', user: 'person.crop.circle.fill', map: 'map.fill', cloud: 'cloud.sun.fill', timer: 'timer', dumbbell: 'dumbbell.fill',
+  more: 'ellipsis', user: 'person.crop.circle.fill', map: 'map.fill', cloud: 'cloud.sun.fill', rain: 'cloud.rain.fill', snow: 'snowflake', timer: 'timer', dumbbell: 'dumbbell.fill',
   gauge: 'gauge.with.dots.needle.67percent', doc: 'doc.text.fill', info: 'info.circle', play: 'play.fill', pause: 'pause.fill',
   bell: 'bell.fill', pin: 'mappin.and.ellipse', shoe: 'shoeprints.fill', star: 'star.fill',
 };

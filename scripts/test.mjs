@@ -640,6 +640,18 @@ test('a run only ticks a session when it did most of it', () => {
   eq(P.completes({ duration: 25 * 60, distance: 5010 }, plan.weeks[0].sessions[3]), true); // the 5K test, effort only
 });
 
+test('what to wear follows the feels-like temperature, rain and wind', async () => {
+  const W = await import('../js/weather.js');
+  const hr = (feels, rain = 0, wind = 5, temp = feels) => [{ t: '2026-12-24T08:00', temp, feels, rain, wind }];
+  eq(/T-shirt/.test(W.advice(hr(10)).wear), true);         // +10 → 20: T-shirt and shorts
+  eq(/gloves and a hat/.test(W.advice(hr(-9)).wear), true);
+  eq(/rain jacket/.test(W.advice(hr(2, 80)).wear), true);
+  eq(/ice/.test(W.advice(hr(-1)).note), true);
+  eq(W.advice(hr(4)).wear.startsWith('Long-sleeve top,'), true);    // 4 + 10 = 14: long sleeves
+  eq(W.advice(hr(4), 'intervals').wear.startsWith('T-shirt'), true); // 4 + 12 = 16: hard work warms you more
+
+});
+
 // ---------- run ----------
 let pass = 0, fail = 0;
 const failures = [];
