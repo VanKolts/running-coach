@@ -21,13 +21,13 @@ function depth(track, items) {
     raf = 0;
     const r = track.getBoundingClientRect();
     if (!r.width) return;
-    for (const it of items) {
-      const b = it.getBoundingClientRect();
-      const off = (b.left + b.width / 2 - (r.left + r.width / 2)) / r.width; // -1 … 1
-      const a = Math.min(1, Math.abs(off));
+    // Read every position first, then write: mixing the two forces a layout per card.
+    const offs = items.map(it => { const b = it.getBoundingClientRect(); return (b.left + b.width / 2 - (r.left + r.width / 2)) / r.width; }); // -1 … 1
+    items.forEach((it, i) => {
+      const off = offs[i], a = Math.min(1, Math.abs(off));
       it.style.transform = `perspective(700px) rotateY(${(-off * 10).toFixed(2)}deg) scale(${(1 - a * 0.07).toFixed(3)})`;
       it.style.opacity = String(1 - a * 0.35);
-    }
+    });
   };
   track.addEventListener('scroll', () => { if (!raf) raf = requestAnimationFrame(paint); }, { passive: true });
   let tries = 0;
@@ -53,7 +53,8 @@ export function scroller(items, { label, cls = '', dots = true, startEnd = false
     track.classList.toggle('at-start', track.scrollLeft < 4);
     track.classList.toggle('at-end', track.scrollLeft > max - 4);
   };
-  track.addEventListener('scroll', mark, { passive: true });
+  let markRaf = 0;
+  track.addEventListener('scroll', () => { if (!markRaf) markRaf = requestAnimationFrame(() => { markRaf = 0; mark(); }); }, { passive: true });
   depth(track, items);
   requestAnimationFrame(() => { if (startEnd) track.scrollLeft = track.scrollWidth; mark(); });
   return h('div', { class: 'scroller-wrap' }, track, bar);

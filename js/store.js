@@ -118,10 +118,20 @@ if (NATIVE) {
   addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && nativeTimer) saveNative(); });
 }
 
+// Writing everything is the heaviest thing the app does (megabytes of runs), so on the phone
+// it waits until no animation is playing, up to 1.5 s; going to the background writes at once.
+const animating = () => document.getAnimations?.().some(a => a.playState === 'running' && a.effect?.getComputedTiming?.().iterations !== Infinity);
+function scheduleNative(delay, waited = 0) {
+  clearTimeout(nativeTimer);
+  nativeTimer = setTimeout(() => {
+    if (waited < 1500 && animating()) { scheduleNative(300, waited + 300); return; }
+    saveNative();
+  }, delay);
+}
+
 export function save() {
   if (NATIVE) {
-    clearTimeout(nativeTimer);
-    nativeTimer = setTimeout(saveNative, 250);
+    scheduleNative(600);
     for (const fn of listeners) fn(state);
     return;
   }

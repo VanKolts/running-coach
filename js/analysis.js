@@ -377,7 +377,11 @@ export function weekStreak(st, today = ymd()) {
   const thisMon = mondayOf(today);
   const first = st.runs.reduce((a, r) => (!a || r.date < a ? r.date : a), null);
   if (!first) return { weeks: 0, best: 0, thisWeek: false };
-  const planWeek = m => (st.plan?.weeks || []).find(w => w.monday === m);
+  const planBy = new Map((st.plan?.weeks || []).map(w => [w.monday, w]));
+  const planWeek = m => planBy.get(m);
+  // Runs counted per week once (this used to scan every run for every week).
+  const perWeek = new Map();
+  for (const r of st.runs) { const k = mondayOf(r.date); perWeek.set(k, (perWeek.get(k) || 0) + 1); }
   // An open niggle freezes at most 3 weeks: one forgotten in the list mustn't pause the streak for ever.
   const frozen = m => st.niggles.some(n => n.date <= addDays(m, 6) && (n.resolved ? n.resolved >= m : m <= addDays(n.date, 21))) ||
     (planWeek(m)?.sessions || []).some(s => s.skipped === 'ill');
@@ -385,7 +389,7 @@ export function weekStreak(st, today = ymd()) {
     const w = planWeek(m);
     const runs = w ? w.sessions.filter(s => !s.noRun) : [];
     if (runs.length) return runs.filter(s => s.done).length >= Math.ceil(runs.length * 0.8);
-    return st.runs.filter(r => r.date >= m && r.date <= addDays(m, 6)).length >= 2;
+    return (perWeek.get(m) || 0) >= 2;
   };
   // Walk back from last week; then add this week if it's already earned.
   let run = 0, best = 0, cur = null;

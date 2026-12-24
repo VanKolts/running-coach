@@ -4,7 +4,7 @@
 
 import { hrZones, zoneSeconds, decoupling, efficiencyFactor, riegel } from './science.js';
 import { runEffort, estimateRpe } from './effort.js';
-import { daysBetween, mean, median, ymd, addDays, mondayOf } from './util.js';
+import { daysBetween, dayNum, mean, median, ymd, addDays, mondayOf } from './util.js';
 
 // ---- best efforts found inside any run ----
 export const BEST_DISTANCES = [[1000, '1 km'], [1609, 'Mile'], [5000, '5K'], [10000, '10K'], [21097.5, 'Half']];
@@ -59,14 +59,21 @@ export function driftTrend(runs) {
 // its heart rate: rating minus the HR estimate (negative = felt easy). For each factor,
 // the difference between runs with and without it. Needs about 12 rated runs.
 export function predictors(st) {
+  // Look-ups built once (this used to scan every reading and every run for each run).
+  const sleepBy = new Map(), rhrBy = new Map(), rhrDays = [];
+  for (const m of st.metrics) {
+    if (m.kind === 'sleep' && !sleepBy.has(m.date)) sleepBy.set(m.date, m.value);
+    else if (m.kind === 'rhr') { if (!rhrBy.has(m.date)) rhrBy.set(m.date, m.value); rhrDays.push([dayNum(m.date), m.value]); }
+  }
+  const dates = [...new Set(st.runs.map(x => x.date))].sort();
   const rows = st.runs.filter(r => r.rpe).map(r => {
     const est = estimateRpe(r, st.profile);
     if (est == null) return null;
-    const sleep = st.metrics.find(m => m.kind === 'sleep' && m.date === r.date)?.value;
-    const rhrs = st.metrics.filter(m => m.kind === 'rhr');
-    const rhr = rhrs.find(m => m.date === r.date)?.value;
-    const base = mean(rhrs.filter(m => daysBetween(m.date, r.date) > 3 && daysBetween(m.date, r.date) <= 35).map(m => m.value));
-    const prev = st.runs.filter(x => x.date < r.date).sort((a, b) => b.date.localeCompare(a.date))[0];
+    const sleep = sleepBy.get(r.date);
+    const rhr = rhrBy.get(r.date);
+    const d = dayNum(r.date);
+    const base = mean(rhrDays.filter(([k]) => d - k > 3 && d - k <= 35).map(x => x[1]));
+    const di = dates.indexOf(r.date), prev = di > 0 ? { date: dates[di - 1] } : null;
     const hour = r.start ? new Date(r.start).getHours() : null;
     return { score: r.rpe - est, sleep, rhrUp: rhr != null && base ? rhr - base : null, rest: prev ? daysBetween(prev.date, r.date) : null, hour, temp: r.temp ?? null };
   }).filter(Boolean);
@@ -207,9 +214,19 @@ export function trendHeadline(series, unit, today = ymd(), dp = 0) {
 }
 /** A personal normal band: 10th to 90th percentile of the 28 days before each point. */
 export function normalBand(series) {
-  return series.map(m => {
-    const w = series.filter(q => daysBetween(q.date, m.date) > 0 && daysBetween(q.date, m.date) <= 28).map(q => q.value).sort((a, b) => a - b);
-    if (w.length < 7) return null;
-    return { date: m.date, lo: w[Math.floor(w.length * 0.1)], hi: w[Math.min(w.length - 1, Math.floor(w.length * 0.9))] };
-  }).filter(Boolean);
+  // Each day's usual range: the 10th to 90th percentile of the 28 days before it. A sliding
+  // window over the sorted series (it used to compare every day with every other day).
+  const s = [...series].sort((a, b) => a.date.localeCompare(b.date)), day = s.map(m => dayNum(m.date));
+  const out = [];
+  let lo = 0, hi = 0;
+  for (let i = 0; i < s.length; i++) {
+    while (lo < i && day[i] - day[lo] > 28) lo++;
+    while (hi < s.length && day[hi] < day[i]) hi++;
+    if (hi - lo < 7) continue;
+    const w = [];
+    for (let j = lo; j < hi; j++) w.push(s[j].value);
+    w.sort((a, b) => a - b);
+    out.push({ date: s[i].date, lo: w[Math.floor(w.length * 0.1)], hi: w[Math.min(w.length - 1, Math.floor(w.length * 0.9))] });
+  }
+  return out;
 }

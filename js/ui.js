@@ -444,15 +444,23 @@ export function lineChart(series, { height = 170, xFmt = String, yFmt = String, 
   const svg = s('svg', { viewBox: `0 0 ${W} ${H}`, class: 'chart', role: 'img', 'aria-label': label || 'line chart' });
   // Grid lines on round values (1-2-5 steps, or the steps given), not on arbitrary quarters.
   const steps = yNice || [1, 2, 5].flatMap(m => [-2, -1, 0, 1, 2, 3, 4].map(e => m * 10 ** e)).sort((a, b) => a - b);
-  const step = steps.find(st => (y1 - y0) / st <= 4.5) || (y1 - y0) / 3;
-  for (let v = Math.ceil(y0 / step - 1e-9) * step; v <= y1 + 1e-9; v += step) {
+  // A step whose labels all read differently once formatted (0.5 bpm steps showed "64, 64, 63").
+  const ticksFor = st => { const out = []; for (let v = Math.ceil(y0 / st - 1e-9) * st; v <= y1 + 1e-9; v += st) out.push(v); return out; };
+  const distinct = vs => new Set(vs.map(v => yFmt(v))).size === vs.length;
+  let step = steps.find(st => (y1 - y0) / st <= 4.5) || (y1 - y0) / 3;
+  for (const st of steps.filter(x => x > step)) { if (distinct(ticksFor(step))) break; step = st; }
+  for (const v of ticksFor(step)) {
     const y = Y(v);
     svg.append(s('line', { x1: L, x2: W - R, y1: y, y2: y, stroke: 'var(--sep)', 'stroke-width': 0.6 }));
     const t = s('text', { x: L - 4, y: y + 3.5, 'text-anchor': 'end' }); t.textContent = yFmt(v); svg.append(t);
   }
+  // x labels, skipping any that would repeat the one before (a few days of data gave "21 Dec, 21 Dec").
+  let lastX = null;
   for (let i = 0; i <= xTicks; i++) {
-    const v = x0 + (x1 - x0) * i / xTicks;
-    const t = s('text', { x: X(v), y: H - 6, 'text-anchor': i === 0 ? 'start' : i === xTicks ? 'end' : 'middle' }); t.textContent = xFmt(v); svg.append(t);
+    const v = x0 + (x1 - x0) * i / xTicks, txt = xFmt(v);
+    if (txt === lastX) continue;
+    lastX = txt;
+    const t = s('text', { x: X(v), y: H - 6, 'text-anchor': i === 0 ? 'start' : i === xTicks ? 'end' : 'middle' }); t.textContent = txt; svg.append(t);
   }
   for (const se of series) {
     if (se.band?.length) {

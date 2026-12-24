@@ -19,8 +19,22 @@ export function addDays(s, n) {
   return ymd(d);
 }
 
+// Day number of a YYYY-MM-DD date (days since 1970, in UTC so clock changes don't matter).
+// Called in tight loops over years of runs and health readings, so results are cached.
+const DAY_CACHE = new Map();
+export function dayNum(s) {
+  let n = DAY_CACHE.get(s);
+  if (n === undefined) {
+    const [y, m, d] = s.split('-').map(Number);
+    n = Math.round(Date.UTC(y, m - 1, d) / 86400000);
+    if (DAY_CACHE.size > 20000) DAY_CACHE.clear();
+    DAY_CACHE.set(s, n);
+  }
+  return n;
+}
+
 export function daysBetween(a, b) {
-  return Math.round((parseYmd(b) - parseYmd(a)) / 86400000);
+  return dayNum(b) - dayNum(a);
 }
 
 // Monday of the week containing date s.
