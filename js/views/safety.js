@@ -12,7 +12,7 @@ import { ymd, fmtDate, addDays, daysBetween, mondayOf, DAY_NAMES, uuid } from '.
 const card = (tone, ic, title, meta, onclick) => list(row({ left: tile(ic, tone), title, meta, onclick }));
 
 /** The safety cards for Today, most urgent first; bone pain always shows. */
-export function safetyCards(st, today = ymd()) {
+export function safetyCards(st, today = ymd(), { all = false } = {}) {
   const out = [];
   if (isOn('bone')) for (const n of boneFlags(st, today)) out.push({ p: 100, el: card('red', 'x', `Stop running: ${n.where}`, `Bone pain in one spot for ${daysBetween(n.date, today)} days${n.worse ? ', worse when running' : ''}. See a GP or physio before your next run.`, () => boneSheet(n.id)) });
   if (isOn('ladder')) { const l = returnLadder(st, today); if (l && st.plan) out.push({ p: 60, el: card('blue', 'sync', `${l.away} days away: ${l.title.toLowerCase()}`, `${l.text}${l.weekKm ? ` Aim for no more than ${l.cap.toFixed(0)} km in your first week back (three quarters of the ${l.weekKm.toFixed(0)} km you did before).` : ''}`) }); }
@@ -28,6 +28,7 @@ export function safetyCards(st, today = ymd()) {
   if (isOn('vitd') && vitDSeason(today) && st.ui?.vitD !== mondayOf(today)) out.push({ p: 5, el: card('orange', 'today', 'Vitamin D: 10 µg a day until early March', 'NHS advice for everyone in the UK in autumn and winter. Tap to hide for this week.', () => update(x => { x.ui = { ...(x.ui || {}), vitD: mondayOf(today) }; })) });
   out.sort((a, b) => b.p - a.p);
   // Bone pain always shows; otherwise at most two cards, so Today stays calm.
+  if (all) return out.map(x => ({ el: x.el, must: x.p >= 100 }));
   const must = out.filter(x => x.p >= 100), rest = out.filter(x => x.p < 100).slice(0, Math.max(0, 2 - must.length));
   return [...must, ...rest].map(x => x.el);
 }

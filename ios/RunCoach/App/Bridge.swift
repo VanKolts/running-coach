@@ -115,6 +115,11 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
             else { controller?.setTab(tab, hidden: nil) }
             return true
 
+        case "ui.badge":
+            // A small dot on a tab when something new waits there (Progress: last week, last month).
+            controller?.tabs?.setBadge(d["tab"] as? String ?? "", on: d["on"] as? Bool ?? false)
+            return true
+
         case "print":
             guard let controller else { throw BridgeError("Not ready") }
             return await controller.printPage(title: d["title"] as? String ?? "Run Coach")

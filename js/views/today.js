@@ -5,7 +5,7 @@ import { sessionsOn, weekOf, allSessions, GOALS, SESSION_INFO, rebuildFrom, phas
 import { readiness, hrZones } from '../science.js';
 import { zoneCheck, easyTooHard, runCountAdvice, weekStreak, highlights } from '../analysis.js';
 import { weeklyEffort } from '../effort.js';
-import { illSheet, openSession, openRun, partText, logRunSheet, checkinSheet, importSheet, isHard, downloadBackup, markSession, justTicked, watchTicks } from './common.js';
+import { illSheet, openSession, openRun, partText, logRunSheet, checkinSheet, importSheet, isHard, downloadBackup, markSession, justTicked, watchTicks, syncHealth } from './common.js';
 import { native, call } from '../native.js';
 import { startOnboarding } from './onboarding.js';
 import { ttSheet } from './plan.js';
@@ -25,7 +25,7 @@ import { postcardSection, onThisDay, todaysArm } from './lab.js';
 import { toneLine, whyBtn, sharePlan } from './extras.js';
 import { lighterSheet, lightWord } from './lighter.js';
 import { readinessSplit } from '../guards.js';
-import { roll } from '../motion.js';
+import { roll, fold } from '../motion.js';
 import { reviewCard, toReview } from './postrun.js';
 // Each run's numbers roll in once, the first time they show, not on every redraw.
 const rolled = new Set();
@@ -42,7 +42,8 @@ export function render(root) {
   const g = st.goal, G = g && GOALS[g.type];
   const countdown = G?.race && g.date && g.date >= today ? ` · ${G.label.replace(/^Solo /, '').replace(/ marathon$/i, '')} in ${daysBetween(today, g.date)} days` : '';
   root.append(h('div', { class: 'nav' },
-    h('div', {}, h('h1', {}, 'Today'), h('div', { class: 'sub' }, `${DAY_NAMES[d.getDay()]} ${fmtDate(today)}${countdown}`))));
+    h('div', {}, h('h1', {}, 'Today'), h('div', { class: 'sub' }, `${DAY_NAMES[d.getDay()]} ${fmtDate(today)}${countdown}`)),
+    st.profile ? h('div', { class: 'nav-actions' }, h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Add: a run, an import or another sport', onclick: () => addSheet(st, today) }, icon('plus'))) : null));
 
   // Just ran: the post-run review comes first.
   const prc = st.profile ? reviewCard(st) : null;
@@ -75,21 +76,25 @@ export function render(root) {
   }
   for (const s of todays) root.append(sessionHero(st, s, today, rd));
 
-  // Monday to Wednesday: a short look back at last week, until dismissed.
-  const rv = weekReview(st, today);
-  if (rv) root.append(rv);
-  // First days of a month: last month's recap, one tap away.
-  const prevYm = (() => { const d = parseYmd(today.slice(0, 8) + '01'); d.setMonth(d.getMonth() - 1); return ymd(d).slice(0, 7); })();
-  if (+today.slice(8) <= 4 && st.ui?.recapDone !== prevYm && st.runs.some(r => r.date.slice(0, 7) === prevYm)) {
-    root.append(h('div', { class: 'list', style: { marginBottom: '12px' } }, row({ left: tile('star', 'orange'), title: `Your ${parseYmd(prevYm + '-01').toLocaleDateString('en-GB', { month: 'long' })} in running`, meta: 'The month in numbers', onclick: () => { update(x => { x.ui = { ...(x.ui || {}), recapDone: prevYm }; }); recapSheet(prevYm); } })));
-  }
+  // Last week's look back and the month recap now live in Progress → Journey.
 
   // The last two weeks before the race, and a few days after: the race pack.
   const rd2 = g?.date && G?.race ? daysBetween(today, g.date) : null;
   if (isOn('race') && rd2 != null && rd2 <= 14 && rd2 >= -3) root.append(section('', list(row({ left: tile('trophy', 'red'), title: rd2 > 0 ? `Race in ${rd2} day${rd2 === 1 ? '' : 's'}: your race pack` : rd2 === 0 ? 'Race day: your pacing card' : 'How did the race go?', meta: rd2 >= 0 ? 'Taper, checklist, pacing and a card for family' : 'A short debrief, and what next', onclick: racePackSheet }))));
 
   // Safety first: bone pain always, then at most two other cards.
-  for (const c of safetyCards(st, today)) root.append(section('', c));
+  const cards = safetyCards(st, today, { all: true });
+  const shown = [...cards.filter(c => c.must), ...cards.filter(c => !c.must).slice(0, 1)];
+  const extra = cards.filter(c => !shown.includes(c));
+  for (const c of shown) root.append(section('', c.el));
+  if (extra.length) {
+    const more = h('div', { class: 'more-cards', hidden: true }, ...extra.map(c => section('', c.el)));
+    const btn = h('button', { class: 'more-cards-btn', type: 'button', 'aria-expanded': 'false', onclick: () => {
+      const on = btn.getAttribute('aria-expanded') !== 'true';
+      btn.setAttribute('aria-expanded', String(on)); btn.firstChild.textContent = on ? 'Show less' : `${extra.length} more for today`; fold(more, on);
+    } }, h('span', {}, `${extra.length} more for today`), icon('chev', 'chev'));
+    root.append(btn, more);
+  }
 
   // 2. The week, with the streak.
   const wk = weekOf(st.plan, today);
@@ -102,24 +107,16 @@ export function render(root) {
   showNewRun(st);
   fillWear(root);
 
-  // 4. The next few days.
-  const upcoming = allSessions(st.plan).filter(s => s.date > today && !s.noRun).slice(0, 3);
-  if (upcoming.length) root.append(section('Coming up', list(...upcoming.map(s => {
-    const n = daysBetween(today, s.date), k = kindOf(s);
-    const [ic, tone] = { easy: ['run', 'green'], long: ['run', 'blue'], quality: ['bolt', 'orange'], test: ['trophy', 'orange'], race: ['trophy', 'red'] }[k] || ['run', 'green'];
-    return row({ left: tile(ic, tone), title: s.title, meta: n === 1 ? 'Tomorrow' : fmtDate(s.date, { day: true }), val: s.type === 'race' ? 'Race' : /\d\s*min/.test(s.title) ? null : `${Math.round(s.mins)} min`, onclick: () => openSession(s.id) });
-  }))));
+  // Coming up lives in Plan; adding a run is the + at the top; the Health sync time is in You.
+}
 
-  if (native) {
-    const last = st.sync?.health;
-    root.append(h('div', { class: 'sync-line small muted' },
-      last ? `Apple Health read ${daysBetween(last.slice(0, 10), today) === 0 ? 'at' : fmtDate(last.slice(0, 10), { day: true }) + ','} ${new Date(last).toTimeString().slice(0, 5)} · pull down to refresh` : 'Runs come from Apple Health.',
-      watchTicks(st) ? null : h('button', { class: 'btn plain', type: 'button', onclick: () => logRunSheet({ date: today }) }, 'Add a run by hand'),
-      isOn('cross') ? h('button', { class: 'btn plain', type: 'button', onclick: crossSheet }, 'Other sport') : null));
-  } else root.append(section('', h('div', { class: 'btn-row equal' },
-    h('button', { class: 'btn secondary', type: 'button', onclick: () => logRunSheet({ date: today }) }, icon('plus'), 'Log a run'),
-    h('button', { class: 'btn secondary', type: 'button', onclick: importSheet }, icon('import'), 'Import'),
-    isOn('cross') ? h('button', { class: 'btn secondary', type: 'button', onclick: crossSheet }, icon('plus'), 'Other sport') : null)));
+/** The + at the top of Today: everything you can add. */
+function addSheet(st, today) {
+  sheet('Add', s => list(
+    native ? row({ left: tile('sync', 'blue'), title: 'Read Apple Health now', meta: st.sync?.health ? `Last read ${fmtDate(st.sync.health.slice(0, 10), { day: true })} at ${new Date(st.sync.health).toTimeString().slice(0, 5)}` : 'Runs, heart rate and sleep', onclick: () => { s.close(); syncHealth(); } }) : null,
+    row({ left: tile('run', 'green'), title: native ? 'Add a run by hand' : 'Log a run', meta: native ? 'A run without the Watch, like a treadmill' : 'Distance, time and how it felt', onclick: () => { s.close(); logRunSheet({ date: today }); } }),
+    native ? null : row({ left: tile('import', 'teal'), title: 'Import', meta: 'Apple Health export, GPX files or a backup', onclick: () => { s.close(); importSheet(); } }),
+    isOn('cross') ? row({ left: tile('bolt', 'orange'), title: 'Other sport', meta: 'PE, football, cycling: it counts for your effort', onclick: () => { s.close(); crossSheet(); } }) : null));
 }
 
 // Readiness as one line of advice on the session itself.
@@ -173,21 +170,36 @@ function sessionHero(st, s, today, rd) {
     !s.noRun && !s.done && isHard(s) && cueFor(st) ? h('div', { class: 'why small-why cue-line' }, icon('pin'), ` ${cueFor(st).name}: ${cueFor(st).cue}`) : null,
     !s.noRun && !s.done ? h('div', { class: 'wear', 'data-date': s.date, 'data-type': s.type }) : null,
     !s.noRun && !s.done && !s.skipped ? readyLine(st, rd, today, { hard: isHard(s) }) : null,
-    h('div', { class: 'actions' },
-      !native && !s.done && !s.noRun ? h('button', { class: 'btn', type: 'button', onclick: () => logRunSheet({ date: today, sessionId: s.id, kind: s.type === 'tt' ? 'time trial' : s.type === 'race' ? 'race' : 'run' }) }, 'Log run') : null,
-      isOn('lighter') && !s.noRun && !s.done && !s.skipped && s.type !== 'strength' ? h('button', { class: 'btn secondary', type: 'button', onclick: () => lighterSheet(s.id) }, icon('moon'), s.light ? 'Lighter' : s.partial ? 'Count as lighter' : 'Make lighter') : null,
-      isOn('share') && !s.noRun && !s.done && s.type !== 'strength' && s.date === today ? h('button', { class: 'btn secondary', type: 'button', onclick: () => sharePlan(s, st) }, icon('share'), 'Share') : null,
-      s.type === 'strength' && !s.done ? h('button', { class: 'btn', type: 'button', onclick: () => startWorkout(s, { onFinish: r => markSession(s.id, { done: true, skipped: false, log: r }) }) }, icon('play'), 'Start') : null,
-      !s.done && (s.noRun || !auto) ? h('button', { class: 'btn secondary', type: 'button', onclick: () => markSession(s.id, { done: true, skipped: false }) }, icon('check'), 'Done') : null,
-      run ? h('button', { class: 'btn secondary', type: 'button', onclick: () => openRun(run.id) }, 'Run summary') : null,
-      h('button', { class: 'btn ' + (run ? 'plain' : 'secondary'), type: 'button', onclick: () => openSession(s.id) }, 'Details')),
-    auto && !s.done && !s.noRun ? h('div', { class: 'hero-foot' }, icon('run'), 'On your Watch: Workout app → this session. It ticks off when you finish.') : null);
+    heroActions(st, s, run, auto, today));
+}
+
+// One main button; everything else in the ⋯ sheet.
+function heroActions(st, s, run, auto, today) {
+  const kind = s.type === 'tt' ? 'time trial' : s.type === 'race' ? 'race' : 'run';
+  const all = [
+    s.type === 'strength' && !s.done ? ['Start', 'play', () => startWorkout(s, { onFinish: r => markSession(s.id, { done: true, skipped: false, log: r }) })] : null,
+    !native && !s.done && !s.noRun ? ['Log run', 'plus', () => logRunSheet({ date: today, sessionId: s.id, kind })] : null,
+    !s.done && (s.noRun || !auto) ? ['Done', 'check', () => markSession(s.id, { done: true, skipped: false })] : null,
+    run ? ['Run summary', 'run', () => openRun(run.id)] : null,
+    isOn('lighter') && !s.noRun && !s.done && !s.skipped && s.type !== 'strength' ? [s.light ? 'Lighter run' : s.partial ? 'Count as lighter' : 'Make lighter', 'moon', () => lighterSheet(s.id)] : null,
+    isOn('share') && !s.noRun && !s.done && s.type !== 'strength' && s.date === today ? ['Share', 'share', () => sharePlan(s, st)] : null,
+    native && !s.done && !s.noRun ? ['Add a run by hand', 'plus', () => logRunSheet({ date: today, sessionId: s.id, kind })] : null,
+    ['Details', 'info', () => openSession(s.id)],
+  ].filter(Boolean);
+  // A partly done run's main job is to count it; otherwise the first that applies.
+  const main = (s.partial && all.find(a => a[0] === 'Count as lighter')) || all[0];
+  const rest = all.filter(a => a !== main);
+  return h('div', { class: 'actions hero-actions' },
+    h('button', { class: 'btn', type: 'button', onclick: main[2] }, icon(main[1]), main[0]),
+    rest.length ? h('button', { class: 'btn secondary icon-only', type: 'button', 'aria-label': 'More for this session', onclick: () => sheet(s.title, sh => h('div', {},
+      list(...rest.map(([label, ic, fn]) => row({ left: tile(ic, 'gray'), title: label, onclick: () => { sh.close(); fn(); } }))),
+      auto && !s.done && !s.noRun ? h('p', { class: 'small muted', style: { margin: '12px 4px 0' } }, 'On your Watch: Workout app → this session. It ticks off by itself when you finish.') : null)) }, icon('more')) : null);
 }
 
 // Last week in three lines: what you did against the plan, the streak, one thing worth knowing.
-export function weekReview(st, today) {
+export function weekReview(st, today, { always = false } = {}) {
   const mon = mondayOf(today);
-  if (daysBetween(mon, today) > 2 || st.ui?.reviewDone === mon) return null;
+  if (!always && (daysBetween(mon, today) > 2 || st.ui?.reviewDone === mon)) return null;
   const lastMon = addDays(mon, -7), sun = addDays(mon, -1);
   const runs = st.runs.filter(r => r.date >= lastMon && r.date <= sun);
   const planned = allSessions(st.plan).filter(s => s.date >= lastMon && s.date <= sun && !s.noRun);
@@ -226,13 +238,16 @@ function fillWear(root) {
       const sun = isOn('air') ? sunTimes(el.dataset.date) : null;
       const endH = w.from + 1.5, setH = sun ? +sun.set.slice(0, 2) + +sun.set.slice(3) / 60 : null;
       const dark = sun && (endH > setH || w.from < +sun.rise.slice(0, 2));
-      el.replaceChildren(
-        h('div', { class: 'wear-top' }, icon(a.icon), h('b', {}, `${a.temp}°`), h('span', {}, `feels ${a.feels}° · ${a.rain}% rain · wind ${a.wind} km/h`)),
-        h('div', { class: 'wear-what' }, a.wear),
+      // One line: temperature and what to wear (plus "lights" after dark). Tap for the rest.
+      const more = h('div', { class: 'wear-more', hidden: true },
+        h('div', { class: 'wear-note' }, `Feels ${a.feels}° · ${a.rain}% rain · wind ${a.wind} km/h`),
         ...(a.note ? [h('div', { class: 'wear-note' }, a.note)] : []),
         ...(ha ? [h('div', { class: 'wear-note' }, `Run by effort today: ${ha.lo}–${ha.hi} s/km slower than usual is the same work (${ha.why}).`)] : []),
         ...(sun ? [h('div', { class: 'wear-note' }, dark ? `Sunset ${sun.set}: wear lights or something bright, and stick to lit paths.` : `Light until ${sun.set}.`)] : []),
         h('div', { class: 'wear-note aq' }));
+      const line = h('button', { class: 'wear-top', type: 'button', 'aria-expanded': 'false', onclick: () => { const on = line.getAttribute('aria-expanded') !== 'true'; line.setAttribute('aria-expanded', String(on)); fold(more, on); } },
+        icon(a.icon), h('b', {}, `${a.temp}°`), h('span', { class: 'wear-what' }, a.wear + (dark ? ' · lights' : '') + (ha ? ' · hot: by effort' : '')), icon('chev', 'chev'));
+      el.replaceChildren(line, more);
       el.classList.add('on');
       if (isOn('air')) airQuality().then(aq => {
         const vals = w.hrs.map(x => aq[x.t]).filter(v => v != null);
@@ -358,4 +373,13 @@ export function addRunDaySheet() {
       update(x => { x.plan.input.runDays = [...days, d]; x.profile.runCountChanged = ymd(); x.plan = rebuildFrom(x.plan, x); if (x.prefs?.ttEvery) scheduleTimeTrials(x.plan, x.prefs.ttEvery, ymd()); });
       s.close(); toast(`Added a run on ${DAY_NAMES[d]}s`);
     } })))));
+}
+
+/** Something new waits in Progress → Journey: last week's look back (Mon–Wed) or last month's recap (first days). */
+export function journeyNews(st, today = ymd()) {
+  const mon = mondayOf(today);
+  const week = daysBetween(mon, today) <= 2 && st.ui?.reviewDone !== mon && st.runs.some(r => r.date >= addDays(mon, -7) && r.date < mon);
+  const prevYm = (() => { const d = parseYmd(today.slice(0, 8) + '01'); d.setMonth(d.getMonth() - 1); return ymd(d).slice(0, 7); })();
+  const month = +today.slice(8) <= 4 && st.ui?.recapDone !== prevYm && st.runs.some(r => r.date.slice(0, 7) === prevYm);
+  return { week, month, prevYm, any: week || month };
 }

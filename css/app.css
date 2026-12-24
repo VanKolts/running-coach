@@ -1311,3 +1311,30 @@ details.closing > summary::after { transform: rotate(45deg) translateY(-2px); }
 .dial { width: 100%; min-width: 0; max-width: 100%; contain: inline-size; overflow: hidden; }
 .rpe, .row.pick, .pr-short { min-width: 0; }
 .sheet { overflow-x: hidden; }
+
+/* ---- v0.15: calmer Today ---- */
+/* One main button and a ⋯ for the rest. */
+.hero-actions { display: flex; gap: 8px; }
+.hero-actions .btn:first-child { flex: 1; }
+.btn.icon-only { width: 48px; padding: 0; flex: none; justify-content: center; }
+.btn.icon-only svg, .btn.icon-only .sf { margin: 0; }
+/* Weather in one line; tap for the rest. */
+.wear.on { padding: 0; background: none; margin: 10px 0 0; }
+.wear-top { width: 100%; border: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; display: flex; align-items: center; gap: 8px;
+  padding: 9px 12px; border-radius: 12px; background: rgba(255, 255, 255, .1); opacity: 1; font-size: 14px; }
+.hero.rest .wear-top { background: var(--fill); }
+.wear-top .wear-what { flex: 1; min-width: 0; margin: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wear-top .chev { width: 8px; height: 13px; opacity: .6; transition: transform .5s var(--bounce); flex: none; }
+.wear-top[aria-expanded=true] .chev { transform: rotate(90deg); }
+.wear-more { padding: 6px 12px 0; }
+/* Safety: one card, the rest behind a tap. */
+.more-cards-btn { display: flex; align-items: center; gap: 6px; margin: -4px auto 12px; border: 0; background: var(--fill); color: var(--tint); font: inherit; font-size: 14px; font-weight: 600;
+  padding: 7px 14px; border-radius: 999px; cursor: pointer; }
+.more-cards-btn .chev { width: 7px; height: 12px; transition: transform .5s var(--bounce); }
+.more-cards-btn[aria-expanded=true] .chev { transform: rotate(90deg); }
+/* Something new in Journey: a dot on Progress. */
+.tab.has-dot { position: relative; }
+.tab.has-dot::after { content: ""; position: absolute; top: 6px; left: calc(50% + 10px); width: 8px; height: 8px; border-radius: 4px; background: var(--accent, #ee7448); box-shadow: 0 0 0 2px var(--card); }
+.has-dot { position: relative; }
+.seg .has-dot::after { content: ""; position: absolute; top: -2px; right: -9px; width: 6px; height: 6px; border-radius: 3px; background: var(--accent, #ee7448); }
+.nav-actions { display: flex; gap: 8px; align-items: center; }

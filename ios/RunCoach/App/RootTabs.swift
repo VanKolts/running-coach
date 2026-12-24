@@ -71,4 +71,10 @@ final class RootTabs: UITabBarController, UITabBarControllerDelegate {
         let h = (view.bounds.height - tabBar.frame.minY).rounded()
         if h > 0, !isTabBarHidden, h != lastHeight { lastHeight = h; web.setTabBarHeight(h) }
     }
+
+    func setBadge(_ id: String, on: Bool) {
+        guard let i = Self.tabs.firstIndex(where: { $0.0 == id }), let vcs = viewControllers, i < vcs.count else { return }
+        vcs[i].tabBarItem.badgeValue = on ? "" : nil
+        vcs[i].tabBarItem.badgeColor = UIColor(red: 0.93, green: 0.45, blue: 0.28, alpha: 1)
+    }
 }

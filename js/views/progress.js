@@ -15,6 +15,7 @@ import { native } from '../native.js';
 import * as runsView from './log.js';
 import { icon } from '../ui.js';
 import { swipeParts } from '../motion.js';
+import { weekReview, journeyNews } from './today.js';
 import { haptic } from '../native.js';
 import { scroller, milestones, bib, consistencyMap, trends, trendTile } from './widgets.js';
 import { ymd, fmtDate, fmtTime, fmtPace, fmtKm, mondayOf, addDays, daysBetween, parseTime, parseYmd, MONTHS, mean, uuid } from '../util.js';
@@ -48,7 +49,7 @@ export function render(root, params) {
   const hl = highlights(st);
   if (hl.length) root.append((hl.length > 1 ? (items => scroller(items, { label: 'Highlights, swipe for more', cls: 'hl-scroll' })) : (items => h('div', { class: 'highlights' }, ...items)))(hl.map(x => h('button', { class: 'hl', type: 'button', onclick: () => { segEl.querySelector(`[data-v="${x.tab}"]`)?.click(); holder.scrollIntoView?.({ behavior: 'smooth', block: 'start' }); } },
     tile(x.icon, x.tone), h('div', {}, h('b', {}, x.title), h('span', {}, x.meta))))));
-  const segEl = seg([['runs', 'Runs'], ['effort', 'Effort'], ['fitness', 'Fitness'], ['health', 'Health'], ['journey', 'Journey']], tab, v => { tab = v; history.replaceState(null, '', '#progress/' + v); draw(); }, 'progress section');
+  const segEl = seg([['runs', 'Runs'], ['effort', 'Effort'], ['fitness', 'Fitness'], ['health', 'Health'], ['journey', journeyNews(st).any ? h('span', { class: 'has-dot' }, 'Journey') : 'Journey']], tab, v => { tab = v; history.replaceState(null, '', '#progress/' + v); draw(); }, 'progress section');
   root.append(segEl);
   const holder = h('div', { class: 'tab-body' });
   root.append(holder);
@@ -433,8 +434,14 @@ export function recapSheet(ym) {
 // postcard, experiments, journeys and badges, the landscape, the street explorer, the season.
 function journey(el, st) {
   const before = el.childElementCount;
+  // Moved here from Today: last week's look back (with the postcard) and last month's recap.
+  const news = journeyNews(st);
+  // Seeing it here clears the dot on the Progress tab.
+  if (news.any) setTimeout(() => update(x => { x.ui = { ...(x.ui || {}), ...(news.week ? { reviewDone: mondayOf(ymd()) } : {}), ...(news.month ? { recapDone: news.prevYm } : {}) }; }), 1500);
+  const rv = weekReview(st, ymd(), { always: true });
+  if (rv) el.append(section('', rv));
+  if (st.runs.some(r => r.date.slice(0, 7) === news.prevYm)) el.append(section('', list(row({ left: tile('star', 'orange'), title: `Your ${parseYmd(news.prevYm + '-01').toLocaleDateString('en-GB', { month: 'long' })} in running`, meta: news.month ? 'New: last month in one page' : 'Last month in one page', onclick: () => { update(x => { x.ui = { ...(x.ui || {}), recapDone: news.prevYm }; }); recapSheet(news.prevYm); } }))));
   if (isOn('timeline')) el.append(section('', list(row({ left: tile('log', 'indigo'), title: 'Timeline', meta: 'Races, long runs, niggles, illness and plan changes on one line', onclick: () => timelineSheet(get()) }))));
   labSection(el, st);
-  if (isOn('postcard')) { const pc = postcardSection(st, addDays(mondayOf(ymd()), -7)); if (pc) el.append(pc); }
   if (el.childElementCount === before) el.append(emptyState({ title: 'Your journey shows up here', text: 'The timeline, badges, landscape and street explorer fill in as you run. Some may be switched off under You \u2192 New features.' }));
 }

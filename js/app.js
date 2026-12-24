@@ -39,12 +39,13 @@ function route() {
   return { name, params: rest };
 }
 
-let lastName = null, lastTab = null;
+let lastName = null, lastTab = null, lastNews = null;
 export function render({ animate = false } = {}) {
   const { name, params } = route();
   const mod = TABS.find(t => t[0] === name)?.[3] || EXTRA[name] || today;
   const tabName = TAB_OF[name] || name;
-  tabs.replaceChildren(...TABS.map(([id, label, ic]) => h('a', { class: 'tab', href: '#' + id, 'aria-current': (id === tabName || (id === 'today' && !TABS.some(t => t[0] === tabName) && name !== 'settings')) ? 'page' : null }, icon(ic), label)));
+  const news = get().profile ? today.journeyNews(get()).any : false;
+  tabs.replaceChildren(...TABS.map(([id, label, ic]) => h('a', { class: 'tab' + (id === 'progress' && news ? ' has-dot' : ''), href: '#' + id, 'aria-current': (id === tabName || (id === 'today' && !TABS.some(t => t[0] === tabName) && name !== 'settings')) ? 'page' : null }, icon(ic), label)));
   // The tab that just became current gives a little hop.
   if (tabName !== lastTab) { requestAnimationFrame(() => tabs.querySelector('[aria-current=page]')?.classList.add('just')); lastTab = tabName; }
   const moved = name !== lastName;
@@ -59,6 +60,7 @@ export function render({ animate = false } = {}) {
   youButton(name);
   if (animate) enter(root);
   window.scrollTo(0, y);
+  if (native && news !== lastNews) { lastNews = news; call('ui.badge', { tab: 'progress', on: news }).catch(() => {}); }
   if (native && name !== lastName) call('ui.tab', { tab: TABS.some(t => t[0] === tabName) ? tabName : (EXTRA[name] ? null : 'today') }).catch(() => {});
   lastName = name; lastParams = params;
   watchTitle();

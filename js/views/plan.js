@@ -2,11 +2,11 @@ import { get, update } from '../store.js';
 import { native, call } from '../native.js';
 import { fold } from '../motion.js';
 import { h, icon, row, section, list, toast, barChart, lineChart, confirmSheet, emptyState, tile, expandable, swipeable, sheet, chartFull } from '../ui.js';
-import { GOALS, SESSION_INFO, phaseName, HARD_TYPES } from '../plan.js';
+import { GOALS, SESSION_INFO, phaseName, HARD_TYPES, allSessions } from '../plan.js';
 import { paces, hrZones, PACE_NAMES, predictTime } from '../science.js';
 import { history, monthName } from '../analysis.js';
 import { illSheet, openSession, partText, typeName, isHard, markSession, loadPlanSheet, justTicked, watchTicks } from './common.js';
-import { kindOf } from './widgets.js';
+import { kindOf, sessionCard, scroller } from './widgets.js';
 import { startOnboarding } from './onboarding.js';
 import { rebuildSheet } from './today.js';
 import { TT_CHOICES, scheduleTimeTrials } from '../timetrials.js';
@@ -93,6 +93,9 @@ export function render(root) {
       h('div', { class: 'wk-right' }, w.monday <= today ? h('span', { class: 'small' }, `${nDone}/${nRun.length}`) : null, icon('chev', 'chev')));
     return h('div', { class: 'week-block' + (w === cur ? ' is-current' : '') }, head, body);
   };
+  // Coming up (moved here from Today): the next runs as cards you can swipe.
+  const next = allSessions(P).filter(x => x.date > today && !x.noRun && !x.skipped).slice(0, 6);
+  if (next.length) root.append(section('Coming up', scroller(next.map(x => sessionCard(x, { today, onclick: () => openSession(x.id) })), { label: 'Coming up, swipe for more', dots: false })));
   if (cur) { open.add(cur.n); root.append(section('This week', weekBlock(cur))); }
 
   // Paces in use, short.
