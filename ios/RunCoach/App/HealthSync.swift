@@ -149,16 +149,20 @@ final class HealthSync {
         await daily(.vo2Max, "vo2", .mostRecent, HKUnit(from: "ml/kg*min"), dp: 1)
         await daily(.bodyMass, "weight", .mostRecent, .gramUnit(with: .kilo), dp: 1)
 
-        // Sleep: hours asleep per night, dated by the morning you woke up. If both the
-        // phone and the Watch recorded the night, use whichever recorded more.
-        let sleepPred = HKQuery.predicateForSamples(withStart: anchor.addingTimeInterval(-86_400), end: nil)
+        // Sleep: hours asleep per night, dated by the morning you woke up. A night runs
+        // noon to noon, so it isn't split at midnight (same rule as sleepNight in
+        // util.js); sleep wholly between 11:00 and 19:00 is a nap and doesn't count.
+        // If both the phone and the Watch recorded the night, use whichever recorded more.
+        let sleepPred = HKQuery.predicateForSamples(withStart: anchor.addingTimeInterval(-2 * 86_400), end: nil)
         if let nights = try? await HKSampleQueryDescriptor(predicates: [.categorySample(type: HKCategoryType(.sleepAnalysis), predicate: sleepPred)],
                                                            sortDescriptors: [], limit: nil).result(for: store) {
             let asleep: Set<Int> = [HKCategoryValueSleepAnalysis.asleepUnspecified.rawValue, HKCategoryValueSleepAnalysis.asleepCore.rawValue,
                                     HKCategoryValueSleepAnalysis.asleepDeep.rawValue, HKCategoryValueSleepAnalysis.asleepREM.rawValue]
             var bySourceNight: [String: [String: Double]] = [:]
             for s in nights where asleep.contains(s.value) {
-                let night = Self.day.string(from: s.endDate)
+                let hs = cal.component(.hour, from: s.startDate), he = cal.component(.hour, from: s.endDate) + (cal.component(.minute, from: s.endDate) > 0 ? 1 : 0)
+                if cal.isDate(s.startDate, inSameDayAs: s.endDate), hs >= 11, he <= 19 { continue } // a nap
+                let night = Self.day.string(from: s.endDate.addingTimeInterval(12 * 3600))
                 bySourceNight[night, default: [:]][s.sourceRevision.source.bundleIdentifier, default: 0] += s.endDate.timeIntervalSince(s.startDate)
             }
             for (night, bySource) in bySourceNight {

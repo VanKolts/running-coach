@@ -47,6 +47,16 @@ export function fmtDate(s, opts = {}) {
   return opts.year ? `${withDay} ${d.getFullYear()}` : withDay;
 }
 
+// Which night a piece of sleep belongs to: the morning you woke up. Counted noon to
+// noon, so a night isn't split at midnight. Sleep wholly between 11:00 and 19:00 is
+// a nap and doesn't count. Takes ms timestamps; returns 'YYYY-MM-DD' or null.
+export function sleepNight(startMs, endMs) {
+  const s = new Date(startMs), e = new Date(endMs);
+  const hs = s.getHours() + s.getMinutes() / 60, he = e.getHours() + e.getMinutes() / 60;
+  if (ymd(s) === ymd(e) && hs >= 11 && he <= 19) return null;
+  return ymd(new Date(endMs + 12 * 3600 * 1000));
+}
+
 export function uuid() {
   if (globalThis.crypto?.randomUUID) return crypto.randomUUID();
   return 'id-' + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);

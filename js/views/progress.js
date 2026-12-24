@@ -60,7 +60,7 @@ function training(el, st) {
 
   // Trends: the last 4 weeks against the 12 before.
   const tr = trends(st.runs, today);
-  if (tr) el.append(section('Trends', scroller(tr.map(trendTile), { label: 'Trends, last 4 weeks against the 12 before', dots: false }), h('div', { class: 'foot' }, 'Last 4 weeks, with the 12 weeks before them for comparison.')));
+  if (tr) el.append(section('Trends', scroller(tr.map(trendTile), { label: 'Trends, last 4 weeks against the 12 before', dots: false }), h('div', { class: 'foot' }, `Last 4 weeks, against the ${tr.weeksB} weeks before.`)));
 
   // This month against last month, distance added up day by day.
   const mStart = today.slice(0, 8) + '01';
@@ -159,9 +159,10 @@ function health(el, st) {
     const s = metricSeries(kind).filter(m => daysBetween(m.date, today) <= days);
     if (s.length < 3) return;
     const pts = s.map(m => ({ x: dateX(m.date), y: m.value }));
-    const k = 7;
-    const smooth = pts.map((p, i) => ({ x: p.x, y: mean(pts.slice(Math.max(0, i - k + 1), i + 1).map(q => q.y)) }));
-    const last = s[s.length - 1], avg = mean(s.slice(-28).map(m => m.value));
+    // Trend line: the average of the 7 days up to each reading (days, not readings, so
+    // missing nights don't stretch it).
+    const smooth = s.map((m, i) => ({ x: pts[i].x, y: mean(s.filter(q => q.date <= m.date && daysBetween(q.date, m.date) < 7).map(q => q.value)) }));
+    const last = s[s.length - 1], recent = s.filter(m => daysBetween(m.date, last.date) < 28), avg = mean(recent.map(m => m.value));
     el.append(section(title, h('div', { class: 'card' },
       h('div', { class: 'big-num' }, h('b', {}, last.value.toFixed(dp)), ` ${unit}`, h('span', { class: 'small muted' }, `  ${fmtDate(last.date)} · 4-week average ${avg.toFixed(dp)}`)),
       expandable(title, o => lineChart([{ points: pts, dotsOnly: true, color: 'var(--z2)', r: 2, name: 'That day' }, { points: smooth, color: 'var(--navy)', name: 'Trend' }], { xFmt: fmtXd, tipX: fmtDay, yFmt: v => v.toFixed(dp) + ' ' + unit, label: title, ...o })),

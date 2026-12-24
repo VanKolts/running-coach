@@ -391,7 +391,9 @@ export function syncHealth({ quiet = false, onProgress, background = false } = {
   const latest = appleRuns.length ? appleRuns.reduce((a, r) => r.start > a ? r.start : a, '') : null;
   // Re-read two days back, so a run that finished syncing late is still picked up (duplicates are skipped).
   const since = st.sync?.health && latest ? new Date(Date.parse(latest) - 2 * 864e5).getTime() : null;
-  const lastMetric = st.metrics.length ? st.metrics[st.metrics.length - 1].date : null;
+  // v0.12 fixed how nights are dated: read the health values once more from the start.
+  const refetch = st.sync?.health && !st.sync?.sleepV2;
+  const lastMetric = st.metrics.length && !refetch ? st.metrics[st.metrics.length - 1].date : null;
   syncing = (async () => {
     try {
       const res = await healthSync({ since, metricsSince: lastMetric ? addDays(lastMetric, -3) : null, onProgress });
@@ -399,6 +401,8 @@ export function syncHealth({ quiet = false, onProgress, background = false } = {
       const runs = res.workouts.map(runFromHealthKit);
       let added = [], m = 0, linked = 0, pb = null;
       update(x => {
+        if (refetch) { x.metrics = x.metrics.filter(q => q.kind !== 'sleep'); x.sync.sleepV2 = true; }
+        else if (!x.sync?.sleepV2) x.sync = { ...(x.sync || {}), sleepV2: true };
         added = addRuns(runs); m = addMetrics(res.metrics);
         for (const r of added) { if (!r.sessionId && autoLink(x.plan, r)) linked++; const m = afterNewRun(x, r); if (/^Paces updated/.test(m || '')) pb = { m, date: r.date }; }
         x.health = { ...(x.health || {}), ...about };

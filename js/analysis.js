@@ -340,3 +340,30 @@ export function history(runs) {
 export function monthName(s) { const d = parseYmd(s); return `${MONTHS[d.getMonth()]} ${d.getFullYear()}`; }
 
 export { median, round };
+
+// ---- trends: the last 4 weeks against the 12 before ----
+export function trends(runs, today = ymd()) {
+  const inWin = (r, a, b) => { const d = daysBetween(r.date, today); return d >= a && d < b; };
+  // Compare with up to 12 weeks before, but only weeks since your first run: dividing by
+  // weeks before you started running would make every number look like a big rise.
+  const first = runs.reduce((a, r) => (!a || r.date < a ? r.date : a), null);
+  if (!first) return null;
+  const span = Math.min(112, daysBetween(first, today) + 1);
+  const weeksB = Math.floor((span - 28) / 7);
+  if (weeksB < 2) return null;
+  const A = runs.filter(r => inWin(r, 0, 28)), B = runs.filter(r => inWin(r, 28, 28 + weeksB * 7));
+  if (B.length < 3 || !A.length) return null;
+  const P = runs.filter(r => inWin(r, 28, 56)); // the 4 weeks before, for like-for-like maxima
+  const easy = rs => rs.filter(r => r.distance && r.kind !== 'race' && r.kind !== 'time trial').map(r => r.duration / (r.distance / 1000)).sort((a, b) => a - b);
+  const med = xs => xs.length ? xs[Math.floor(xs.length / 2)] : null;
+  const out = [
+    { k: 'Runs a week', a: A.length / 4, b: B.length / weeksB, fmt: x => x.toFixed(1), higher: true },
+    { k: 'Minutes a week', a: A.reduce((s, r) => s + r.duration, 0) / 60 / 4, b: B.reduce((s, r) => s + r.duration, 0) / 60 / weeksB, fmt: x => String(Math.round(x)), higher: true },
+    P.length ? { k: 'Longest run', a: Math.max(...A.map(r => r.duration)) / 60, b: Math.max(...P.map(r => r.duration)) / 60, fmt: x => String(Math.round(x)), unit: 'min', higher: true, note: '4 weeks before' } : null,
+  ].filter(Boolean);
+  out.weeksB = weeksB;
+  const ea = med(easy(A)), eb = med(easy(B));
+  if (ea && eb) out.push({ k: 'Typical pace', a: ea, b: eb, fmt: x => fmtTime(x), unit: '/km', higher: false });
+  return out;
+}
+

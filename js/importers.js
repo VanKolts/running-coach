@@ -2,7 +2,7 @@
 // (export.zip, or the export.xml inside it). Everything is read in the browser;
 // nothing is uploaded anywhere.
 
-import { ymd, uuid, mean } from './util.js';
+import { ymd, uuid, mean, sleepNight } from './util.js';
 
 // ---------- GPX ----------
 
@@ -356,9 +356,12 @@ export async function importAppleHealth(file, opts = {}) {
       const val = attr(line, 'value') || '';
       if (!/Asleep/.test(val)) continue;
       const a = appleDate(attr(line, 'startDate')), b = appleDate(attr(line, 'endDate'));
-      const date = ymd(new Date(b));
-      if (date < since) continue;
-      sleep.set(date, (sleep.get(date) || 0) + (b - a) / 1000);
+      const date = sleepNight(a, b);
+      if (!date || date < since) continue;
+      // Per source, so a night the Watch and the phone both recorded isn't counted twice.
+      const src = attr(line, 'sourceName') || '?';
+      if (!sleep.has(date)) sleep.set(date, new Map());
+      sleep.get(date).set(src, (sleep.get(date).get(src) || 0) + (b - a) / 1000);
     }
     if (tick()) progress(Math.min(0.99, seen / xmlSize) * (opts.detail ? 0.5 : 1), 'Reading workouts and health data…');
   }
@@ -371,7 +374,7 @@ export async function importAppleHealth(file, opts = {}) {
     v = kind === 'vo2' || kind === 'weight' ? Math.round(v * 10) / 10 : Math.round(v);
     metrics.push({ date, kind, value: v });
   }
-  for (const [date, sec] of sleep) if (sec > 3600) metrics.push({ date, kind: 'sleep', value: Math.round(sec / 360) / 10 }); // hours, 1 dp
+  for (const [date, bySrc] of sleep) { const sec = Math.max(...bySrc.values()); if (sec > 3600) metrics.push({ date, kind: 'sleep', value: Math.round(sec / 360) / 10 }); } // hours, 1 dp
 
   // Pass 2 (optional): heart-rate samples during each run.
   if (opts.detail && workouts.length) {

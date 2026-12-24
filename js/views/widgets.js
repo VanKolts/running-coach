@@ -212,22 +212,7 @@ export function stageBar(s, partText) {
     h('div', { class: 'stage-labels' }, ...parts.map(p => h('span', {}, p.reps ? `${p.reps} × ${p.work}` : p.mins ? `${p.mins}′ ${p.label.toLowerCase()}` : p.label))));
 }
 
-// ---- trends: the last 4 weeks against the 12 before ----
-export function trends(runs, today = ymd()) {
-  const inWin = (r, a, b) => { const d = daysBetween(r.date, today); return d >= a && d < b; };
-  const A = runs.filter(r => inWin(r, 0, 28)), B = runs.filter(r => inWin(r, 28, 112));
-  if (B.length < 3 || !A.length) return null;
-  const easy = rs => rs.filter(r => r.distance && r.kind !== 'race' && r.kind !== 'time trial').map(r => r.duration / (r.distance / 1000)).sort((a, b) => a - b);
-  const med = xs => xs.length ? xs[Math.floor(xs.length / 2)] : null;
-  const out = [
-    { k: 'Runs a week', a: A.length / 4, b: B.length / 12, fmt: x => x.toFixed(1), higher: true },
-    { k: 'Minutes a week', a: A.reduce((s, r) => s + r.duration, 0) / 60 / 4, b: B.reduce((s, r) => s + r.duration, 0) / 60 / 12, fmt: x => String(Math.round(x)), higher: true },
-    { k: 'Longest run', a: Math.max(...A.map(r => r.duration)) / 60, b: Math.max(...B.map(r => r.duration)) / 60, fmt: x => String(Math.round(x)), unit: 'min', higher: true },
-  ];
-  const ea = med(easy(A)), eb = med(easy(B));
-  if (ea && eb) out.push({ k: 'Typical pace', a: ea, b: eb, fmt: x => fmtTime(x), unit: '/km', higher: false });
-  return out;
-}
+export { trends } from '../analysis.js';
 
 export function trendTile(t) {
   const ch = t.b ? t.a / t.b - 1 : 0;

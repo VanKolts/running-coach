@@ -563,6 +563,26 @@ test('loading a plan: same-day runs claim their day before moved runs', () => {
   eq(runs[0].sessionId, undefined); // Tuesday is already done and the tempo has its run
 });
 
+test('sleep: a night is one night, not split at midnight; naps skipped', async () => {
+  const U = await import('../js/util.js');
+  const t = s => new Date(s).getTime();
+  eq(U.sleepNight(t('2026-12-20T23:10'), t('2026-12-20T23:55')), '2026-12-21'); // before midnight
+  eq(U.sleepNight(t('2026-12-21T03:00'), t('2026-12-21T06:40')), '2026-12-21'); // after midnight
+  eq(U.sleepNight(t('2026-12-21T14:00'), t('2026-12-21T14:40')), null);          // a nap
+  eq(U.sleepNight(t('2026-12-21T09:30'), t('2026-12-21T11:50')), '2026-12-21'); // a lie-in
+});
+test('trends compare only weeks since you started running', async () => {
+  const W = await import('../js/analysis.js');
+  const runs = [];
+  // 7 weeks of running, 3 runs a week of 30 min, every week the same
+  for (let d = 0; d < 49; d++) if (d % 7 < 3) runs.push({ date: U.addDays('2026-12-24', -d), duration: 1800, distance: 5000 });
+  const tr = W.trends(runs, '2026-12-24');
+  eq(tr.weeksB, 2); // first run 44 days ago: 2 whole weeks before the last 4
+  const rw = tr.find(x => x.k === 'Runs a week');
+  eq(Math.round(rw.a * 10) / 10, 3); eq(Math.round(rw.b * 10) / 10, 3);
+  eq(W.trends(runs.filter(r => r.date > '2026-11-20'), '2026-12-24'), null); // under 6 weeks: no trend
+});
+
 // ---------- run ----------
 let pass = 0, fail = 0;
 const failures = [];
