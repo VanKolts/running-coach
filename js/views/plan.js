@@ -6,6 +6,8 @@ import { GOALS, SESSION_INFO, phaseName, HARD_TYPES, allSessions } from '../plan
 import { paces, hrZones, PACE_NAMES, predictTime } from '../science.js';
 import { history, monthName } from '../analysis.js';
 import { illSheet, openSession, partText, typeName, isHard, markSession, loadPlanSheet, justTicked, watchTicks } from './common.js';
+import { lighterSheet } from './lighter.js';
+import { haptic } from '../native.js';
 import { kindOf, sessionCard, scroller } from './widgets.js';
 import { startOnboarding } from './onboarding.js';
 import { rebuildSheet } from './today.js';
@@ -37,107 +39,208 @@ export function render(root) {
   const past = runs.filter(s => s.date < today);
   const done = past.filter(s => s.done).length;
 
-  // Summary: where you are in the plan, in one card.
-  const curN = cur ? cur.n : (today < P.start ? 0 : P.weeks.length);
-  const B = P.build;
-  root.append(h('div', { class: 'summary' },
-    h('div', { class: 'sum-top' },
-      h('div', {}, h('div', { class: 'kicker' }, cur ? phaseName(cur) + ' phase' : today < P.start ? 'Starts ' + fmtDate(P.start, { day: true }) : 'Finished'),
-        h('div', { class: 'bib' }, h('span', {}, String(Math.max(curN, 1))), h('small', {}, `/ ${P.weeks.length} weeks`))),
-      past.length ? h('div', { class: 'sum-done' }, h('b', {}, `${done}/${past.length}`), h('span', {}, 'runs done so far')) : null),
-    h('div', { class: 'lanes', role: 'img', 'aria-label': `Week ${curN} of ${P.weeks.length}` }, ...P.weeks.map(w => h('i', { class: (w.n < curN ? 'past' : w.n === curN ? 'now' : '') + (w.recovery ? ' rec' : '') + (w.phase === 'taper' ? ' taper' : '') }))),
-    h('div', { class: 'sum-facts' },
-      h('span', {}, h('b', {}, fmtMins(B ? B.longStart : P.weeks[0].meta?.long || 0)), ' → ', h('b', {}, fmtMins(P.peakLong)), ' long run'),
-      h('span', {}, h('b', {}, Math.round(P.easyShare * 100) + '%'), ' easy'))));
-
-  const sm = seasonMap(st);
-  if (sm) root.append(sm);
+  // Rain swaps and warnings: only when there is one, at the top.
   const rainBox = h('div');
   root.append(rainBox);
   if (isOn('rain') && st.prefs?.weather) rainSwap(st, rainBox).catch(() => {});
+  if (P.warnings?.length) root.append(h('div', { class: 'warnbox', style: { marginBottom: '12px' } }, h('ul', { style: { margin: 0, paddingLeft: '18px' } }, ...P.warnings.map(w => h('li', {}, w)))));
 
-  // This week, open, before anything else.
-  if (P.warnings?.length) root.append(h('div', { class: 'warnbox', style: { marginTop: '16px' } }, h('ul', { style: { margin: 0, paddingLeft: '18px' } }, ...P.warnings.map(w => h('li', {}, w)))));
+  // 1. One top card: the week, the phase and the season bars. Tap it for how the plan builds.
+  const curN = cur ? cur.n : (today < P.start ? 0 : P.weeks.length);
+  const B = P.build;
+  const maxM = Math.max(...P.weeks.map(w => w.mins), 1);
+  const curRuns = cur ? cur.sessions.filter(s => !s.noRun) : [];
+  root.append(h('button', { class: 'plan-top', type: 'button', 'aria-label': `Week ${Math.max(curN, 1)} of ${P.weeks.length}. ${B ? 'How your plan builds' : 'Weekly running time'}`,
+    onclick: () => B ? sheet('How your plan builds', () => buildCard(P), { tall: true }) : weeklyChart(st) },
+    h('div', { class: 'pt-top' },
+      h('div', {}, h('div', { class: 'pt-kicker' }, cur ? phaseName(cur) : today < P.start ? 'Starts ' + fmtDate(P.start, { day: true }) : 'Finished'),
+        h('div', { class: 'pt-week' }, `Week ${Math.max(curN, 1)} `, h('small', {}, `of ${P.weeks.length}`))),
+      cur ? h('div', { class: 'pt-done' }, h('b', {}, `${curRuns.filter(s => s.done).length} / ${curRuns.length}`), h('span', {}, 'runs this week')) : null),
+    h('div', { class: 'pt-bars', 'aria-hidden': 'true' }, ...P.weeks.map(w => h('i', { class: 'ph-' + phaseKey(w) + (w.n < curN ? ' past' : w.n === curN ? ' now' : ''), style: { height: Math.round(8 + 40 * w.mins / maxM) + 'px' } }))),
+    h('div', { class: 'pt-legend' }, ...[...new Set(P.weeks.map(phaseKey))].map(k => h('span', {}, h('i', { class: 'ph-' + k }), PHASE_WORD[k]))),
+    h('div', { class: 'pt-foot' }, h('span', {}, h('b', {}, fmtMins(B ? B.longStart : P.weeks[0].meta?.long || 0)), ' → ', h('b', {}, fmtMins(P.peakLong)), ' long run'), h('span', { class: 'pt-more' }, B ? 'How it builds ›' : 'Weekly time ›'))));
 
-  // Weeks
-  const weekBlock = w => {
-    const isOpen = open.has(w.n);
-    const ss = w.sessions;
-    const nRun = ss.filter(s => !s.noRun);
-    const nDone = nRun.filter(s => s.done).length;
-    const body = h('div', { class: 'list', hidden: !isOpen });
-    if (w.notes?.length) body.append(h('details', { class: 'week-notes' }, h('summary', {}, P.custom ? 'Notes for this week' : w.recovery ? 'Why this week is lighter' : 'Why this week looks like this'), h('ul', {}, ...w.notes.map(n => h('li', {}, n)))));
-    for (const s of ss) {
-      const state = s.done ? 'done' : s.partial ? 'partly done' : s.skipped === 'ill' ? 'ill' : s.skipped ? 'skipped' : s.date < today && !s.noRun ? 'missed' : '';
-      const mk = s.done ? h('span', { class: 'tick on' + (s.id === justTicked ? ' just' : ''), 'aria-hidden': 'true' }, icon('check')) : h('span', { class: 'tick' + (state === 'missed' ? ' miss' : ''), 'aria-hidden': 'true' }, state === 'skipped' ? icon('minus') : state === 'missed' ? icon('x') : null);
-      // While the Watch ticks runs off, the mark only shows the state (strength can still be ticked).
-      const byHand = !auto || s.noRun;
-      const toggle = byHand ? h('button', { class: 'tick-btn', type: 'button', 'aria-label': s.done ? `Untick ${s.title}` : `Tick off ${s.title}`, 'aria-pressed': String(!!s.done), onclick: e => {
-        e.stopPropagation();
-        markSession(s.id, s.done ? { done: false } : { done: true, skipped: false });
-      } }, mk) : h('span', { class: 'tick-btn' }, mk);
-      const r = row({ title: s.title, meta: `${DAY_NAMES[parseYmd(s.date).getDay()]} ${parseYmd(s.date).getDate()}${s.light ? ' · lighter' : ''}${state ? ' · ' + state : s.mins && !/\d\s*min/.test(s.title) && !s.noRun ? ' · ' + Math.round(s.mins) + ' min' : ''}`, left: toggle, right: isHard(s) ? h('span', { class: 'badge hard' }, 'Q') : null, onclick: () => openSession(s.id), cls: s.date === today ? 'is-today' : '' });
-      body.append(s.noRun ? r : swipeable(r, {
-        right: auto ? null : { label: s.done ? 'Not done' : 'Done', icon: s.done ? 'x' : 'check', color: s.done ? '#7b8494' : '#2c9a52', action: () => markSession(s.id, s.done ? { done: false } : { done: true, skipped: false }) },
-        left: s.done ? null : { label: s.skipped ? 'Back in' : 'Skip', icon: s.skipped ? 'plus' : 'minus', color: s.skipped ? '#1d6fe0' : '#ef7d22', action: () => s.skipped ? markSession(s.id, { skipped: false }) : isOn('reasons') ? skipSheet(s.id) : markSession(s.id, { skipped: true, done: false }) },
-      }));
+  // 2. Something came up: always one tap away.
+  root.append(h('div', { class: 'list came-up' }, row({ left: tile('heart', 'red'), title: 'Something came up?', meta: 'Ill, busy, travelling or missed runs', onclick: () => cameUpSheet(st) })));
+
+  // 3. This week: a day strip; tap a day to see it. Next week as cards under it.
+  if (cur) {
+    const strip = h('div', { class: 'day-strip', role: 'tablist', 'aria-label': 'Days this week' });
+    const card = h('div', { class: 'day-card' });
+    const show = date => {
+      selDay = date;
+      for (const b of strip.children) { const on = b.dataset.date === date; b.classList.toggle('sel', on); b.setAttribute('aria-selected', String(on)); }
+      card.replaceChildren(...dayCard(st, cur, date, today));
+      card.animate([{ opacity: .4, transform: 'scale(.97)' }, { opacity: 1, transform: 'none' }], { duration: 380, easing: 'cubic-bezier(.2,.9,.3,1.2)' });
+    };
+    for (let i = 0; i < 7; i++) {
+      const date = addDays(cur.monday, i), ss = cur.sessions.filter(s => s.date === date && !s.noRun), s = ss[0];
+      const mark = !s ? '' : s.done ? '✓' : s.skipped ? '–' : date < today ? '×' : date === today ? '●' : '○';
+      strip.append(h('button', { class: 'ds-day' + (date === today ? ' today' : '') + (s ? ' k-' + kindOf(s) : '') + (s && date < today && !s.done && !s.skipped ? ' miss' : '') + (s?.done ? ' done' : ''), type: 'button', role: 'tab', 'data-date': date,
+        'aria-label': `${DAY_NAMES[parseYmd(date).getDay()]} ${parseYmd(date).getDate()}${s ? ', ' + s.title : ', rest'}`, onclick: () => { haptic('selection'); show(date); } },
+        h('span', {}, DAY_NAMES[parseYmd(date).getDay()].slice(0, 1)), h('b', {}, String(parseYmd(date).getDate())), h('i', {}, mark)));
     }
-    const head = h('button', { class: 'week-head' + (w === cur ? ' current' : ''), type: 'button', 'aria-expanded': String(isOpen), onclick: () => {
-      if (open.has(w.n)) open.delete(w.n); else open.add(w.n);
-      head.setAttribute('aria-expanded', String(open.has(w.n)));
-      fold(body, open.has(w.n));
-    } },
-      h('div', {}, h('b', {}, `Week ${w.n}`), h('span', { class: 'muted' }, ` · ${phaseName(w)}`),
-        h('div', { class: 'small muted' }, `${fmtDate(w.monday)} · ${fmtMins(w.mins)}${w.hardMins ? `, ${Math.round(w.hardMins)} min hard` : ''}`),
-        h('div', { class: 'wk-dots', 'aria-hidden': 'true' }, ...nRun.map(s => h('i', { class: 'k-' + kindOf(s) + (s.done ? ' done' : s.date < today && !s.skipped ? ' miss' : ''), style: { width: Math.max(6, Math.min(30, s.mins / 3)) + 'px' } })))),
-      h('div', { class: 'wk-right' }, w.monday <= today ? h('span', { class: 'small' }, `${nDone}/${nRun.length}`) : null, icon('chev', 'chev')));
-    return h('div', { class: 'week-block' + (w === cur ? ' is-current' : '') }, head, body);
-  };
-  // Coming up (moved here from Today): the next runs as cards you can swipe.
-  const next = allSessions(P).filter(x => x.date > today && !x.noRun && !x.skipped).slice(0, 6);
-  if (next.length) root.append(section('Coming up', scroller(next.map(x => sessionCard(x, { today, onclick: () => openSession(x.id) })), { label: 'Coming up, swipe for more', dots: false })));
-  if (cur) { open.add(cur.n); root.append(section('This week', weekBlock(cur))); }
+    if (!(selDay >= cur.monday && selDay <= addDays(cur.monday, 6))) selDay = today;
+    const runMins = cur.sessions.filter(s => !s.noRun).reduce((a, s) => a + s.mins, 0);
+    root.append(h('div', { class: 'section' },
+      h('div', { class: 'sec-head' }, h('h2', {}, 'This week'), h('button', { class: 'link-btn', type: 'button', onclick: () => weekSheet(cur.n) }, `${fmtMins(runMins)} · change it ›`)),
+      strip, card));
+    show(selDay);
+  }
+  const nextW = cur ? P.weeks.find(w => w.n === cur.n + 1) : P.weeks.find(w => w.monday > today);
+  if (nextW) {
+    const ss = nextW.sessions.filter(s => !s.noRun && !s.skipped);
+    if (ss.length) root.append(section(cur ? 'Next week' : 'First week', scroller(ss.map(x => sessionCard(x, { today, onclick: () => openSession(x.id) })), { label: 'Next week, swipe for more', dots: false })));
+  }
 
-  // Paces in use, short.
+  // 4. Paces in one line; tap to open them.
   if (st.profile?.vdot) {
     const p = paces(st.profile.vdot), z = hrZones(st.profile);
     const easyHR = P.easyHR ? `${P.easyHR.lo}–${P.easyHR.hi} bpm` : z ? `${z[1].lo}–${z[1].hi} bpm` : null;
     const hasGoal = !!(st.goal?.targetSec && GOALS[st.goal.type]?.distance);
-    root.append(section('Your paces', h('div', { class: 'pace-grid' + (hasGoal ? ' four' : '') },
+    const grid = h('div', { class: 'fold-wrap', hidden: !pacesOpen }, h('div', { class: 'pace-grid' + (hasGoal ? ' four' : '') },
       h('div', { class: 'pg easy' }, h('span', {}, 'Easy'), h('b', {}, `${fmtPace(p.E[1], false)}–${fmtPace(p.E[0], false)}`), easyHR ? h('small', {}, easyHR + ', heart rate wins') : null),
       ...['T', 'I', 'R'].map(k => h('div', { class: 'pg' }, h('span', {}, PACE_NAMES[k].replace(/ \(.*\)/, '')), h('b', {}, fmtPace(p[k], false)), h('small', {}, '/km'))),
-      st.goal?.targetSec && GOALS[st.goal.type]?.distance ? h('div', { class: 'pg goal' }, h('span', {}, 'Race pace'), h('b', {}, fmtPace(st.goal.targetSec / (GOALS[st.goal.type].distance / 1000), false)), h('small', {}, '/km')) : null)));
+      hasGoal ? h('div', { class: 'pg goal' }, h('span', {}, 'Race pace'), h('b', {}, fmtPace(st.goal.targetSec / (GOALS[st.goal.type].distance / 1000), false)), h('small', {}, '/km')) : null));
+    const head = h('button', { class: 'paces-line', type: 'button', 'aria-expanded': String(pacesOpen), onclick: () => {
+      pacesOpen = !pacesOpen; head.setAttribute('aria-expanded', String(pacesOpen)); fold(grid, pacesOpen);
+    } }, h('span', {}, h('b', {}, 'Your paces'), h('small', {}, `Easy ${fmtPace(p.E[1], false)}–${fmtPace(p.E[0], false)} · ${PACE_NAMES.T.replace(/ \(.*\)/, '')} ${fmtPace(p.T, false)} · ${PACE_NAMES.I.replace(/ \(.*\)/, '')} ${fmtPace(p.I, false)}`)), icon('chev', 'chev'));
+    root.append(h('div', { class: 'section' }, h('div', { class: 'card paces-card' }, head, grid)));
   }
 
-  // The other weeks, folded by phase: the phase you're heading into is open.
-  const rest = P.weeks.filter(w => w !== cur);
+  // 6. All weeks, folded by phase. Each week is a card: tap it to open and change the week.
   const groups = [];
-  for (const w of rest) {
-    const key = w.monday < today ? 'Done' : phaseName(w).replace(/,? *\(?recovery( week)?\)?$/i, '').trim();
+  for (const w of P.weeks) {
+    const key = addDays(w.monday, 6) < today ? 'Done' : phaseName(w).replace(/,? *\(?recovery( week)?\)?$/i, '').trim();
     const g = groups[groups.length - 1];
     if (g && g.key === key) g.weeks.push(w); else groups.push({ key, weeks: [w] });
   }
-  const firstAhead = groups.find(g => g.key !== 'Done');
+  const firstAhead = groups.find(g => g.weeks.includes(cur)) || groups.find(g => g.key !== 'Done');
   const wl = h('div', { class: 'section' }, h('h2', {}, 'All weeks'));
   for (const g of groups) {
     const a = g.weeks[0].n, b = g.weeks[g.weeks.length - 1].n;
     const mins = g.weeks.map(w => w.mins);
     const isOpen = openGroups.has(g.key + a) || (!openGroups.size && g === firstAhead);
     if (isOpen) openGroups.add(g.key + a);
-    const body = h('div', { class: 'group-body', hidden: !isOpen }, ...g.weeks.map(weekBlock));
+    const body = h('div', { class: 'group-body wk-cards', hidden: !isOpen }, ...g.weeks.map(w => weekCard(st, w, cur, today)));
     const head = h('button', { class: 'group-head', type: 'button', 'aria-expanded': String(isOpen), onclick: () => {
       const k = g.key + a, on = !openGroups.has(k);
       if (on) openGroups.add(k); else openGroups.delete(k);
       head.setAttribute('aria-expanded', String(on)); fold(body, on);
     } },
-      h('span', { class: 'gh-name' }, g.key === 'Done' ? 'Done' : g.key),
-      h('span', { class: 'gh-meta' }, `${a === b ? 'Week ' + a : `Weeks ${a}–${b}`} · ${Math.min(...mins) === Math.max(...mins) ? fmtMins(mins[0]) : `${fmtMins(Math.min(...mins))}–${fmtMins(Math.max(...mins))}`} a week`),
+      h('span', { class: 'gh-name' }, g.key),
+      h('span', { class: 'gh-meta' }, `${a === b ? 'Week ' + a : `Weeks ${a}–${b}`} · ${Math.min(...mins) === Math.max(...mins) ? fmtMins(mins[0]) : `${fmtMins(Math.min(...mins))}–${fmtMins(Math.max(...mins))}`}`),
       icon('chev', 'chev'));
     wl.append(head, body);
   }
   root.append(wl);
-  const ch = changesSection(st);
-  if (ch) root.append(ch);
+  root.append(h('p', { class: 'foot small muted', style: { textAlign: 'center' } }, 'Weekly chart, plan changes, time trials and the race pack are in ⋯ at the top.'));
+}
+
+let selDay = null, pacesOpen = false;
+const PHASE_WORD = { base: 'Base', build: 'Build', race: 'Race pace', taper: 'Taper' };
+function phaseKey(w) { const n = phaseName(w); return /taper/i.test(n) ? 'taper' : /race|specific|sharpen/i.test(n) ? 'race' : /build/i.test(n) ? 'build' : 'base'; }
+const dayLabel = d => `${DAY_NAMES[parseYmd(d).getDay()]} ${parseYmd(d).getDate()}`;
+const stateOf = (s, today) => s.done ? 'done' : s.partial ? 'partly done' : s.skipped === 'ill' ? 'ill' : s.skipped ? 'skipped' : s.date < today && !s.noRun ? 'missed' : '';
+
+// The selected day under the strip.
+function dayCard(st, w, date, today) {
+  const ss = w.sessions.filter(s => s.date === date);
+  if (!ss.length) return [h('div', { class: 'dc-kicker rest' }, date === today ? 'Today · rest day' : 'Rest day'), h('b', { class: 'dc-title' }, 'Nothing planned'), h('div', { class: 'dc-meta' }, 'Rest is part of the plan. A walk is fine.')];
+  return ss.flatMap(s => {
+    const stt = stateOf(s, today);
+    const kick = date === today ? 'Today' : stt ? stt[0].toUpperCase() + stt.slice(1) : 'Coming up';
+    const target = !s.noRun && s.parts?.length === 1 ? partText(s.parts[0], st)[1] : s.noRun ? s.parts?.[0]?.label : s.parts?.length ? `${s.parts.length} steps` : '';
+    return [h('div', { class: 'dc-kicker' + (stt === 'missed' ? ' miss' : stt === 'done' ? ' done' : '') }, `${kick} · ${dayLabel(date)}`),
+      h('b', { class: 'dc-title' }, s.title), target ? h('div', { class: 'dc-meta' }, target) : null,
+      h('button', { class: 'btn', type: 'button', onclick: () => stt === 'missed' ? weekSheet(w.n, s.id) : openSession(s.id) }, stt === 'missed' ? 'Move it to another day' : date === today && !s.done ? 'Open today' : 'Details')];
+  });
+}
+
+// One week in All weeks: tall, with its run days, tap to open it.
+function weekCard(st, w, cur, today) {
+  const runs = w.sessions.filter(s => !s.noRun), done = runs.filter(s => s.done).length;
+  const long = runs.find(s => /long/.test(s.type));
+  const days = Array.from({ length: 7 }, (_, i) => { const d = addDays(w.monday, i), s = runs.find(x => x.date === d && !x.skipped);
+    return h('i', { class: s ? 'k-' + kindOf(s) + (s.done ? ' done' : d < today ? ' miss' : '') : '' }, DAY_NAMES[parseYmd(d).getDay()].slice(0, 1)); });
+  const changed = (st.plan.changes || []).some(c => c.week === w.n);
+  return h('button', { class: 'wk-card' + (w === cur ? ' current' : ''), type: 'button', 'aria-label': `Week ${w.n}, ${fmtMins(w.mins)}. Open the week`, onclick: () => weekSheet(w.n) },
+    h('span', { class: 'wk-top' }, h('b', {}, `Week ${w.n}`), h('span', { class: 'muted' }, w === cur ? 'This week' : `${fmtDate(w.monday)} – ${fmtDate(addDays(w.monday, 6))}`), h('span', { class: 'sp' }), h('b', { class: 'wk-mins' }, fmtMins(w.mins)), icon('chev', 'chev')),
+    h('span', { class: 'wk-days', 'aria-hidden': 'true' }, ...days),
+    h('span', { class: 'small muted' }, [`${runs.filter(s => !s.skipped).length} runs`, long ? `long run ${fmtMins(long.mins)}` : null, w.monday <= today ? `${done}/${runs.length} done` : null, w.recovery ? 'easier week' : null, changed ? 'changed by you' : null].filter(Boolean).join(' · ')));
+}
+
+/** A week on its own: tap a run to move it, make it lighter, skip it or tick it off. */
+export function weekSheet(n, openId = null) {
+  let openRun = openId;
+  sheet(`Week ${n}`, s => {
+    const st = get(), P = st.plan, w = P?.weeks.find(x => x.n === n), today = ymd();
+    if (!w) return h('p', {}, 'This week is no longer in the plan.');
+    const auto = watchTicks(st);
+    const runMins = w.sessions.filter(x => !x.noRun && !x.skipped).reduce((a, x) => a + x.mins, 0);
+    const days = Array.from({ length: 7 }, (_, i) => { const d = addDays(w.monday, i), x = w.sessions.find(y => y.date === d && !y.noRun && !y.skipped);
+      return h('i', { class: (x ? 'k-' + kindOf(x) + (x.done ? ' done' : '') : '') + (d === today ? ' today' : '') }, DAY_NAMES[parseYmd(d).getDay()].slice(0, 1)); });
+    const runCard = x => {
+      const stt = stateOf(x, today), isOpen = openRun === x.id;
+      const body = h('div', { class: 'wr-body', hidden: !isOpen });
+      if (isOpen) {
+        if (!x.done) {
+          const chips = Array.from({ length: 7 }, (_, i) => {
+            const d = addDays(w.monday, i), here = d === x.date;
+            const other = !x.noRun && w.sessions.find(y => y.id !== x.id && y.date === d && !y.noRun && !y.skipped);
+            const past = d < today;
+            return h('button', { class: 'mv' + (here ? ' here' : '') + (other || past ? ' off' : ''), type: 'button', 'aria-label': `Move to ${DAY_NAMES[parseYmd(d).getDay()]}`, 'aria-pressed': String(here), onclick: () => {
+              if (here) return;
+              if (past) return toast('That day has gone. Pick today or later.');
+              if (other) return toast(`${DAY_NAMES[parseYmd(d).getDay()]} already has ${other.title}. Move that one first.`);
+              const hard = !x.noRun && (isHard(x) || /long/.test(x.type));
+              const clash = hard && w.sessions.some(y => y.id !== x.id && !y.noRun && !y.skipped && (isHard(y) || /long/.test(y.type)) && Math.abs(daysBetween(y.date, d)) === 1);
+              update(st2 => { const ww = st2.plan.weeks.find(q => q.n === n), se = ww.sessions.find(q => q.id === x.id); se.date = d; ww.sessions.sort((p, q) => p.date.localeCompare(q.date));
+                st2.plan.changes = [...(st2.plan.changes || []), { date: today, week: n, text: `${se.title} moved to ${fmtDate(d, { day: true })}` }].slice(-200); });
+              haptic(clash ? 'warning' : 'success');
+              toast(clash ? 'Moved. That puts two hard days in a row: an easy day between is kinder to your legs.' : `Moved to ${fmtDate(d, { day: true })}`);
+              s.refresh();
+            } }, DAY_NAMES[parseYmd(d).getDay()].slice(0, 1));
+          });
+          body.append(h('div', { class: 'wr-label' }, 'Move to'), h('div', { class: 'mv-row' }, ...chips));
+        }
+        body.append(h('div', { class: 'btn-row wr-actions' },
+          !x.done && !x.skipped && !x.noRun && isOn('lighter') && x.type !== 'strength' && (x.date >= today || x.partial) ? h('button', { class: 'btn secondary small', type: 'button', onclick: () => { s.close(); lighterSheet(x.id); } }, icon('moon'), x.light ? 'Lighter run' : x.partial ? 'Count as lighter' : 'Make lighter') : null,
+          !x.done ? h('button', { class: 'btn secondary small', type: 'button', onclick: () => { if (x.skipped) markSession(x.id, { skipped: false }); else if (isOn('reasons') && !x.noRun) { s.close(); skipSheet(x.id); return; } else markSession(x.id, { skipped: true }); s.refresh(); } }, x.skipped ? 'Put it back' : 'Skip it') : null,
+          (!auto || x.noRun) && !x.skipped ? h('button', { class: 'btn secondary small', type: 'button', onclick: () => { markSession(x.id, x.done ? { done: false } : { done: true, skipped: false }); s.refresh(); } }, icon(x.done ? 'x' : 'check'), x.done ? 'Not done' : 'Done') : null,
+          h('button', { class: 'btn plain small', type: 'button', onclick: () => { s.close(); openSession(x.id); } }, 'Details')));
+      }
+      const head = h('button', { class: 'wr-head', type: 'button', 'aria-expanded': String(isOpen), onclick: () => { openRun = isOpen ? null : x.id; s.refresh(); } },
+        h('i', { class: 'wr-bar k-' + kindOf(x) }),
+        h('span', { class: 'wr-text' }, h('b', { class: x.skipped ? 'struck' : '' }, x.title), h('small', {}, [dayLabel(x.date), x.light ? 'lighter' : null, stt || null].filter(Boolean).join(' · '))),
+        x.done ? h('span', { class: 'tick on', 'aria-hidden': 'true' }, icon('check')) : null, icon('chev', 'chev'));
+      return h('div', { class: 'wr' + (isOpen ? ' open' : '') + (x.skipped ? ' skipped' : '') }, head, body);
+    };
+    return h('div', { class: 'week-sheet' },
+      h('div', { class: 'ws-kicker' }, phaseName(w)), h('div', { class: 'ws-sub' }, `${fmtDate(w.monday)} – ${fmtDate(addDays(w.monday, 6))} · ${fmtMins(runMins)} of running`),
+      h('div', { class: 'wk-days big', 'aria-hidden': 'true' }, ...days),
+      w.notes?.length ? h('details', { class: 'week-notes' }, h('summary', {}, P.custom ? 'Notes for this week' : w.recovery ? 'Why this week is lighter' : 'Why this week looks like this'), h('ul', {}, ...w.notes.map(t => h('li', {}, t)))) : null,
+      h('div', { class: 'sec-head' }, h('h2', {}, 'Runs'), h('span', { class: 'small muted' }, 'Tap a run to change it')),
+      ...w.sessions.map(runCard));
+  }, { tall: true });
+}
+
+function cameUpSheet(st) {
+  const P = st.plan;
+  sheet('Something came up?', s => h('div', {},
+    h('p', { class: 'small muted' }, 'Pick what happened. The plan adjusts and your streak is kept.'),
+    list(
+      row({ left: tile('heart', 'red'), title: 'Feeling ill', meta: 'Pause runs for a few days', onclick: () => { s.close(); illSheet(); } }),
+      isOn('busy') || isOn('modes') ? row({ left: tile('timer', 'orange'), title: 'Busy, travelling or treadmill', meta: 'Shorter runs for exam weeks, any three runs when away', onclick: () => { s.close(); weekModesSheet(); } }) : null,
+      P.custom ? row({ left: tile('import', 'teal'), title: 'Load an updated plan', meta: 'Runs since it starts are ticked off again.', onclick: () => { s.close(); loadPlanSheet(); } })
+        : row({ left: tile('sync', 'blue'), title: 'Missed some runs', meta: 'Rebuild from this week. Past weeks stay.', onclick: () => { s.close(); rebuildSheet(); } }),
+      row({ left: tile('today', 'green'), title: 'Move a run this week', meta: 'Open this week and pick a new day', onclick: () => { s.close(); const c = P.weeks.find(w => w.monday <= ymd() && addDays(w.monday, 6) >= ymd()); if (c) weekSheet(c.n); } }))));
+}
+
+function changesSheet(st) {
+  const ch = [...(st.plan.changes || [])].reverse();
+  sheet('What changed and why', () => ch.length ? list(...ch.slice(0, 60).map(c => row({ title: c.text, meta: fmtDate(c.date, { day: true, year: true }) })))
+    : h('p', { class: 'muted' }, 'No changes yet. Moves, lighter runs, rebuilds and swaps show up here.'), { tall: true });
 }
 
 function ttMeta(st) {
@@ -167,12 +270,9 @@ function optionsSheet(st) {
     section('See', list(
       row({ left: tile('progress', 'blue'), title: 'Weekly running time', meta: 'Planned and done, every week', onclick: () => { s.close(); weeklyChart(st); } }),
       P.build ? row({ left: tile('book', 'indigo'), title: 'How your plan builds', meta: 'The long run, easy runs and the rules behind them', onclick: () => { s.close(); sheet('How your plan builds', () => buildCard(P), { tall: true }); } }) : null,
+      isOn('changelog') ? row({ left: tile('log', 'indigo'), title: 'What changed and why', meta: 'Every change to the plan, newest first', onclick: () => { s.close(); changesSheet(st); } }) : null,
       row({ left: tile('copy', 'gray'), title: 'Print or save as PDF', meta: 'Your running history, then every week', onclick: () => { s.close(); printPlan(st); } }))),
     section('Change', list(
-      P.custom ? row({ left: tile('import', 'teal'), title: 'Load an updated plan', meta: 'Runs since it starts are ticked off again.', onclick: () => { s.close(); loadPlanSheet(); } })
-        : row({ left: tile('sync', 'blue'), title: 'Rebuild from this week', meta: 'After missed runs or illness. Past weeks stay.', onclick: () => { s.close(); rebuildSheet(); } }),
-      row({ left: tile('heart', 'red'), title: 'Feeling ill', meta: 'Pause runs for a few days; your streak is kept', onclick: () => { s.close(); illSheet(); } }),
-      isOn('busy') || isOn('modes') ? row({ left: tile('timer', 'orange'), title: 'Busy, travel or treadmill', meta: 'Shorter runs for exam weeks, any three runs when away', onclick: () => { s.close(); weekModesSheet(); } }) : null,
       isOn('race') && GOALS[st.goal?.type]?.race ? row({ left: tile('trophy', 'red'), title: 'Race pack', meta: 'Taper, checklist, pacing card, family card, debrief', onclick: () => { s.close(); racePackSheet(); } }) : null,
       isOn('loop') ? row({ left: tile('star', 'blue'), title: 'Week review', meta: 'Last week\u2019s goal, how it felt, this week\u2019s goal and changes', onclick: () => { s.close(); reviewSheet(); } }) : null,
       row({ left: tile('trophy', 'orange'), title: 'Time trials', meta: ttMeta(st), onclick: () => { s.close(); ttSheet(); } }),

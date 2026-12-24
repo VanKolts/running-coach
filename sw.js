@@ -2,7 +2,7 @@
 // so a new version shows up as soon as you're online; the cache is only the
 // fallback when there's no signal. Same-origin GET requests only: the Gemini
 // coach and anything else cross-origin are never cached.
-const CACHE = 'run-coach-v17';
+const CACHE = 'run-coach-v18';
 const SHELL = ['./', './index.html', './css/app.css', './manifest.webmanifest', './icons/icon.svg', './icons/icon-180.png',
   './js/app.js', './js/ai.js', './js/analysis.js', './js/importers.js', './js/learn.js', './js/plan.js', './js/rulebook.js',
   './js/science.js', './js/store.js', './js/ui.js',

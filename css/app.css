@@ -1338,3 +1338,80 @@ details.closing > summary::after { transform: rotate(45deg) translateY(-2px); }
 .has-dot { position: relative; }
 .seg .has-dot::after { content: ""; position: absolute; top: -2px; right: -9px; width: 6px; height: 6px; border-radius: 3px; background: var(--accent, #ee7448); }
 .nav-actions { display: flex; gap: 8px; align-items: center; }
+
+/* ---- v0.16: calmer Plan ---- */
+/* 1. One top card: week, phase, season bars. */
+.plan-top { width: 100%; display: flex; flex-direction: column; gap: 12px; text-align: left; border: 0; font: inherit; cursor: pointer;
+  background: var(--navy); color: #fff; border-radius: 20px; padding: 16px; margin-bottom: 12px; }
+html:not([data-theme=light]) .plan-top { background: #14284a; }
+.pt-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.pt-kicker { font-size: 12px; font-weight: 700; letter-spacing: .6px; text-transform: uppercase; color: #ffb08f; }
+.pt-week { font-size: 28px; font-weight: 700; margin-top: 2px; } .pt-week small { font-size: 16px; font-weight: 500; opacity: .7; }
+.pt-done { text-align: right; } .pt-done b { display: block; font-size: 22px; font-family: var(--num); } .pt-done span { font-size: 13px; opacity: .75; }
+.pt-bars { display: flex; align-items: flex-end; gap: 3px; height: 50px; }
+.pt-bars i { flex: 1 1 0; border-radius: 3px; opacity: .45; transform-origin: bottom; animation: lane .6s var(--ease) backwards; }
+.pt-bars i.past { opacity: .9; } .pt-bars i.now { opacity: 1; background: #fff !important; outline: 2px solid #ffb08f; outline-offset: 2px; }
+.pt-bars i:nth-child(3n) { animation-delay: .05s; } .pt-bars i:nth-child(3n+1) { animation-delay: .1s; }
+.ph-base { background: #c9d6ee; } .ph-build { background: #7fb2ff; } .ph-race { background: #ff8a5c; } .ph-taper { background: #6fd3b0; }
+.pt-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; opacity: .85; }
+.pt-legend i { display: inline-block; width: 8px; height: 8px; border-radius: 4px; margin-right: 5px; }
+.pt-foot { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; border-top: 1px solid rgba(255, 255, 255, .15); padding-top: 10px; }
+.pt-foot b { font-family: var(--num); } .pt-more { opacity: .7; white-space: nowrap; }
+/* 2. Something came up. */
+.came-up { margin-bottom: 4px; }
+/* 3. This week as a day strip. */
+.sec-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.sec-head h2 { margin-bottom: 8px; }
+.link-btn { border: 0; background: none; font: inherit; font-size: 14px; font-weight: 600; color: var(--tint); cursor: pointer; padding: 10px 0; }
+.day-strip { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; margin-bottom: 8px; }
+.ds-day { height: 64px; border-radius: 12px; border: 2px solid transparent; background: var(--card); font: inherit; color: var(--text); cursor: pointer;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; padding: 0; transition: transform .3s var(--spring), border-color .2s; }
+.ds-day span { font-size: 11px; font-weight: 600; color: var(--muted); } .ds-day b { font-size: 18px; font-family: var(--num); } .ds-day i { font-style: normal; font-size: 11px; height: 13px; color: var(--accent); }
+.ds-day.today { background: var(--navy); color: #fff; } .ds-day.today span { color: rgba(255, 255, 255, .7); }
+.ds-day.miss i { color: var(--bad); } .ds-day.done i { color: var(--good, #2c9a52); }
+.ds-day.sel { border-color: var(--accent); } .ds-day:active { transform: scale(.94); }
+.day-card { background: var(--card); border-radius: 16px; padding: 14px; display: flex; flex-direction: column; gap: 5px; }
+.day-card .btn { margin-top: 6px; }
+.dc-kicker { font-size: 12px; font-weight: 700; letter-spacing: .5px; text-transform: uppercase; color: var(--accent); }
+.dc-kicker.miss { color: var(--bad); } .dc-kicker.done, .dc-kicker.rest { color: var(--good, #2c9a52); }
+.dc-title { font-size: 19px; } .dc-meta { font-size: 14px; color: var(--muted); }
+.day-card .dc-kicker:not(:first-child) { margin-top: 12px; }
+/* 4. Paces in one line. */
+.paces-card { padding: 0; overflow: hidden; }
+.paces-line { width: 100%; display: flex; align-items: center; gap: 10px; border: 0; background: none; font: inherit; color: inherit; text-align: left; padding: 13px 14px; cursor: pointer; }
+.paces-line > span { flex: 1; min-width: 0; } .paces-line b { display: block; font-size: 16px; }
+.paces-line small { display: block; font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.paces-line .chev, .wk-card .chev, .wr-head .chev { width: 8px; height: 13px; color: var(--muted); flex: none; transition: transform .45s var(--spring); }
+.paces-line[aria-expanded=true] .chev, .wr.open .wr-head .chev { transform: rotate(90deg); }
+.paces-card .pace-grid { padding: 0 14px 14px; }
+/* 6. Weeks as tall cards. */
+.wk-cards { display: flex; flex-direction: column; gap: 8px; }
+.wk-card { width: 100%; display: flex; flex-direction: column; gap: 8px; text-align: left; border: 0; font: inherit; color: inherit; cursor: pointer;
+  background: var(--card); border-radius: 16px; padding: 13px 14px; transition: transform .3s var(--spring); }
+.wk-card:active { transform: scale(.98); }
+.wk-card.current { box-shadow: inset 0 0 0 2px var(--accent); }
+.wk-top { display: flex; align-items: center; gap: 8px; } .wk-top b { font-size: 16px; } .wk-top .muted { font-size: 13px; } .wk-top .sp { flex: 1; } .wk-mins { font-family: var(--num); font-size: 15px !important; }
+.wk-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.wk-days i { height: 26px; border-radius: 7px; background: var(--fill); color: var(--muted); font-style: normal; font-size: 11px; font-weight: 700; display: grid; place-items: center; }
+.wk-days.big i { height: 40px; border-radius: 10px; font-size: 13px; }
+.wk-days i.k-easy { background: var(--z2); color: var(--navy); } .wk-days i.k-long { background: var(--navy); color: #fff; }
+.wk-days i.k-quality, .wk-days i.k-test { background: var(--accent); color: #fff; }
+.wk-days i.done { box-shadow: inset 0 0 0 2px var(--good, #2c9a52); } .wk-days i.miss { opacity: .45; }
+.wk-days i.today { outline: 2px solid var(--accent); outline-offset: 1px; }
+html:not([data-theme=light]) .wk-days i.k-long { background: var(--z4); }
+/* The week on its own. */
+.week-sheet { display: flex; flex-direction: column; gap: 10px; }
+.ws-kicker { font-size: 12px; font-weight: 700; letter-spacing: .6px; text-transform: uppercase; color: var(--accent); }
+.ws-sub { font-size: 15px; color: var(--muted); margin-top: -6px; }
+.wr { background: var(--card); border-radius: 14px; overflow: hidden; }
+.wr.skipped .wr-head { opacity: .55; } .struck { text-decoration: line-through; }
+.wr-head { width: 100%; display: flex; align-items: center; gap: 12px; border: 0; background: none; font: inherit; color: inherit; text-align: left; padding: 12px 14px; min-height: 60px; cursor: pointer; }
+.wr-bar { width: 6px; height: 36px; border-radius: 3px; background: var(--k-easy); flex: none; }
+.wr-bar.k-long { background: var(--k-long); } .wr-bar.k-quality, .wr-bar.k-test { background: var(--k-quality); } .wr-bar.k-other { background: var(--k-other); }
+.wr-text { flex: 1; min-width: 0; } .wr-text b { display: block; font-size: 16px; } .wr-text small { display: block; font-size: 13px; color: var(--muted); }
+.wr-body { padding: 0 14px 14px; }
+.wr-label { font-size: 12px; font-weight: 700; letter-spacing: .5px; text-transform: uppercase; color: var(--muted); margin-bottom: 6px; }
+.mv-row { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; margin-bottom: 10px; }
+.mv { height: 42px; border-radius: 10px; border: 0; font: inherit; font-weight: 700; background: color-mix(in srgb, var(--tint) 14%, var(--card)); color: var(--text); cursor: pointer; transition: transform .25s var(--spring); }
+.mv:active { transform: scale(.9); } .mv.here { background: var(--accent); color: #fff; } .mv.off { background: var(--fill); color: var(--muted); opacity: .6; }
+.wr-actions { flex-wrap: wrap; gap: 8px; margin: 0; }
