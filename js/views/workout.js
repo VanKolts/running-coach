@@ -80,6 +80,7 @@ export function startWorkout(session, { onFinish } = {}) {
     awake(false);
     if (native) { call('notify.cancel', { id: 'rest' }).catch(() => {}); call('activity.end').catch(() => {}); }
     document.removeEventListener('visibilitychange', onVis);
+    document.removeEventListener('keydown', onKey);
     ov.classList.add('leaving');
     setTimeout(() => { ov.remove(); if (!document.querySelector('.overlay')) document.documentElement.classList.remove('sheet-open'); }, 250);
     if (finished) onFinish?.({ mins: Math.round((Date.now() - t0) / 60000), sets: list.reduce((a, e) => a + e.sets, 0) });
@@ -98,6 +99,8 @@ export function startWorkout(session, { onFinish } = {}) {
     }
   };
   document.addEventListener('visibilitychange', onVis);
+  const onKey = e => { if (e.key === 'Escape') { if (mode === 'done') close(true); else { quitAsk = !quitAsk; draw(); } } };
+  document.addEventListener('keydown', onKey);
 
   const next = () => {
     const e = list[ex];
@@ -191,6 +194,7 @@ export function startWorkout(session, { onFinish } = {}) {
   }
 
   draw();
+  ov.querySelector('.wo-body .btn.block')?.focus({ preventScroll: true });
 }
 
 const clock = s => { s = Math.max(0, Math.round(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
