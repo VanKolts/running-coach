@@ -1112,3 +1112,11 @@ html { touch-action: manipulation; }
 .cue-line svg, .cue-line .sf { width: 14px; height: 14px; flex: none; }
 .check-row { gap: 12px; } .check-row input { width: 22px; height: 22px; flex: none; }
 .season-map { height: auto; }
+.art { height: auto; border-radius: 10px; } .art-card { padding: 8px; }
+.pc-day { font-size: 10px; fill: var(--muted); }
+.journey-bar { height: 8px; border-radius: 4px; background: var(--fill); margin: 8px 0 4px; overflow: hidden; } .journey-bar i { display: block; height: 100%; background: var(--good); }
+.badge-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
+.bdg { text-align: left; padding: 10px; border-radius: 12px; background: var(--card); border: 1px dashed var(--sep); color: var(--muted); font: inherit; }
+.bdg.got { border-style: solid; color: var(--text); } .bdg b { display: block; font-size: 14px; } .bdg span { font-size: 12px; }
+.poster svg { width: 100%; max-width: 360px; display: block; margin: 0 auto 12px; }
+.lab-line { color: var(--accent); }

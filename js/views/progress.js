@@ -5,6 +5,7 @@ import { projection, potential, byDate, raceGoals, zoneCheck, LEVELS, SCENARIOS,
 import { effortTab } from './effort.js';
 import { guardSection, nigglePatterns, calm } from './safety.js';
 import { isOn } from '../features.js';
+import { labSection } from './lab.js';
 import { effortCharts, fitnessCharts, sleepCards, timelineSheet } from './charts.js';
 import { normalBand, sleepHeadline, trendHeadline } from '../insights.js';
 import { streakBadge } from './today.js';
@@ -77,6 +78,7 @@ function training(el, st) {
     streak.best >= 2 && streak.best > streak.weeks ? h('div', { class: 'foot' }, `Best streak: ${streak.best} weeks.`) : null));
 
   if (isOn('timeline')) el.append(section('', list(row({ left: tile('log', 'indigo'), title: 'Timeline', meta: 'Races, long runs, niggles, illness and plan changes on one line', onclick: () => timelineSheet(get()) }))));
+  labSection(el, st);
 
   // Trends: the last 4 weeks against the 12 before.
   const tr = trends(st.runs, today);

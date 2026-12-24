@@ -1,6 +1,9 @@
 import { get, update } from '../store.js';
 import { h, icon, md, toast, section } from '../ui.js';
 import { ask, QUICK, promptForCopy } from '../ai.js';
+import { isOn } from '../features.js';
+import { askData } from './lab.js';
+import { openRun } from './common.js';
 
 let busy = null; // AbortController while waiting
 let prefill = ''; // a question picked on Today when there is no key yet
@@ -27,7 +30,7 @@ export function render(root, params = []) {
   const quick = h('div', { class: 'chips', style: { margin: '12px 0' } }, ...QUICK.map(q => h('button', { class: 'chip', type: 'button', disabled: !!busy, onclick: () => send(q.text) }, q.label)));
   root.append(quick);
 
-  const ta = h('textarea', { rows: 1, placeholder: 'Ask about your training…', 'aria-label': 'Message', oninput: () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 160) + 'px'; },
+  const ta = h('textarea', { rows: 1, placeholder: isOn('ask') ? 'Ask, e.g. "fastest 5k since October"' : 'Ask about your training…', 'aria-label': 'Message', oninput: () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 160) + 'px'; },
     onkeydown: e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); go(); } } });
   if (prefill) { ta.value = prefill; prefill = ''; }
   const go = () => { const t = ta.value.trim(); if (t) { ta.value = ''; send(t); } };
@@ -44,12 +47,19 @@ export function render(root, params = []) {
 function bubble(m) {
   const b = h('div', { class: 'msg ' + (m.role === 'model' ? 'model' : 'user') + (m.error ? ' error' : '') });
   if (m.role === 'model') b.append(md(m.text)); else b.textContent = m.text;
+  if (m.runId) b.append(h('button', { class: 'btn plain small', type: 'button', onclick: () => openRun(m.runId) }, 'Open the run'));
   return b;
 }
 
 async function send(text) {
   if (busy) return;
   const st = get();
+  // Plain questions about the log are answered on the phone, without the AI.
+  const local = isOn('ask') ? askData(text, st) : null;
+  if (local) {
+    update(x => { x.chat.push({ role: 'user', text, at: new Date().toISOString() }); x.chat.push({ role: 'model', text: local.text + '\n\n*From your log, on this phone.*', runId: local.run?.id, at: new Date().toISOString() }); x.chat = x.chat.slice(-60); });
+    return;
+  }
   if (!st.ai.key) { toast('Add a Gemini key under You, or use "Copy as a prompt".'); return; }
   update(x => { x.chat = x.chat.filter(m => !m.error); x.chat.push({ role: 'user', text, at: new Date().toISOString() }); });
   busy = new AbortController();

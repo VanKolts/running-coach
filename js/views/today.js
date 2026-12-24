@@ -21,6 +21,7 @@ import { isOn } from '../features.js';
 import { reviewSheet, backupRow, crossSheet, feedbackLine } from './review.js';
 import { cueFor } from './runextras.js';
 import { racePackSheet } from './race.js';
+import { postcardSection, onThisDay, todaysArm } from './lab.js';
 import { readinessSplit } from '../guards.js';
 
 export function maybeOnboard() { if (!get().profile) startOnboarding(); }
@@ -159,6 +160,7 @@ function sessionHero(st, s, today, rd) {
     !s.noRun && !s.done && s.parts.length === 1 ? h('div', { class: 'hero-target' }, partText(s.parts[0], st)[1]) : null,
     !s.noRun && !s.done && s.parts.length > 1 ? h('ul', { class: 'parts' }, ...s.parts.map(p => { const [l, r] = partText(p, st); return h('li', {}, h('span', {}, l), h('span', {}, r)); })) : null,
     !s.noRun && !s.done && (s.note || info.feel) ? h('div', { class: 'why small-why' }, s.note || info.feel) : null,
+    !s.noRun && !s.done && s.date === ymd() && todaysArm(st)?.arm ? h('div', { class: 'why small-why lab-line' }, `Experiment: ${todaysArm(st).arm === 'A' ? todaysArm(st).exp.A : todaysArm(st).exp.B} today`) : null,
     !s.noRun && !s.done && isHard(s) && cueFor(st) ? h('div', { class: 'why small-why cue-line' }, icon('pin'), ` ${cueFor(st).name}: ${cueFor(st).cue}`) : null,
     !s.noRun && !s.done ? h('div', { class: 'wear', 'data-date': s.date, 'data-type': s.type }) : null,
     !s.noRun && !s.done && !s.skipped ? readyLine(st, rd, today, { hard: isHard(s) }) : null,
@@ -193,6 +195,7 @@ export function weekReview(st, today) {
   return h('div', { class: 'card review' },
     h('div', { class: 'rv-top' }, h('div', {}, h('div', { class: 'kicker' }, 'Last week'), h('b', {}, `${fmtDate(lastMon)} – ${fmtDate(sun)}`)), sk.weeks ? streakBadge(sk) : null),
     h('ul', { class: 'rv-lines' }, ...lines.map(l => h('li', {}, l))),
+    isOn('postcard') ? postcardSection(st, lastMon) : null,
     isOn('loop') && st.plan ? h('div', { class: 'btn-row' }, h('button', { class: 'btn small', type: 'button', onclick: () => reviewSheet(mon) }, 'Review the week · 1 min'),
       h('button', { class: 'btn plain small', type: 'button', onclick: () => update(x => { x.ui = { ...(x.ui || {}), reviewDone: mon }; }) }, 'Not now'))
       : h('button', { class: 'btn plain small', type: 'button', onclick: () => update(x => { x.ui = { ...(x.ui || {}), reviewDone: mon }; }) }, 'Got it'));
@@ -322,7 +325,7 @@ function needsYou(st, today) {
   if (rc?.action === 'drop') return row({ left: tile('moon', 'indigo'), title: 'Ease off this week', meta: rc.why });
   if (st.runs.length && (!st.profile.lastBackup || daysBetween(st.profile.lastBackup, today) > (native ? 30 : 14)) && !(native && !st.profile.lastBackup && st.plan && daysBetween(st.plan.start, today) < 14))
     return row({ left: tile('import', 'blue'), title: 'Back up your data', meta: native ? 'It lives only on this iPhone.' : 'It lives only in this browser.', onclick: downloadBackup });
-  return null;
+  return onThisDay(st, today);
 }
 
 export function rebuildSheet() {
