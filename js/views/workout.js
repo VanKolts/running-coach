@@ -62,6 +62,26 @@ export function workoutSteps(session, st = get()) {
 }
 
 // ---------- player ----------
+// Spoken cues, so the phone can stay on the floor. On unless turned off in the player.
+const voiceOn = () => { try { return localStorage.getItem('rc-voice') !== 'off'; } catch { return true; } };
+function say(text) {
+  const sp = window.speechSynthesis;
+  if (!sp || !voiceOn() || document.hidden) return;
+  sp.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = 'en-GB'; u.rate = 1.02;
+  sp.speak(u);
+}
+// "8–10 each leg" → "8 to 10 reps, each leg"
+const spokenReps = r => {
+  const m = String(r || '').match(/^([\d–-]+)\s*(.*)$/);
+  if (!m) return r || '';
+  return `${m[1].replace(/[–-]/, ' to ')} reps${m[2] ? ', ' + m[2] : ''}`;
+};
+export function workCue(e, set) {
+  return `${e.name}. Set ${set} of ${e.sets}. ${e.hold ? `Hold for ${e.hold} seconds. Tap start when you're in position.` : spokenReps(e.reps) + '.'}${e.kg ? ` ${e.kg} kilos${e.perHand ? ' in each hand' : ''}.` : ''}`;
+}
+
 export function startWorkout(session, { onFinish } = {}) {
   const list = workoutSteps(session);
   if (!list.length || document.querySelector('.workout')) return; // one at a time
@@ -81,6 +101,7 @@ export function startWorkout(session, { onFinish } = {}) {
     if (native) { call('notify.cancel', { id: 'rest' }).catch(() => {}); call('activity.end').catch(() => {}); }
     document.removeEventListener('visibilitychange', onVis);
     document.removeEventListener('keydown', onKey);
+    window.speechSynthesis?.cancel();
     ov.classList.add('leaving');
     setTimeout(() => { ov.remove(); if (!document.querySelector('.overlay')) document.documentElement.classList.remove('sheet-open'); }, 250);
     if (finished) onFinish?.({ mins: Math.round((Date.now() - t0) / 60000), sets: list.reduce((a, e) => a + e.sets, 0) });
@@ -108,6 +129,7 @@ export function startWorkout(session, { onFinish } = {}) {
     if (set < e.sets) { set++; startRest(); return; }
     if (ex < list.length - 1) { ex++; set = 1; startRest(); return; }
     mode = 'done'; clearInterval(timer);
+    say('Strength done. Nice work.');
     if (native) { call('notify.cancel', { id: 'rest' }).catch(() => {}); call('activity.end').catch(() => {}); }
     draw();
   };
@@ -117,15 +139,21 @@ export function startWorkout(session, { onFinish } = {}) {
     const e = list[ex];
     call('activity.update', { title: 'Strength', next: `${e.name} \u00b7 set ${set} of ${e.sets}`, endsAt: resting ? endAt : Date.now(), resting }).catch(() => {});
   };
-  const startRest = () => { mode = 'rest'; endAt = Date.now() + rest * 1000; lastBeep = 0; live(true); tick(); };
+  const startRest = () => {
+    mode = 'rest'; endAt = Date.now() + rest * 1000; lastBeep = 0; live(true); tick();
+    const up = list[ex];
+    say(`Rest, ${rest} seconds. ${set === 1 ? `Next: ${up.name}.` : `Then set ${set} of ${up.sets}.`}`);
+  };
+  const toWork = () => { mode = 'work'; live(false); clearInterval(timer); say(workCue(list[ex], set)); draw(); };
   const tick = () => {
     clearInterval(timer);
     timer = setInterval(() => {
       const left = Math.ceil(((mode === 'rest' ? endAt : holdEnd) - Date.now()) / 1000);
       if (mode === 'rest' || (mode === 'work' && holdEnd)) {
+        if (left === 10 && lastBeep !== 10 && (mode === 'rest' ? rest : list[ex].hold) >= 25) { lastBeep = 10; say('Ten seconds.'); }
         if (left <= 3 && left > 0 && left !== lastBeep) { lastBeep = left; haptic('light'); }
         if (left <= 0) {
-          if (mode === 'rest') { mode = 'work'; haptic('warning'); live(false); clearInterval(timer); draw(); return; }
+          if (mode === 'rest') { haptic('warning'); toWork(); return; }
           else { holdEnd = 0; next(); return; }
         }
       }
@@ -145,7 +173,14 @@ export function startWorkout(session, { onFinish } = {}) {
     const top = h('div', { class: 'wo-top' },
       h('button', { class: 'btn plain', type: 'button', onclick: () => { if (mode === 'done') close(true); else { quitAsk = true; draw(); } } }, mode === 'done' ? 'Close' : 'End'),
       h('span', {}, mode === 'done' ? 'Finished' : `${ex + 1} of ${list.length}`),
-      h('span', { class: 'wo-clock' }, clock((Date.now() - t0) / 1000)));
+      h('span', { class: 'wo-right' },
+        window.speechSynthesis ? h('button', { class: 'icon-btn wo-voice', type: 'button', 'aria-pressed': String(voiceOn()), 'aria-label': 'Spoken cues', onclick: () => {
+          const on = !voiceOn();
+          try { localStorage.setItem('rc-voice', on ? 'on' : 'off'); } catch {}
+          if (on) say('Cues on.'); else window.speechSynthesis.cancel();
+          draw();
+        } }, icon(voiceOn() ? 'speaker' : 'mute')) : null,
+        h('span', { class: 'wo-clock' }, clock((Date.now() - t0) / 1000))));
 
     if (mode === 'done') {
       ov.replaceChildren(top, quit || bar, h('div', { class: 'wo-body wo-done' },
@@ -168,7 +203,7 @@ export function startWorkout(session, { onFinish } = {}) {
           h('button', { class: 'btn secondary small', type: 'button', onclick: () => { endAt -= 15000; rest = Math.max(30, rest - 15); live(true); draw(); } }, '−15 s'),
           h('button', { class: 'btn secondary small', type: 'button', onclick: () => { endAt += 15000; rest = Math.min(240, rest + 15); live(true); draw(); } }, '+15 s')),
         h('div', { class: 'wo-next' }, h('span', {}, 'Up next'), h('b', {}, up.name), h('span', {}, `Set ${set} of ${up.sets} · ${up.reps}${up.kg ? ` · ${up.kg} kg${up.perHand ? ' each' : ''}` : ''}`)),
-        h('button', { class: 'btn block', type: 'button', onclick: () => { mode = 'work'; live(false); clearInterval(timer); draw(); } }, 'Skip rest')));
+        h('button', { class: 'btn block', type: 'button', onclick: toWork }, 'Skip rest')));
       return;
     }
 
@@ -190,12 +225,13 @@ export function startWorkout(session, { onFinish } = {}) {
       e.cue ? h('p', { class: 'wo-cue' }, e.cue) : null,
       how,
       e.hold && !holding
-        ? h('button', { class: 'btn block', type: 'button', onclick: () => { holdEnd = Date.now() + e.hold * 1000; lastBeep = 0; haptic('medium'); tick(); } }, icon('play'), `Start ${e.hold} s hold`)
+        ? h('button', { class: 'btn block', type: 'button', onclick: () => { holdEnd = Date.now() + e.hold * 1000; lastBeep = 0; haptic('medium'); say('Go.'); tick(); } }, icon('play'), `Start ${e.hold} s hold`)
         : e.hold ? h('button', { class: 'btn block secondary', type: 'button', onclick: () => { holdEnd = 0; next(); } }, 'Done early')
         : h('button', { class: 'btn block', type: 'button', onclick: next }, icon('check'), set < e.sets || ex < list.length - 1 ? 'Set done' : 'Finish')));
   }
 
   draw();
+  say(workCue(list[0], 1));
   ov.querySelector('.wo-body .btn.block')?.focus({ preventScroll: true });
 }
 
