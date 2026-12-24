@@ -820,8 +820,8 @@ button.row:active, .week-head:active { transform: scale(.985); transition-durati
 .pill-btn { background: #1d6fe0; color: #fff; }
 
 /* ---------- charts: hold for details, tap for full screen ---------- */
-.chart-box { position: relative; cursor: zoom-in; }
-.chart-expand { position: absolute; top: -4px; right: -4px; z-index: 2; width: 30px; height: 30px; border-radius: 15px; border: 0; display: grid; place-items: center;
+.chart-box { position: relative; cursor: zoom-in; padding-top: 18px; }
+.chart-expand { position: absolute; top: -8px; right: -4px; z-index: 2; width: 30px; height: 30px; border-radius: 15px; border: 0; display: grid; place-items: center;
   background: var(--fill); color: var(--tint); cursor: pointer; opacity: .9; transition: transform .4s var(--spring); }
 .chart-expand:active { transform: scale(.9); }
 .chart-expand svg, .chart-expand .sf { width: 14px; height: 14px; }
