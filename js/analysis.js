@@ -367,3 +367,37 @@ export function trends(runs, today = ymd()) {
   return out;
 }
 
+
+// ---- weekly streak ----
+// Weeks in a row you kept up with your running. A plan week counts when at least 80%
+// of its runs are done; a week before the plan when you ran at least twice. A week
+// with pain logged (a niggle open in it) or skipped as ill is frozen: it doesn't
+// break the streak and doesn't add to it. This week only counts once it's earned.
+export function weekStreak(st, today = ymd()) {
+  const thisMon = mondayOf(today);
+  const first = st.runs.reduce((a, r) => (!a || r.date < a ? r.date : a), null);
+  if (!first) return { weeks: 0, best: 0, thisWeek: false };
+  const planWeek = m => (st.plan?.weeks || []).find(w => w.monday === m);
+  const frozen = m => st.niggles.some(n => n.date <= addDays(m, 6) && (!n.resolved || n.resolved >= m)) ||
+    (planWeek(m)?.sessions || []).some(s => s.skipped === 'ill');
+  const kept = m => {
+    const w = planWeek(m);
+    const runs = w ? w.sessions.filter(s => !s.noRun) : [];
+    if (runs.length) return runs.filter(s => s.done).length >= Math.ceil(runs.length * 0.8);
+    return st.runs.filter(r => r.date >= m && r.date <= addDays(m, 6)).length >= 2;
+  };
+  // Walk back from last week; then add this week if it's already earned.
+  let run = 0, best = 0, cur = null;
+  const weeks = [];
+  for (let m = addDays(thisMon, -7); m >= mondayOf(first); m = addDays(m, -7)) weeks.push(m);
+  weeks.reverse();
+  for (const m of weeks) {
+    if (frozen(m) && !kept(m)) continue;
+    run = kept(m) ? run + 1 : 0;
+    best = Math.max(best, run);
+  }
+  cur = run;
+  const thisWeek = kept(thisMon);
+  if (thisWeek) { cur++; best = Math.max(best, cur); }
+  return { weeks: cur, best, thisWeek };
+}

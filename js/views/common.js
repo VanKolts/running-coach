@@ -50,6 +50,9 @@ export function partText(part, st = get()) {
 
 export const typeName = s => SESSION_INFO[s.type]?.name || s.type;
 export const isHard = s => HARD_TYPES.has(s.type);
+// In the iPhone app with Apple Health connected and the Watch on, only Watch runs tick
+// sessions off: no ticking by hand.
+export const watchTicks = st => native && !!st.sync?.health && st.sync?.watch !== false;
 
 // ---------- strength ----------
 function strengthBlock(session, st) {

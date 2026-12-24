@@ -867,3 +867,50 @@ button.row:active, .week-head:active { transform: scale(.985); transition-durati
 .swipe:not(.armed) .sw-act { filter: saturate(.55) brightness(.9); }
 .swipe.armed .sw-act svg, .swipe.armed .sw-act .sf { transform: scale(1.3); }
 .list > .swipe + .swipe::before, .list > .row + .swipe::before, .list > .swipe + .row::before { content: ""; position: absolute; top: 0; left: 16px; right: 0; z-index: 2; border-top: 0.5px solid var(--sep); }
+
+/* ---------- Today: hero, readiness line, streak ---------- */
+.hero .ready { display: flex; align-items: center; gap: 10px; width: 100%; margin-top: 14px; padding: 10px 12px; border: 0; border-radius: 12px;
+  background: rgba(255, 255, 255, .1); color: inherit; font: inherit; text-align: left; cursor: pointer; transition: transform .35s var(--spring); }
+.hero .ready:active { transform: scale(.98); }
+.hero.rest .ready { background: var(--fill); }
+.ready .dot { width: 10px; height: 10px; border-radius: 5px; flex: none; background: #4cd38a; box-shadow: 0 0 0 4px rgba(76, 211, 138, .22); }
+.ready.warn .dot { background: #f5b83d; box-shadow: 0 0 0 4px rgba(245, 184, 61, .22); }
+.ready.bad .dot { background: #ff6b5f; box-shadow: 0 0 0 4px rgba(255, 107, 95, .22); }
+.rl-text { flex: 1; min-width: 0; font-weight: 650; font-size: 15px; }
+.rl-text small { display: block; font-weight: 500; font-size: 13px; opacity: .75; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rl-check { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; font-weight: 650; padding: 5px 10px; border-radius: 999px; background: rgba(255, 255, 255, .16); white-space: nowrap; }
+.hero.rest .rl-check { background: var(--card); color: var(--tint); }
+.rl-check svg, .rl-check .sf { width: 13px; height: 13px; }
+.rl-check.done { opacity: .7; }
+.hero-result { display: flex; gap: 22px; margin: 6px 0 4px; }
+.hero-result div { display: grid; }
+.hero-result b { font-family: var(--num); font-size: 30px; line-height: 1.05; font-weight: 700; }
+.hero-result span { font-size: 13px; opacity: .75; }
+.hero-foot { display: flex; align-items: center; gap: 8px; margin-top: 12px; padding-top: 10px; border-top: 1px solid rgba(255, 255, 255, .14); font-size: 13px; opacity: .8; }
+.hero-foot svg, .hero-foot .sf { width: 15px; height: 15px; flex: none; }
+.hero-next { display: flex; align-items: center; gap: 10px; width: 100%; padding: 12px 0 2px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.hero-next span { color: var(--muted); font-size: 14px; }
+.hero-next b { flex: 1; font-size: 17px; }
+.hero-next svg, .hero-next .sf { width: 14px; height: 14px; color: var(--muted); }
+.wear:empty { display: none; }
+.sync-line { text-align: center; margin: 22px 0 8px; display: grid; gap: 4px; justify-items: center; }
+
+.streak { align-self: flex-start; display: grid; justify-items: center; gap: 0; border: 0; background: none; padding: 0 2px; cursor: pointer; color: var(--text); font: inherit; transition: transform .4s var(--spring); }
+.streak:active { transform: scale(.92); }
+.streak .flame { width: 34px; height: 38px; display: grid; place-items: end center; }
+.streak .flame svg, .streak .flame .sf { width: 32px; height: 36px; }
+.streak .flame svg { color: #2f8cff; }
+.streak .flame .sf { background: linear-gradient(180deg, #9fe3ff 0%, #2f8cff 55%, #1446d9 100%); }
+.streak.lit .flame { filter: drop-shadow(0 4px 10px rgba(47, 140, 255, .5)); animation: flicker 2.6s ease-in-out infinite; transform-origin: 50% 90%; }
+.streak.cold .flame { filter: grayscale(1); opacity: .45; }
+.streak b { font-family: var(--num); font-size: 22px; line-height: 1; margin-top: 2px; }
+.streak > span:last-child { font-size: 11px; color: var(--muted); font-weight: 600; }
+@keyframes flicker { 0%, 100% { transform: scale(1) rotate(0); } 30% { transform: scale(1.05, .97) rotate(-1.5deg); } 60% { transform: scale(.98, 1.04) rotate(1deg); } }
+.streak.big { margin: 6px auto 4px; }
+.streak.big .flame { width: 80px; height: 90px; } .streak.big .flame svg, .streak.big .flame .sf { width: 76px; height: 86px; }
+.streak.big b { font-size: 44px; }
+.streak-sheet { text-align: center; } .streak-sheet .list { text-align: left; }
+@media (prefers-reduced-motion: reduce) { .streak.lit .flame { animation: none; } }
+.streak .flame svg * { fill: currentColor; stroke: none; }
+.hero-target { font-family: var(--num); font-size: 19px; font-weight: 650; margin: 4px 0 2px; letter-spacing: -0.01em; }
+.rl-text small { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }

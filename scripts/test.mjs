@@ -583,6 +583,20 @@ test('trends compare only weeks since you started running', async () => {
   eq(W.trends(runs.filter(r => r.date > '2026-11-20'), '2026-12-24'), null); // under 6 weeks: no trend
 });
 
+test('weekly streak: plan weeks at 80%, frozen weeks, this week once earned', async () => {
+  const A = await import('../js/analysis.js');
+  const mk = (monday, n, done) => ({ monday, sessions: Array.from({ length: n }, (_, i) => ({ id: monday + i, date: U.addDays(monday, i), done: i < done })) });
+  const st = { runs: [{ date: '2026-11-02' }], niggles: [], plan: { weeks: [
+    mk('2026-11-02', 4, 4), mk('2026-11-09', 4, 1), mk('2026-11-16', 4, 4), mk('2026-11-23', 5, 4), mk('2026-11-30', 4, 0), mk('2026-12-07', 4, 4), mk('2026-12-14', 4, 2),
+  ] } };
+  st.niggles.push({ date: '2026-12-01', resolved: '2026-12-05' }); // week of 30 Nov: frozen
+  let r = A.weekStreak(st, '2026-12-16');
+  eq(r.weeks, 3); eq(r.thisWeek, false); // 16 Nov, 23 Nov (4 of 5), [30 Nov frozen], 7 Dec
+  st.plan.weeks[6].sessions.forEach(s => { s.done = true; });
+  r = A.weekStreak(st, '2026-12-16');
+  eq(r.weeks, 4); eq(r.thisWeek, true);
+});
+
 // ---------- run ----------
 let pass = 0, fail = 0;
 const failures = [];
