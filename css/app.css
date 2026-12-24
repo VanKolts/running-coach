@@ -1,5 +1,7 @@
 /* iOS-style, navy and white. Every text colour is at least 4.5:1 on the
    surface it sits on (checked for --bg, --card and --fill). */
+/* hidden always hides, even on boxes that set their own display (the folded week groups snapped back open without this). */
+[hidden] { display: none !important; }
 :root {
   --navy: #0b2545;
   --navy-2: #13315c;
