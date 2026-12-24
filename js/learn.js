@@ -346,7 +346,7 @@ On your iPhone, open the Watch app → My Watch → Workout → Heart Rate Zones
 ## Caution
 
 Heart rate drifts up in heat, with poor sleep, caffeine or dehydration. On those days, use effort and pace as well.`,
-    appHint: 'Where the app shows this: Progress → Health → Your zones; enter your resting and maximum heart rate in Settings → Heart rate.',
+    appHint: 'Where the app shows this: Progress → Health → Your zones; enter your resting and maximum heart rate under You → Heart rate.',
     sources: [
       { title: 'Apple Support: heart-rate zones on Apple Watch', url: 'https://support.apple.com/guide/watch/apd897dccddf/watchos' },
     ],
@@ -377,7 +377,7 @@ If a chest strap agrees and the run felt hard, your easy pace is too fast. Slow 
 ## Quick test
 
 Do you feel like effort 8 or more? If not, but the watch says zone 5, trust the effort rating and check the maximum and sensor.`,
-    appHint: 'Where the app shows this: open a run in Progress → Runs → Time in each heart-rate zone, using the maximum you set in Settings.',
+    appHint: 'Where the app shows this: open a run in Progress → Runs → Time in each heart-rate zone, using the maximum you set under You.',
     sources: [
       { title: 'Apple Support: heart-rate zones on Apple Watch', url: 'https://support.apple.com/guide/watch/apd897dccddf/watchos' },
     ],
@@ -814,7 +814,7 @@ Age rules for race distances vary. Check your national federation's rules (for e
 ## Fuel and sleep
 
 Growing athletes need more food and sleep than adults. Do not restrict your diet to run faster.`,
-    appHint: 'Where the app shows this: set your age in Settings; the coach follows these limits for under-18s.',
+    appHint: 'Where the app shows this: set your age under You; the coach follows these limits for under-18s.',
     sources: [
       { title: 'NHS patient information: Osgood–Schlatter disease (Cambridge University Hospitals)', url: 'https://www.cuh.nhs.uk/patient-information/osgood-schlatter-disease/' },
     ],
@@ -884,7 +884,7 @@ Pogo hops and jumps are helpful for stiffness and economy, but only on **grass o
 ## Soreness
 
 Expect some muscle soreness after the first couple of sessions. It should fade within a few days, and not affect your running. Do not do strength work on the day before a race.`,
-    appHint: 'Where the app shows this: strength sessions are in your Plan on non-running days; their details are in Settings.',
+    appHint: 'Where the app shows this: strength sessions are in your Plan on non-running days; tap one for how-to guides and a timed workout.',
     sources: [
       { title: 'Li et al. 2022, heavy resistance and plyometric training in distance runners (meta-analysis)', url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC9653533/' },
       { title: 'Strength training and running economy at different speeds (Sports Medicine 2024 meta-analysis)', url: 'https://www.ncbi.nlm.nih.gov/pmc/articles/PMC11052887/' },

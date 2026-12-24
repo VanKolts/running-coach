@@ -15,8 +15,8 @@ export function render(root, params = []) {
 
   const intro = h('div', { class: 'infobox' }, 'The coach reads your plan, runs, zones and health data, follows a built-in rulebook of training research, and quotes your numbers. It only estimates where the rules do not cover your case, and says so. It is not a doctor.');
   if (!st.ai.key) {
-    root.append(intro, section('Connect the coach (free)', h('div', { class: 'card' }, md('1. Open **aistudio.google.com/apikey** and sign in with a Google account.\n2. Press **Create API key** and copy it.\n3. Paste it in **Settings → AI coach**.\n\nThe key stays on this device and is sent only to Google. Without a key you can still copy a ready-made prompt into any chat assistant.'),
-      h('a', { class: 'btn', href: '#settings', style: { marginTop: '10px' } }, 'Open Settings'))));
+    root.append(intro, section('Connect the coach (free)', h('div', { class: 'card' }, md('1. Open **aistudio.google.com/apikey** and sign in with a Google account.\n2. Press **Create API key** and copy it.\n3. Paste it under **You → AI coach**.\n\nThe key stays on this device and is sent only to Google. Without a key you can still copy a ready-made prompt into any chat assistant, or use **You → Export for an AI** to hand Claude all your data as one file.'),
+      h('a', { class: 'btn', href: '#settings', style: { marginTop: '10px' } }, 'Open You'))));
   } else if (!st.chat.length) root.append(intro);
 
   const msgs = h('div', { class: 'msgs', 'aria-live': 'polite' });
@@ -50,7 +50,7 @@ function bubble(m) {
 async function send(text) {
   if (busy) return;
   const st = get();
-  if (!st.ai.key) { toast('Add a Gemini key in Settings, or use "Copy as a prompt".'); return; }
+  if (!st.ai.key) { toast('Add a Gemini key under You, or use "Copy as a prompt".'); return; }
   update(x => { x.chat = x.chat.filter(m => !m.error); x.chat.push({ role: 'user', text, at: new Date().toISOString() }); });
   busy = new AbortController();
   update(() => {}); // redraw with the typing dots

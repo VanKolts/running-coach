@@ -37,7 +37,7 @@ async function errorText(r) {
   let msg = `Error ${r.status}`;
   try { const j = await r.json(); msg = j.error?.message || msg; } catch {}
   if (r.status === 429) msg = 'The free tier limit is used up for now. Try again in a minute, or tomorrow if it is the daily limit.';
-  if (r.status === 400 && /API key/i.test(msg)) msg = 'Google says the API key is not valid. Check it in Settings.';
+  if (r.status === 400 && /API key/i.test(msg)) msg = 'Google says the API key is not valid. Check it under You → AI coach.';
   if (r.status === 403) msg = 'Google refused the key (403). Make sure the Generative Language API is enabled for it.';
   return msg;
 }
@@ -143,8 +143,8 @@ function analyses(state, today) {
 export async function ask(history, { key, model, signal } = {}) {
   const st = get();
   key = key || st.ai.key; model = model || st.ai.model;
-  if (!key) throw new Error('Add your free Gemini API key in Settings first.');
-  if (!model) throw new Error('Pick a model in Settings first.');
+  if (!key) throw new Error('Add your free Gemini API key under You → AI coach first.');
+  if (!model) throw new Error('Pick a model under You → AI coach first.');
   const context = buildContext(st);
   const contents = history.slice(-12).map(m => ({ role: m.role === 'model' ? 'model' : 'user', parts: [{ text: m.text }] }));
   const r = await fetch(`${API}/models/${encodeURIComponent(model)}:generateContent`, {

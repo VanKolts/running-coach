@@ -235,7 +235,7 @@ export function startOnboarding({ planOnly = false } = {}) {
       h('p', { class: 'foot small muted' }, f.level === 'new' ? 'Three days with rest days between is ideal to start.' : 'More days means more easy running, not more hard sessions: the plan never has more than two hard sessions a week.'),
       section('Long run day', seg(f.runDays.slice().sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map(d => [d, DAY_NAMES[d]]), f.longDay, v => { f.longDay = v; }, 'long run day')),
       section('Strength', h('div', { class: 'list' },
-        inputRow('20 min, twice a week', h('input', { type: 'checkbox', checked: f.strength, style: { width: '24px', height: '24px' }, onchange: e => { f.strength = e.target.checked; s.refresh(); } }), 'Makes you more efficient and less injury-prone. Equipment and weights are in Settings.'))),
+        inputRow('20 min, twice a week', h('input', { type: 'checkbox', checked: f.strength, style: { width: '24px', height: '24px' }, onchange: e => { f.strength = e.target.checked; s.refresh(); } }), 'Makes you more efficient and less injury-prone. Equipment and weights are under You.'))),
       f.strength ? section('Strength days', chips([1, 2, 3, 4, 5, 6, 0].filter(d => !f.runDays.includes(d)).map(d => [d, DAY_NAMES[d]]), f.strengthDays.filter(d => !f.runDays.includes(d)), v => { f.strengthDays = v; })) : null,
       err, nav(() => f.runDays.length < 2 ? 'Pick at least two days.' : f.runDays.length > 7 ? null : null, 'Make my plan'));
   }, { closeLabel: 'Close', tall: true });

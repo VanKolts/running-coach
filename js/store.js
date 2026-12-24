@@ -85,7 +85,7 @@ export function save() {
   try {
     localStorage.setItem(KEY, JSON.stringify(state));
   } catch (e) {
-    alert('Your browser refused to save: storage is full. Export a backup, then remove old run details in Settings.');
+    alert('Your browser refused to save: storage is full. Export a backup, then remove old run details under You.');
     throw e;
   }
   for (const fn of listeners) fn(state);

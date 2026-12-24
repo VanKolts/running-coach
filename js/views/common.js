@@ -626,7 +626,7 @@ export function importSheet({ then } = {}) {
         h('p', { style: { marginTop: 0 } }, 'From Strava (activity → ⋯ → Export GPX), a Garmin, or an exporter app on your iPhone. Several files at once is fine.'),
         h('button', { class: 'btn secondary block', type: 'button', onclick: () => pick('.gpx,application/gpx+xml', true, doGpx) }, 'Choose GPX files'))),
           section('Backup file', h('div', { class: 'card' },
-        h('p', { style: { marginTop: 0 } }, native ? 'Move your data over from the website: there, Settings → Export backup, then AirDrop or save the file and choose it here. This replaces what is in the app.' : 'Load a backup made with Settings → Export backup. This replaces what is on this device.'),
+        h('p', { style: { marginTop: 0 } }, native ? 'Move your data over from the website: there, You → Save a backup, then AirDrop or save the file and choose it here. This replaces what is in the app.' : 'Load a backup made with You → Save a backup. This replaces what is on this device.'),
         h('button', { class: 'btn secondary block', type: 'button', onclick: () => pick('.json,application/json', false, doBackup) }, 'Choose backup')))));
     }
     return h('div', {},
@@ -640,7 +640,7 @@ export function importSheet({ then } = {}) {
         h('p', { style: { marginTop: 0 } }, 'From Strava (activity → ⋯ → Export GPX), a Garmin, or an exporter app on your iPhone. Several files at once is fine.'),
         h('button', { class: 'btn secondary block', type: 'button', onclick: () => pick('.gpx,application/gpx+xml', true, doGpx) }, 'Choose GPX files'))),
       section('Backup file', h('div', { class: 'card' },
-        h('p', { style: { marginTop: 0 } }, 'Load a backup made with Settings → Export backup. This replaces what is on this device.'),
+        h('p', { style: { marginTop: 0 } }, 'Load a backup made with You → Save a backup. This replaces what is on this device.'),
         h('button', { class: 'btn secondary block', type: 'button', onclick: () => pick('.json,application/json', false, doBackup) }, 'Choose backup'))),
       bar, status);
   });
