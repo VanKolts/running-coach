@@ -37,7 +37,7 @@ export function render(root) {
     h('div', { class: 'sum-top' },
       h('div', {}, h('div', { class: 'kicker' }, cur ? phaseName(cur) + ' phase' : today < P.start ? 'Starts ' + fmtDate(P.start, { day: true }) : 'Finished'),
         h('div', { class: 'bib' }, h('span', {}, String(Math.max(curN, 1))), h('small', {}, `/ ${P.weeks.length} weeks`))),
-      past.length ? h('div', { class: 'sum-done' }, h('b', {}, `${done}/${past.length}`), h('span', {}, 'runs done')) : null),
+      past.length ? h('div', { class: 'sum-done' }, h('b', {}, `${done}/${past.length}`), h('span', {}, 'runs done so far')) : null),
     h('div', { class: 'lanes', role: 'img', 'aria-label': `Week ${curN} of ${P.weeks.length}` }, ...P.weeks.map(w => h('i', { class: (w.n < curN ? 'past' : w.n === curN ? 'now' : '') + (w.recovery ? ' rec' : '') + (w.phase === 'taper' ? ' taper' : '') }))),
     h('div', { class: 'sum-facts' },
       h('span', {}, h('b', {}, fmtMins(B ? B.longStart : P.weeks[0].meta?.long || 0)), ' → ', h('b', {}, fmtMins(P.peakLong)), ' long run'),

@@ -72,9 +72,11 @@ export function startWorkout(session, { onFinish } = {}) {
   document.body.append(ov);
   document.documentElement.classList.add('sheet-open');
   awake(true);
+  // The elapsed clock ticks on its own, without redrawing the screen.
+  const clk = setInterval(() => { const c = ov.querySelector('.wo-clock'); if (c && mode !== 'done') c.textContent = clock((Date.now() - t0) / 1000); }, 1000);
 
   const close = (finished) => {
-    clearInterval(timer);
+    clearInterval(timer); clearInterval(clk);
     awake(false);
     if (native) call('notify.cancel', { id: 'rest' }).catch(() => {});
     document.removeEventListener('visibilitychange', onVis);
