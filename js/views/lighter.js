@@ -21,6 +21,7 @@ const ADVICE = {
   stress: 'An easy run is one of the best things for stress. Keep it gentle; this isn\u2019t the day to prove anything.',
   other: 'Easy and shorter. Missing a little running changes nothing; pushing through a bad day can.',
 };
+// Also used after the run: a run cut short can be counted as the lighter run it was.
 const SUGGEST = { sick: 0.5, stiff: 0.75, tired: 0.75, sleep: 0.75, stress: 0.75, other: 0.75 };
 
 const r5 = m => Math.round(m / 5) * 5;
@@ -70,9 +71,13 @@ export function lighterSheet(id) {
         s.close(); toast('Back to the full run');
       } }, `Back to ${se.orig?.title || 'the full run'}`)));
     const full = se.orig?.mins || se.mins;
-    const choices = lighterChoices(full);
+    // Already ran it, short: the run's own length is the first choice, so it counts as it is.
+    const ran0 = se.runId && get().runs.find(r => r.id === se.runId);
+    const ranMins = ran0 && !completes(ran0, se) ? Math.max(5, Math.floor(ran0.duration / 60)) : null;
+    const choices = [...new Set([ranMins, ...lighterChoices(full)].filter(Boolean))];
     if (!choices.length) return h('p', {}, 'This run is already as short as a run gets here (10 minutes). Take it very easy, or skip it: one run changes nothing.');
     const hard = HARD_TYPES.has(se.type) || se.type === 'long';
+    if (why && mins == null && ranMins) mins = ranMins;
     if (why && mins == null) mins = choices.reduce((a, b) => Math.abs(b - full * SUGGEST[why]) < Math.abs(a - full * SUGGEST[why]) ? b : a);
     const ran = se.runId && get().runs.find(r => r.id === se.runId);
     return h('div', {},
@@ -83,7 +88,7 @@ export function lighterSheet(id) {
       why && rest ? h('div', { class: 'card' },
         h('p', { style: { marginTop: 0 } }, 'With those symptoms, no run is the lighter run. Rest today: you lose nothing.'),
         h('div', { class: 'btn-row' }, h('button', { class: 'btn block', type: 'button', onclick: () => { s.close(); illSheet(se.date); } }, 'Pause my runs'))) : null,
-      why && !rest ? section('How long?', chips(choices.map(m => [m, `${m} min`]), [mins], v => { mins = v; s.refresh(); }, { multi: false }),
+      why && !rest ? section(ranMins ? 'Count it as' : 'How long?', chips(choices.map(m => [m, m === ranMins ? `${m} min, what I ran` : `${m} min`]), [mins], v => { mins = v; s.refresh(); }, { multi: false }),
         h('div', { class: 'foot' }, `Planned: ${full} min.${hard ? ' The session becomes an easy run; the hard work isn\u2019t moved to another day.' : ''}`)) : null,
       why && !rest ? h('div', { class: 'card small' }, ADVICE[why]) : null,
       why && !rest && ran ? h('p', { class: 'small' }, `Your ${Math.round(ran.duration / 60)}-minute run ${completes(ran, { ...se, type: hard ? 'easy' : se.type, mins }) ? 'will count for it.' : 'is still short of this, so it stays partly done.'}`) : null,

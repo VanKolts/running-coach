@@ -26,6 +26,7 @@ import { toneLine, whyBtn, sharePlan } from './extras.js';
 import { lighterSheet, lightWord } from './lighter.js';
 import { readinessSplit } from '../guards.js';
 import { roll } from '../motion.js';
+import { reviewCard, toReview } from './postrun.js';
 // Each run's numbers roll in once, the first time they show, not on every redraw.
 const rolled = new Set();
 
@@ -42,6 +43,10 @@ export function render(root) {
   const countdown = G?.race && g.date && g.date >= today ? ` · ${G.label.replace(/^Solo /, '').replace(/ marathon$/i, '')} in ${daysBetween(today, g.date)} days` : '';
   root.append(h('div', { class: 'nav' },
     h('div', {}, h('h1', {}, 'Today'), h('div', { class: 'sub' }, `${DAY_NAMES[d.getDay()]} ${fmtDate(today)}${countdown}`))));
+
+  // Just ran: the post-run review comes first.
+  const prc = st.profile ? reviewCard(st) : null;
+  if (prc) root.append(prc);
 
   if (!st.profile) {
     root.append(h('div', { class: 'hero' },
@@ -158,7 +163,7 @@ function sessionHero(st, s, today, rd) {
       ...[[run.distance ? (run.distance / 1000).toFixed(2) : null, 'km'], [fmtTime(run.duration), 'time'], [run.avgHR ? Math.round(run.avgHR) : null, 'bpm']]
         .filter(([v]) => v).map(([v, l]) => h('div', {}, rolled.has(run.id) ? h('b', {}, v) : roll(h('b'), v), h('span', {}, l)))) : null,
     run ? (rolled.add(run.id), null) : null,
-    run && !run.rpe ? rateRow(run.id) : null,
+    run && !run.rpe && toReview(st)?.id !== run.id ? rateRow(run.id) : null,
     !s.noRun && !s.done ? stageBar(s) : null,
     // One part: just the target. Several: the steps.
     !s.noRun && !s.done && s.parts.length === 1 ? h('div', { class: 'hero-target' }, partText(s.parts[0], st)[1]) : null,
@@ -170,7 +175,7 @@ function sessionHero(st, s, today, rd) {
     !s.noRun && !s.done && !s.skipped ? readyLine(st, rd, today, { hard: isHard(s) }) : null,
     h('div', { class: 'actions' },
       !native && !s.done && !s.noRun ? h('button', { class: 'btn', type: 'button', onclick: () => logRunSheet({ date: today, sessionId: s.id, kind: s.type === 'tt' ? 'time trial' : s.type === 'race' ? 'race' : 'run' }) }, 'Log run') : null,
-      isOn('lighter') && !s.noRun && !s.done && !s.skipped && s.type !== 'strength' ? h('button', { class: 'btn secondary', type: 'button', onclick: () => lighterSheet(s.id) }, icon('moon'), s.light ? 'Lighter' : 'Make lighter') : null,
+      isOn('lighter') && !s.noRun && !s.done && !s.skipped && s.type !== 'strength' ? h('button', { class: 'btn secondary', type: 'button', onclick: () => lighterSheet(s.id) }, icon('moon'), s.light ? 'Lighter' : s.partial ? 'Count as lighter' : 'Make lighter') : null,
       isOn('share') && !s.noRun && !s.done && s.type !== 'strength' && s.date === today ? h('button', { class: 'btn secondary', type: 'button', onclick: () => sharePlan(s, st) }, icon('share'), 'Share') : null,
       s.type === 'strength' && !s.done ? h('button', { class: 'btn', type: 'button', onclick: () => startWorkout(s, { onFinish: r => markSession(s.id, { done: true, skipped: false, log: r }) }) }, icon('play'), 'Start') : null,
       !s.done && (s.noRun || !auto) ? h('button', { class: 'btn secondary', type: 'button', onclick: () => markSession(s.id, { done: true, skipped: false }) }, icon('check'), 'Done') : null,
@@ -318,7 +323,7 @@ function needsYou(st, today) {
   if (st.plan && st.prefs?.ttEvery == null && st.plan.weeks.length >= 8) return row({ left: tile('trophy', 'orange'), title: 'How often do you want a 5K test?', meta: 'The app puts each one on the best day.', onclick: () => ttSheet() });
   const ur = unrated(st, today);
   const heroRun = sessionsOn(st.plan, today).find(s => s.runId)?.runId;
-  if (ur && ur.id !== heroRun) return row({ left: tile('gauge', 'orange'), title: `How did ${ur.date === today ? 'today' : ur.date === addDays(today, -1) ? 'yesterday' : fmtDate(ur.date, { day: true })}’s run feel?`,
+  if (ur && ur.id !== heroRun && toReview(st)?.id !== ur.id) return row({ left: tile('gauge', 'orange'), title: `How did ${ur.date === today ? 'today' : ur.date === addDays(today, -1) ? 'yesterday' : fmtDate(ur.date, { day: true })}’s run feel?`,
     meta: `${ur.distance ? (ur.distance / 1000).toFixed(1) + ' km, ' : ''}${fmtTime(ur.duration)}. One tap keeps your effort score honest.`, onclick: () => rateSheet(ur.id) });
   const zc = zoneCheck(st);
   if (zc?.needsFix && zc.issues.length) return row({ left: tile('heart', 'red'), title: 'Your heart-rate zones look too low', meta: `Suggested max ${zc.suggestedMax}. Tap to see why.`, onclick: () => { location.hash = '#progress/health'; } });

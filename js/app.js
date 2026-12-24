@@ -141,6 +141,8 @@ if (native) {
   window.rcSync = () => syncHealth({ quiet: false });
   // The app calls this when the Watch saves a run while Run Coach is closed.
   window.rcBgSync = () => syncHealth({ quiet: true, background: true });
+  // Tapping a "how did it go?" notification opens that run's review.
+  window.rcReview = id => { if (typeof id !== 'string' || !get().runs.some(r => r.id === id)) return false; import('./views/postrun.js').then(m => m.reviewSheet(id)); return true; };
   // A PB that came in while the app was closed gets its moment now.
   const pb = get().ui?.pendingPB;
   if (pb) { update(x => { delete x.ui.pendingPB; }); setTimeout(() => maybePB(pb.m, pb.date), 600); }

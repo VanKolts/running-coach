@@ -2,12 +2,14 @@
 // See ../README.md for how it is built and what it can and can't touch.
 
 import SwiftUI
+import UserNotifications
 
 @main
 struct RunCoachApp: App {
     init() {
         WatchLink.shared.activate()
         RunWatcher.shared.start() // also on a background launch for a new run
+        UNUserNotificationCenter.current().delegate = NotificationTap.shared
         // A rest timer left on the Lock Screen by a workout that never closed (app quit).
         Task { @MainActor in await LiveRest.end() }
     }

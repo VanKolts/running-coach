@@ -1,5 +1,6 @@
 import { get, update } from '../store.js';
 import { native, call } from '../native.js';
+import { fold } from '../motion.js';
 import { h, icon, row, section, list, toast, barChart, lineChart, confirmSheet, emptyState, tile, expandable, swipeable, sheet, chartFull } from '../ui.js';
 import { GOALS, SESSION_INFO, phaseName, HARD_TYPES } from '../plan.js';
 import { paces, hrZones, PACE_NAMES, predictTime } from '../science.js';
@@ -84,8 +85,7 @@ export function render(root) {
     const head = h('button', { class: 'week-head' + (w === cur ? ' current' : ''), type: 'button', 'aria-expanded': String(isOpen), onclick: () => {
       if (open.has(w.n)) open.delete(w.n); else open.add(w.n);
       head.setAttribute('aria-expanded', String(open.has(w.n)));
-      body.hidden = !open.has(w.n);
-      if (!body.hidden && !matchMedia('(prefers-reduced-motion: reduce)').matches) body.animate([{ opacity: 0, transform: 'translateY(-4px)' }, { opacity: 1, transform: 'none' }], { duration: 180, easing: 'ease-out' });
+      fold(body, open.has(w.n));
     } },
       h('div', {}, h('b', {}, `Week ${w.n}`), h('span', { class: 'muted' }, ` · ${phaseName(w)}`),
         h('div', { class: 'small muted' }, `${fmtDate(w.monday)} · ${fmtMins(w.mins)}${w.hardMins ? `, ${Math.round(w.hardMins)} min hard` : ''}`),
@@ -125,7 +125,7 @@ export function render(root) {
     const head = h('button', { class: 'group-head', type: 'button', 'aria-expanded': String(isOpen), onclick: () => {
       const k = g.key + a, on = !openGroups.has(k);
       if (on) openGroups.add(k); else openGroups.delete(k);
-      head.setAttribute('aria-expanded', String(on)); body.hidden = !on;
+      head.setAttribute('aria-expanded', String(on)); fold(body, on);
     } },
       h('span', { class: 'gh-name' }, g.key === 'Done' ? 'Done' : g.key),
       h('span', { class: 'gh-meta' }, `${a === b ? 'Week ' + a : `Weeks ${a}–${b}`} · ${Math.min(...mins) === Math.max(...mins) ? fmtMins(mins[0]) : `${fmtMins(Math.min(...mins))}–${fmtMins(Math.max(...mins))}`} a week`),

@@ -97,6 +97,8 @@ final class RunWatcher {
             content.body = String(body.prefix(240))
             content.sound = .default
             content.threadIdentifier = "runs"
+            // Tapping it opens this run's review (NotificationTap). Only a run id, nothing else.
+            if let rid = n["runId"] as? String, NotificationTap.isRunId(rid) { content.userInfo = ["runId": rid] }
             let id = "run-\(Int(Date().timeIntervalSince1970))-\(i)"
             try? await center.add(UNNotificationRequest(identifier: id, content: content, trigger: nil))
         }

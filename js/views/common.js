@@ -155,7 +155,7 @@ export function openSession(id) {
         !se.done && !se.noRun && !watchTicks(get()) ? h('button', { class: 'btn', type: 'button', onclick: () => logRunSheet({ date: se.date, sessionId: se.id, kind: se.type === 'tt' ? 'time trial' : se.type === 'race' ? 'race' : 'run' }) }, icon('plus'), 'Log this run') : null,
         !se.done ? ((se.noRun || !watchTicks(get())) ? h('button', { class: 'btn secondary', type: 'button', onclick: () => { markSession(se.id, { done: true, skipped: false, partial: false }); s.refresh(); } }, icon('check'), 'Mark done') : null) : h('button', { class: 'btn secondary', type: 'button', onclick: act(() => { se.done = false; if (se.runId) { const r = get().runs.find(x => x.id === se.runId); if (r) r.sessionId = null; } se.runId = null; }) }, 'Undo done'),
         !se.done && !se.skipped ? h('button', { class: 'btn plain', type: 'button', onclick: () => { if (isOn('reasons') && !se.noRun) { s.close(); skipSheet(se.id); } else { markSession(se.id, { skipped: true }); s.refresh(); } } }, 'Skip') : null,
-        isOn('lighter') && !se.done && !se.skipped && !se.noRun && se.type !== 'strength' && se.date >= ymd() ? h('button', { class: 'btn plain', type: 'button', onclick: () => { s.close(); lighterSheet(se.id); } }, se.light ? 'Lighter run' : 'Make lighter') : null,
+        isOn('lighter') && !se.done && !se.skipped && !se.noRun && se.type !== 'strength' && (se.date >= ymd() || se.partial) ? h('button', { class: 'btn plain', type: 'button', onclick: () => { s.close(); lighterSheet(se.id); } }, se.light ? 'Lighter run' : se.partial ? 'Count as a lighter run' : 'Make lighter') : null,
         !se.done && !se.skipped && !se.noRun ? h('button', { class: 'btn plain', type: 'button', onclick: () => { s.close(); illSheet(se.date); } }, 'I\u2019m ill') : null,
         se.skipped ? h('button', { class: 'btn plain', type: 'button', onclick: () => { markSession(se.id, { skipped: false }); s.refresh(); } }, 'Unskip') : null),
       !se.done ? section('Move to another day this week', h('div', { class: 'list' }, inputRow('Date', h('input', { type: 'date', value: se.date, min: week.monday, max: addDays(week.monday, 6), onchange: e => {
@@ -570,7 +570,12 @@ export function syncHealth({ quiet = false, onProgress, background = false } = {
         return { added: added.length, metrics: m, linked, notes: runNotes(get(), added, pb) };
       }
       if (pb && maybePB(pb.m, pb.date)) { /* the PB card says it all */ }
-      else if (added.length) { haptic('success'); toast(`${added.length} new run${added.length === 1 ? '' : 's'} from Apple Health${linked ? `, ${linked} ticked off` : ''}`); }
+      else if (added.length) {
+        haptic('success');
+        const newest = [...added].sort((a, b) => (b.start || b.date).localeCompare(a.start || a.date))[0];
+        if (isOn('postrun') && newest && daysBetween(newest.date, ymd()) <= 1) setTimeout(() => import('./postrun.js').then(m => m.reviewSheet(newest.id)), 500);
+        else toast(`${added.length} new run${added.length === 1 ? '' : 's'} from Apple Health${linked ? `, ${linked} ticked off` : ''}`);
+      }
       else if (!quiet) toast(m ? `Up to date · ${m} new health values` : 'Up to date');
       return { added: added.length, metrics: m, linked };
     } catch (e) {
@@ -588,11 +593,13 @@ export function runNotes(st, runs, pb) {
   const notes = runs.map(r => {
     const f = r.sessionId ? findSession(st.plan, r.sessionId) : null;
     const what = [r.distance ? fmtKm(r.distance) : null, r.duration ? fmtTime(r.duration) : null].filter(Boolean).join(' in ');
-    if (!f) return { title: 'Run saved', body: `${what}. Not in your plan, so nothing was ticked off.` };
+    const ask = isOn('postrun', st) ? ' Tap to review it.' : '';
+    if (!f) return { runId: r.id, title: 'Nice run! Was it part of your plan?', body: `${what}. Not matched to a planned run yet.${ask}` };
     const s = f.session, left = f.week.sessions.filter(x => !x.noRun && !x.done && !x.skipped).length;
     const moved = s.date !== r.date ? ` Counted for ${day(s.date)}'s run.` : '';
     const week = left ? `${left} run${left === 1 ? '' : 's'} left this week.` : 'That\u2019s the week done.';
-    return { title: `${s.title} \u2713`, body: `${what}.${moved} ${week}` };
+    const short = s.partial ? ` Only part of the ${s.mins} min, so not ticked yet.` : '';
+    return { runId: r.id, title: s.done ? `${s.title} \u2713` : `Nice run! ${s.title} partly done`, body: `${what}.${moved}${short} ${s.done ? week : ''}${ask}`.replace(/\s+/g, ' ').trim() };
   });
   if (pb) {
     const m = /VDOT ([\d.]+) \u2192 ([\d.]+)/.exec(pb.m);

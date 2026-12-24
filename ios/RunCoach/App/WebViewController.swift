@@ -114,6 +114,14 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         for w in waiters { w.resume(returning: ok) }
     }
 
+    /// Open the post-run review for one run (from a tapped notification).
+    func openReview(_ runId: String) async -> Bool {
+        guard await waitUntilReady(seconds: 15) else { return false }
+        let js = "return window.rcReview ? window.rcReview(id) : false;"
+        let r = try? await webView.callAsyncJavaScript(js, arguments: ["id": runId], in: nil, contentWorld: .page)
+        return (r as? Bool) ?? false
+    }
+
     /// Ask the page to read new runs from Health; returns what came in, or nil.
     func backgroundSync() async -> [String: Any]? {
         let js = "if (!window.rcBgSync) return null; return await window.rcBgSync();"

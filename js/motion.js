@@ -262,3 +262,46 @@ export function growFrom(sh, body) {
   a.finished.then(() => { sh.style.transition = ''; sh.style.transformOrigin = ''; }, () => {});
   return true;
 }
+
+// ---------------- folding sections open and shut ----------------
+// The box eases to its new height while what's inside fades and slides in a beat
+// later, one row after another; shutting runs the same way back. A second tap
+// mid-way turns it round from where it is.
+const FOLD = new WeakMap();
+export function fold(body, open, { onDone } = {}) {
+  const prev = FOLD.get(body);
+  const from = body.hidden ? 0 : body.getBoundingClientRect().height;
+  prev?.forEach(a => a.cancel());
+  if (reduceMotion()) { body.hidden = !open; onDone?.(); return; }
+  body.hidden = false;
+  body.style.overflow = 'hidden';
+  const to = open ? body.scrollHeight : 0;
+  const ms = Math.max(320, Math.min(620, 300 + Math.abs(to - from) * 0.35));
+  const kids = [...body.children].slice(0, 14);
+  const anims = [body.animate([{ height: from + 'px' }, { height: to + 'px' }], { duration: ms, easing: open ? 'cubic-bezier(.25, 1, .3, 1)' : 'cubic-bezier(.4, 0, .2, 1)' })];
+  if (open) kids.forEach((k, i) => anims.push(k.animate([{ opacity: 0, transform: 'translateY(-10px)' }, { opacity: 1, transform: 'none' }],
+    { duration: 380, delay: 70 + i * 45, easing: 'cubic-bezier(.22, 1, .36, 1)', fill: 'backwards' })));
+  else kids.forEach((k, i) => anims.push(k.animate([{ opacity: 1 }, { opacity: 0, transform: 'translateY(-6px)' }],
+    { duration: 200, delay: Math.max(0, (kids.length - 1 - i)) * 15, easing: 'ease-in', fill: 'forwards' })));
+  FOLD.set(body, anims);
+  anims[0].finished.then(() => {
+    FOLD.delete(body);
+    body.style.overflow = '';
+    if (!open) { body.hidden = true; anims.forEach(a => a.cancel()); }
+    onDone?.();
+  }, () => {});
+}
+
+// <details> boxes (the "why" notes) fold the same way instead of snapping.
+document.addEventListener('click', e => {
+  const sum = e.target.closest?.('details.week-notes > summary, details.rules > summary, details.more-detail > summary');
+  if (!sum || reduceMotion()) return;
+  const d = sum.parentElement;
+  let body = d.querySelector(':scope > .fold-body');
+  if (!body) { body = h('div', { class: 'fold-body' }); body.append(...[...d.childNodes].filter(n => n !== sum)); d.append(body); }
+  e.preventDefault();
+  if (d.open && !d.classList.contains('closing')) {
+    d.classList.add('closing');
+    fold(body, false, { onDone: () => { d.open = false; d.classList.remove('closing'); body.hidden = false; } });
+  } else { d.classList.remove('closing'); d.open = true; fold(body, true); }
+});
