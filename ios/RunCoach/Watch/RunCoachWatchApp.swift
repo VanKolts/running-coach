@@ -38,14 +38,14 @@ struct HomeView: View {
                         if let w = snap.week { weekRow(w) }
                         let upcoming = snap.next.filter { $0.date != Snapshot.dayString(Date()) }
                         if !upcoming.isEmpty {
-                            Text("NEXT").font(.system(size: 12, weight: .semibold)).foregroundStyle(soft).padding(.top, 4)
+                            Text("Next").font(.footnote.weight(.semibold)).foregroundStyle(soft).padding(.top, 4)
                             ForEach(upcoming.prefix(3)) { r in
                                 NavigationLink(value: r) { runRow(r) }.buttonStyle(.plain)
                             }
                         }
                     } else {
                         Text("Open Run Coach on your iPhone to send your plan here.")
-                            .font(.system(size: 15)).multilineTextAlignment(.leading)
+                            .font(.body).multilineTextAlignment(.leading)
                     }
                     if let error { Text(error).font(.footnote).foregroundStyle(.red) }
                 }
@@ -60,18 +60,18 @@ struct HomeView: View {
         let todayStr = Snapshot.dayString(Date())
         let run = snap.today?.date == todayStr ? snap.today : snap.next.first { $0.date == todayStr }
         VStack(alignment: .leading, spacing: 6) {
-            Text("TODAY").font(.system(size: 12, weight: .semibold)).foregroundStyle(soft)
+            Text("Today").font(.footnote.weight(.semibold)).foregroundStyle(soft)
             if let run {
-                Text(run.title).font(.system(size: 20, weight: .bold)).lineLimit(2)
-                ForEach(run.parts.prefix(4), id: \.self) { Text($0).font(.system(size: 13)).foregroundStyle(.secondary) }
+                Text(run.title).font(.title3.weight(.bold)).lineLimit(2)
+                ForEach(run.parts.prefix(4), id: \.self) { Text($0).font(.footnote).foregroundStyle(.secondary) }
                 if run.done {
                     Label("Done", systemImage: "checkmark.circle.fill").foregroundStyle(soft)
                 } else {
                     StartButton(run: run, error: $error)
                 }
             } else {
-                Text("Rest day").font(.system(size: 20, weight: .bold))
-                Text("Recovery is when the fitness is built.").font(.system(size: 13)).foregroundStyle(.secondary)
+                Text("Rest day").font(.title3.weight(.bold))
+                Text("Recovery is when the fitness is built.").font(.footnote).foregroundStyle(.secondary)
             }
         }
     }
@@ -84,8 +84,8 @@ struct HomeView: View {
                     .stroke(accent, style: StrokeStyle(lineWidth: 5, lineCap: .round)).rotationEffect(.degrees(-90))
             }.frame(width: 34, height: 34)
             VStack(alignment: .leading, spacing: 0) {
-                Text("\(w.done) of \(w.runs) runs").font(.system(size: 15, weight: .semibold))
-                Text("Week \(w.n) of \(w.of)").font(.system(size: 12)).foregroundStyle(.secondary)
+                Text("\(w.done) of \(w.runs) runs").font(.headline)
+                Text("Week \(w.n) of \(w.of)").font(.footnote).foregroundStyle(.secondary)
             }
         }
         .padding(.top, 4)
@@ -94,11 +94,11 @@ struct HomeView: View {
     private func runRow(_ r: Snapshot.Run) -> some View {
         HStack {
             VStack(alignment: .leading, spacing: 0) {
-                Text(r.day).font(.system(size: 12)).foregroundStyle(.secondary)
-                Text(r.title).font(.system(size: 15, weight: .medium)).lineLimit(1)
+                Text(r.day).font(.footnote).foregroundStyle(.secondary)
+                Text(r.title).font(.body.weight(.medium)).lineLimit(1)
             }
             Spacer()
-            if let m = r.mins { Text("\(m)′").font(.system(size: 13)).foregroundStyle(.secondary) }
+            if let m = r.mins { Text("\(m) min").font(.footnote).foregroundStyle(.secondary) }
         }
         .padding(.vertical, 6).padding(.horizontal, 8)
         .background(RoundedRectangle(cornerRadius: 10).fill(.white.opacity(0.08)))
@@ -111,9 +111,9 @@ struct RunDetail: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 6) {
-                Text(run.day).font(.system(size: 13)).foregroundStyle(.secondary)
-                Text(run.title).font(.system(size: 20, weight: .bold))
-                ForEach(run.parts, id: \.self) { Text($0).font(.system(size: 14)) }
+                Text(run.day).font(.footnote).foregroundStyle(.secondary)
+                Text(run.title).font(.title3.weight(.bold))
+                ForEach(run.parts, id: \.self) { Text($0).font(.footnote) }
                 StartButton(run: run, error: $error).padding(.top, 6)
                 if let error { Text(error).font(.footnote).foregroundStyle(.red) }
             }
@@ -137,7 +137,7 @@ struct StartButton: View {
             }
         } label: {
             Label("Start", systemImage: "figure.run")
-                .font(.system(size: 17, weight: .semibold)).frame(maxWidth: .infinity)
+                .font(.headline).frame(maxWidth: .infinity)
         }
         .tint(accent)
         .buttonStyle(.borderedProminent)

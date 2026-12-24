@@ -116,6 +116,8 @@ export const tile = (name, tone = 'blue') => h('span', { class: 'tile t-' + tone
 
 // ---- list rows ----
 export function row({ title, meta, val, onclick, chevron = !!onclick, left, right, cls = '' }) {
+  // A number stays on the same line as its unit ("174 bpm", "Wed 23").
+  if (typeof meta === 'string') meta = meta.replace(/(\d)\s(?=(bpm|km|min|h|m|s|kg|ms|steps|runs?|days?|weeks?|nights?|hours?|effort|points)\b)/g, '$1\u00a0').replace(/\b(Mon|Tue|Wed|Thu|Fri|Sat|Sun)\s(?=\d)/g, '$1\u00a0').replace(/ · /g, '\u00a0· ');
   const kids = [left, h('div', { class: 'main' }, h('div', { class: 'title' }, title), meta ? h('div', { class: 'meta' }, meta) : null),
     val != null ? h('div', { class: 'val' }, val) : null, right, chevron ? icon('chev', 'chev') : null];
   return onclick ? h('button', { class: 'row ' + cls, type: 'button', onclick }, kids) : h('div', { class: 'row ' + cls }, kids);

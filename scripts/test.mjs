@@ -769,6 +769,11 @@ test('doubtful workouts: the bad ones from Apple Health are set aside, real runs
   eq(ST.runDoubt({ distance: 3700, duration: t(22, 19, 52), trusted: true }), null, 'trusted');
 });
 
+test('store: saved data always has a prefs object (picking a coach tone crashed without one)', async () => {
+  const ST = await import('../js/store.js');
+  assert(ST.get().prefs && typeof ST.get().prefs === 'object', 'prefs missing');
+});
+
 // ---------- run ----------
 let pass = 0, fail = 0;
 const failures = [];

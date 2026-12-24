@@ -23,7 +23,7 @@ let models = null;
 export function render(root) {
   const st = get();
   const p = st.profile || {};
-  root.append(h('div', { class: 'nav' }, h('div', {}, h('a', { class: 'btn plain', href: '#today', style: { padding: 0, minHeight: 'auto' }, onclick: e => { if (history.length > 1) { e.preventDefault(); history.back(); } } }, '‹ Back'), h('h1', {}, 'You'))));
+  root.append(h('div', { class: 'nav' }, h('div', {}, h('a', { class: 'btn plain back-link', href: '#today', onclick: e => { if (history.length > 1) { e.preventDefault(); history.back(); } } }, '‹ Back'), h('h1', {}, 'You'))));
   if (!st.profile) {
     root.append(emptyState({ title: 'Nothing to set yet', text: 'Settings fill in once you have answered the plan questions.', actions: [['Set up your profile', () => startOnboarding()], ['Load a backup', () => importSheet()]] }));
   }
@@ -80,7 +80,7 @@ export function render(root) {
       h('div', { class: 'row' }, h('div', { class: 'main' }, h('div', { class: 'title' }, 'Zones from')), seg([['hrr', 'Heart-rate reserve'], ['manual', 'By hand']], p.zonesMode || 'hrr', v => update(x => { x.profile.zonesMode = v; if (v === 'manual' && !x.profile.manualZones && z) x.profile.manualZones = z.slice(1).map(q => q.lo); }), 'zone method')),
       p.zonesMode === 'manual' ? h('div', { class: 'row' }, h('div', { class: 'main' }, h('div', { class: 'title' }, 'Zone 2–5 start at'), h('div', { class: 'meta' }, 'Four numbers, low to high')),
         ...[0, 1, 2, 3].map(i => h('input', { type: 'number', 'aria-label': `zone ${i + 2} starts at`, style: { width: '62px' }, value: p.manualZones?.[i] || '', onchange: e => update(x => { const m = [...(x.profile.manualZones || [0, 0, 0, 0])]; m[i] = +e.target.value; x.profile.manualZones = m; }) }))) : null),
-      zl, h('div', { class: 'foot' }, h('a', { href: '#progress/health' }, 'Check your zones against your runs'))));
+      zl, h('div', { class: 'foot' }, h('a', { class: 'foot-link', href: '#progress/health' }, 'Check your zones against your runs'))));
 
     // Paces
     let pd = '5000', pt = '';
@@ -102,7 +102,7 @@ export function render(root) {
     root.append(section('Strength', list(
       inputRow('Equipment', h('select', { onchange: set('equipment') }, h('option', { value: 'none', selected: p.equipment === 'none' }, 'None'), h('option', { value: 'dumbbells', selected: p.equipment !== 'none' }, 'Dumbbells'))),
       inputRow('Dumbbell step', h('input', { type: 'number', step: '0.5', value: p.dumbbellStep || 2, onchange: set('dumbbellStep', num) }), 'kg'),
-      inputRow('Soft ground for hops', h('input', { type: 'checkbox', checked: p.softGround !== false, style: { width: '24px', height: '24px' }, onchange: e => update(x => { x.profile.softGround = e.target.checked; }) }), 'Grass or carpet. Hops are left out otherwise.'))));
+      inputRow('Soft ground for hops', h('input', { type: 'checkbox', role: 'switch', checked: p.softGround !== false, onchange: e => update(x => { x.profile.softGround = e.target.checked; }) }), 'Grass or carpet. Hops are left out otherwise.'))));
 
     root.append(section('Plan', list(
       st.plan ? row({ title: 'Runs on', val: st.plan.input.runDays.map(d => ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d]).join(', ') }) : null,

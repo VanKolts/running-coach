@@ -21,7 +21,7 @@ export function render(root, params) {
   const a = id && LEARN.find(x => x.id === id);
   if (a) {
     markRead(a.id);
-    root.append(h('div', { class: 'nav' }, h('div', {}, h('a', { class: 'btn plain', href: '#coach/learn', style: { padding: '0', minHeight: 'auto' } }, '‹ Learn'), h('h1', { class: 'h1-sm' }, a.title))),
+    root.append(h('div', { class: 'nav' }, h('div', {}, h('a', { class: 'btn plain back-link', href: '#coach/learn' }, '‹ Learn'), h('h1', { class: 'h1-sm' }, a.title))),
       h('article', { class: 'card article' }, md(a.body),
         a.appHint ? h('p', { class: 'infobox' }, a.appHint) : null,
         a.sources?.length ? h('div', { class: 'sources' }, h('h3', {}, 'Sources'), h('ul', {}, ...a.sources.map(s => h('li', {}, s.url ? h('a', { href: s.url, target: '_blank', rel: 'noopener' }, s.title || s.url) : (s.title || s))))) : null));

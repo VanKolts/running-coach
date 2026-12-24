@@ -246,7 +246,7 @@ function fillWear(root) {
         ...(sun ? [h('div', { class: 'wear-note' }, dark ? `Sunset ${sun.set}: wear lights or something bright, and stick to lit paths.` : `Light until ${sun.set}.`)] : []),
         h('div', { class: 'wear-note aq' }));
       const line = h('button', { class: 'wear-top', type: 'button', 'aria-expanded': 'false', onclick: () => { const on = line.getAttribute('aria-expanded') !== 'true'; line.setAttribute('aria-expanded', String(on)); fold(more, on); } },
-        icon(a.icon), h('b', {}, `${a.temp}°`), h('span', { class: 'wear-what' }, a.wear + (dark ? ' · lights' : '') + (ha ? ' · hot: by effort' : '')), icon('chev', 'chev'));
+        icon(a.icon), h('b', {}, `${a.temp}°`), h('span', { class: 'wear-what' }, a.wear.replace(/[.\s]+$/, '') + (dark ? ' · lights' : '') + (ha ? ' · hot: by effort' : '')), icon('chev', 'chev'));
       el.replaceChildren(line, more);
       el.classList.add('on');
       if (isOn('air')) airQuality().then(aq => {

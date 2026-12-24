@@ -26,6 +26,7 @@ function blank() {
     ai: { key: '', model: '' },
     sync: { health: null },  // iPhone app: when Apple Health was last read
     chat: [],           // { role: 'user'|'model', text, at }
+    prefs: {},          // app choices (coach tone, what the AI sees, switched-off features…)
   };
 }
 

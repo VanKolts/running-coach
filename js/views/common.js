@@ -669,7 +669,7 @@ export function importSheet({ then } = {}) {
         md('On your iPhone: **Health** app → your picture (top right) → **Export All Health Data** → **Save to Files**. Then choose the `export.zip` here (or the `export.xml` inside it).\n\nIt is read on this device only: nothing is uploaded. Big exports take a minute or two.'),
         h('div', { class: 'list', style: { margin: '10px -16px 0', background: 'var(--bg)' } },
           inputRow('Only runs since', h('input', { type: 'date', value: since, onchange: e => { since = e.target.value || '1900-01-01'; } })),
-          inputRow('Heart rate, routes and form', h('input', { type: 'checkbox', checked: detail, onchange: e => { detail = e.target.checked; }, style: { width: '24px', height: '24px' } }), 'Slower, but gives zones, splits, cadence')),
+          inputRow('Heart rate, routes and form', h('input', { type: 'checkbox', role: 'switch', checked: detail, onchange: e => { detail = e.target.checked; } }), 'Slower, but gives zones, splits, cadence')),
         h('button', { class: 'btn block', type: 'button', style: { marginTop: '12px' }, onclick: () => pick('.zip,.xml,application/zip,text/xml', false, doApple) }, icon('import'), 'Choose export file'))),
       section('One run (GPX file)', h('div', { class: 'card' },
         h('p', { style: { marginTop: 0 } }, 'From Strava (activity → ⋯ → Export GPX), a Garmin, or an exporter app on your iPhone. Several files at once is fine.'),
