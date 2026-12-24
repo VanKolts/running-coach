@@ -3,13 +3,15 @@ import { get, update } from '../store.js';
 import { h, icon, row, section, list, sheet, toast, tile } from '../ui.js';
 import { sessionsOn, weekOf, allSessions, GOALS, SESSION_INFO, rebuildFrom, phaseName } from '../plan.js';
 import { readiness, hrZones } from '../science.js';
-import { zoneCheck, easyTooHard, runCountAdvice, weekStreak } from '../analysis.js';
+import { zoneCheck, easyTooHard, runCountAdvice, weekStreak, highlights } from '../analysis.js';
+import { weeklyEffort } from '../effort.js';
 import { openSession, openRun, partText, logRunSheet, checkinSheet, importSheet, isHard, downloadBackup, markSession, justTicked, watchTicks } from './common.js';
 import { native, call } from '../native.js';
 import { startOnboarding } from './onboarding.js';
 import { ttSheet } from './plan.js';
 import { trackRing, kindOf, stageBar } from './widgets.js';
-import { ymd, fmtDate, addDays, daysBetween, DAY_NAMES, fmtTime, parseYmd } from '../util.js';
+import { rateRow, rateSheet, unrated } from './effort.js';
+import { ymd, fmtDate, addDays, daysBetween, DAY_NAMES, fmtTime, parseYmd, mondayOf } from '../util.js';
 
 export function maybeOnboard() { if (!get().profile) startOnboarding(); }
 
@@ -55,6 +57,10 @@ export function render(root) {
   }
   for (const s of todays) root.append(sessionHero(st, s, today, rd));
 
+  // Monday to Wednesday: a short look back at last week, until dismissed.
+  const rv = weekReview(st, today);
+  if (rv) root.append(rv);
+
   // 2. The week, with the streak.
   const wk = weekOf(st.plan, today);
   if (wk) root.append(section(`Week ${wk.n} of ${st.plan.weeks.length} · ${phaseName(wk)}`, weekCard(st, wk, today)));
@@ -62,6 +68,8 @@ export function render(root) {
   // 3. One thing that needs you, at most.
   const need = needsYou(st, today);
   if (need) root.append(section('', list(need)));
+
+  showNewRun(st);
 
   // 4. The next few days.
   const upcoming = allSessions(st.plan).filter(s => s.date > today && !s.noRun).slice(0, 3);
@@ -111,6 +119,7 @@ function sessionHero(st, s, today, rd) {
     run ? h('div', { class: 'hero-result' },
       ...[[run.distance ? (run.distance / 1000).toFixed(2) : null, 'km'], [fmtTime(run.duration), 'time'], [run.avgHR ? Math.round(run.avgHR) : null, 'bpm']]
         .filter(([v]) => v).map(([v, l]) => h('div', {}, h('b', {}, v), h('span', {}, l)))) : null,
+    run && !run.rpe ? rateRow(run.id) : null,
     !s.noRun && !s.done ? stageBar(s) : null,
     // One part: just the target. Several: the steps.
     !s.noRun && !s.done && s.parts.length === 1 ? h('div', { class: 'hero-target' }, partText(s.parts[0], st)[1]) : null,
@@ -124,6 +133,41 @@ function sessionHero(st, s, today, rd) {
       run ? h('button', { class: 'btn secondary', type: 'button', onclick: () => openRun(run.id) }, 'Run summary') : null,
       h('button', { class: 'btn ' + (run ? 'plain' : 'secondary'), type: 'button', onclick: () => openSession(s.id) }, 'Details')),
     auto && !s.done && !s.noRun ? h('div', { class: 'hero-foot' }, icon('run'), 'On your Watch: Workout app → this session. It ticks off when you finish.') : null);
+}
+
+// Last week in three lines: what you did against the plan, the streak, one thing worth knowing.
+export function weekReview(st, today) {
+  const mon = mondayOf(today);
+  if (daysBetween(mon, today) > 2 || st.ui?.reviewDone === mon) return null;
+  const lastMon = addDays(mon, -7), sun = addDays(mon, -1);
+  const runs = st.runs.filter(r => r.date >= lastMon && r.date <= sun);
+  const planned = allSessions(st.plan).filter(s => s.date >= lastMon && s.date <= sun && !s.noRun);
+  if (!runs.length && !planned.length) return null;
+  const done = planned.filter(s => s.done).length;
+  const km = runs.reduce((a, r) => a + (r.distance || 0), 0) / 1000;
+  const ew = weeklyEffort(st, 2, today)[0];
+  const sk = weekStreak(st, today);
+  const hl = highlights(st, today).find(x => x.icon !== 'flame');
+  const lines = [
+    planned.length ? `${done} of ${planned.length} planned runs${km ? `, ${km.toFixed(1)} km` : ''}` : `${runs.length} run${runs.length === 1 ? '' : 's'}, ${km.toFixed(1)} km`,
+    ew?.planned ? `${ew.pts} effort points against ${ew.planned} planned${ew.pts > ew.planned * 1.25 ? ': more than planned, so ease into this week' : ew.pts < ew.planned * 0.7 ? ': lighter than planned' : ': about right'}` : ew ? `${ew.pts} effort points` : null,
+    hl ? `${hl.title}${hl.meta ? ` (${hl.meta})` : ''}` : null,
+  ].filter(Boolean);
+  return h('div', { class: 'card review' },
+    h('div', { class: 'rv-top' }, h('div', {}, h('div', { class: 'kicker' }, 'Last week'), h('b', {}, `${fmtDate(lastMon)} – ${fmtDate(sun)}`)), sk.weeks ? streakBadge(sk) : null),
+    h('ul', { class: 'rv-lines' }, ...lines.map(l => h('li', {}, l))),
+    h('button', { class: 'btn plain small', type: 'button', onclick: () => update(x => { x.ui = { ...(x.ui || {}), reviewDone: mon }; }) }, 'Got it'));
+}
+
+// A run the app hasn't shown yet opens its summary once, the first time the app opens after it.
+function showNewRun(st) {
+  const newest = [...st.runs].sort((a, b) => (b.start || b.date).localeCompare(a.start || a.date))[0];
+  if (!newest || st.ui?.seenRun === newest.id) return;
+  const first = !st.ui?.seenRun;
+  setTimeout(() => {
+    update(x => { x.ui = { ...(x.ui || {}), seenRun: newest.id }; });
+    if (!first && newest.source === 'apple' && Date.now() - new Date(newest.start || newest.date).getTime() < 36 * 3600e3) openRun(newest.id);
+  }, 600);
 }
 
 function restHero(st, today, rd) {
@@ -190,6 +234,10 @@ function needsYou(st, today) {
       toast(ok ? 'Notifications on' : 'Off for now. Turn them on in the iPhone Settings app, under Notifications.');
     } });
   if (st.plan && st.prefs?.ttEvery == null && st.plan.weeks.length >= 8) return row({ left: tile('trophy', 'orange'), title: 'How often do you want a 5K test?', meta: 'The app puts each one on the best day.', onclick: () => ttSheet() });
+  const ur = unrated(st, today);
+  const heroRun = sessionsOn(st.plan, today).find(s => s.runId)?.runId;
+  if (ur && ur.id !== heroRun) return row({ left: tile('gauge', 'orange'), title: `How did ${ur.date === today ? 'today' : ur.date === addDays(today, -1) ? 'yesterday' : fmtDate(ur.date, { day: true })}’s run feel?`,
+    meta: `${ur.distance ? (ur.distance / 1000).toFixed(1) + ' km, ' : ''}${fmtTime(ur.duration)}. One tap keeps your effort score honest.`, onclick: () => rateSheet(ur.id) });
   const zc = zoneCheck(st);
   if (zc?.needsFix && zc.issues.length) return row({ left: tile('heart', 'red'), title: 'Your heart-rate zones look too low', meta: `Suggested max ${zc.suggestedMax}. Tap to see why.`, onclick: () => { location.hash = '#progress/health'; } });
   const eh = easyTooHard(st, 28, today);

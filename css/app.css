@@ -974,3 +974,19 @@ span.tick-btn { cursor: default; }
 
 /* An app, not a page: no double-tap zoom. */
 html { touch-action: manipulation; }
+
+/* Run summary: how it went */
+.how-went { display: grid; gap: 10px; margin: 12px 0; }
+.hw-plan { display: flex; align-items: center; gap: 8px; font-weight: 600; color: #2c9a52; }
+.hw-plan.partial { color: #ef7d22; }
+.hw-plan svg, .hw-plan .sf { width: 18px; height: 18px; }
+.hw-effort b { font-family: var(--num); font-size: 26px; } .hw-effort span { color: var(--muted); }
+.hw-effort em { display: block; font-style: normal; font-size: 13px; color: var(--muted); }
+.how-went .rpe { margin: 0; }
+
+/* Monday look-back */
+.review { margin: 0 0 12px; padding: 14px 16px; }
+.rv-top { display: flex; justify-content: space-between; align-items: center; }
+.rv-top b { font-size: 17px; }
+.rv-lines { margin: 10px 0 4px; padding-left: 18px; display: grid; gap: 4px; font-size: 15px; }
+.review .btn.plain { padding-left: 0; }

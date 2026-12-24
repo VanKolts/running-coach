@@ -3,6 +3,8 @@
 
 import { scheduleTimeTrials } from '../timetrials.js';
 import { exportMarkdown } from '../export.js';
+import { runEffort } from '../effort.js';
+import { rateRow } from './effort.js';
 import { get, update, addRuns, addMetrics, latestMetric, importJSON, exportJSON } from '../store.js';
 import { h, icon, row, section, list, sheet, toast, seg, chips, inputRow, zoneBar, lineChart, confirmSheet, countUp, md, burst, expandable } from '../ui.js';
 import { stageBar, shareRun } from './widgets.js';
@@ -191,6 +193,14 @@ export function openRun(id) {
         r.avgHR ? h('div', {}, h('b', {}, String(r.avgHR)), h('span', {}, zn ? `bpm · zone ${zn}` : 'bpm avg')) : null),
       extra.length ? h('div', { class: 'rh-extra' }, extra.join(' · ')) : null));
     if (r.notes) kids.push(h('blockquote', { class: 'run-note' }, r.notes));
+
+    // How it went: against the plan, the effort it cost, and how it felt.
+    const ep = runEffort(r, st.profile || {});
+    const planLine = session ? (session.done ? `Counts for ${session.title}` : session.partial ? `Partly done: ${session.title} was ${session.mins} min` : `For ${session.title}`) : null;
+    kids.push(h('div', { class: 'card how-went' },
+      planLine ? h('div', { class: 'hw-plan' + (session.partial ? ' partial' : '') }, icon(session.done ? 'check' : 'minus'), planLine) : null,
+      h('div', { class: 'hw-effort' }, h('b', {}, ep.pts), h('span', {}, ' effort points'), h('em', {}, ep.from.length ? 'from ' + ep.from.join(' and ') : 'estimated from time')),
+      rateRow(r.id)));
 
     if (zs) {
       kids.push(section('Time in each heart-rate zone', h('div', { class: 'card' }, zoneBar(zs),
