@@ -3,7 +3,7 @@ import { h, icon, row, section, list, toast, barChart, lineChart, confirmSheet, 
 import { GOALS, SESSION_INFO, phaseName } from '../plan.js';
 import { paces, hrZones, PACE_NAMES, predictTime } from '../science.js';
 import { history, monthName } from '../analysis.js';
-import { openSession, partText, typeName, isHard, markSession } from './common.js';
+import { openSession, partText, typeName, isHard, markSession, loadPlanSheet } from './common.js';
 import { kindOf } from './widgets.js';
 import { startOnboarding } from './onboarding.js';
 import { rebuildSheet } from './today.js';
@@ -17,7 +17,7 @@ export function render(root) {
   root.append(h('div', { class: 'nav' }, h('div', {}, h('h1', {}, 'Plan'), st.plan ? h('div', { class: 'sub' }, planTitle(st)) : null),
     st.plan ? h('div', { class: 'nav-actions' }, h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Print or save as PDF', onclick: () => printPlan(st) }, icon('copy'))) : null));
   if (!st.plan) {
-    root.append(emptyState({ title: 'No plan yet', text: 'Five questions about your running and your goal. Every run in the plan then says why it is that long.', actions: [['Make my plan', () => startOnboarding()]] }));
+    root.append(emptyState({ title: 'No plan yet', text: 'Five questions about your running and your goal. Every run in the plan then says why it is that long.', actions: [['Make my plan', () => startOnboarding()], ['Load my own plan', loadPlanSheet]] }));
     return;
   }
   const P = st.plan;
@@ -49,7 +49,7 @@ export function render(root) {
     const nRun = ss.filter(s => !s.noRun);
     const nDone = nRun.filter(s => s.done).length;
     const body = h('div', { class: 'list', hidden: !isOpen });
-    if (w.notes?.length) body.append(h('details', { class: 'week-notes' }, h('summary', {}, w.recovery ? 'Why this week is lighter' : 'Why this week looks like this'), h('ul', {}, ...w.notes.map(n => h('li', {}, n)))));
+    if (w.notes?.length) body.append(h('details', { class: 'week-notes' }, h('summary', {}, P.custom ? 'Notes for this week' : w.recovery ? 'Why this week is lighter' : 'Why this week looks like this'), h('ul', {}, ...w.notes.map(n => h('li', {}, n)))));
     for (const s of ss) {
       const state = s.done ? 'done' : s.skipped ? 'skipped' : s.date < today && !s.noRun ? 'missed' : '';
       const mk = s.done ? h('span', { class: 'tick on', 'aria-hidden': 'true' }, icon('check')) : h('span', { class: 'tick' + (state === 'missed' ? ' miss' : ''), 'aria-hidden': 'true' }, state === 'skipped' ? icon('minus') : state === 'missed' ? icon('x') : null);
@@ -72,7 +72,9 @@ export function render(root) {
     return h('div', { class: 'week-block' + (w === cur ? ' is-current' : '') }, head, body);
   };
   if (cur) { open.add(cur.n); root.append(section('This week', weekBlock(cur))); }
-  if (P.build) root.append(buildCard(P));
+  if (P.custom) root.append(h('div', { class: 'infobox', style: { marginTop: '16px' } },
+    h('p', { style: { margin: 0 } }, h('b', {}, P.custom.name), `. Your own plan, loaded ${fmtDate(P.custom.loadedAt, { day: true })}. The app follows it as written: runs tick off from Apple Health, each session goes to your Watch, and time trials update your paces. To change the plan, load an updated file.`)));
+  else if (P.build) root.append(buildCard(P));
   else root.append(h('div', { class: 'infobox', style: { marginTop: '16px' } },
     h('p', { style: { margin: '0 0 8px' } }, 'This plan was made before the app explained how it builds. Rebuild it to see why every run is the length it is. Past weeks and ticks are kept.'),
     h('button', { class: 'btn', type: 'button', onclick: rebuildSheet }, 'Rebuild from this week')));
@@ -92,13 +94,13 @@ export function render(root) {
   });
   root.append(section('Weekly running time', h('div', { class: 'card' }, barChart(data, { fmt: v => Math.round(v) + ' min', label: 'planned and done minutes per week' }),
     h('div', { class: 'legend' }, h('span', {}, h('i', { style: { background: 'var(--z1)' } }), 'planned'), h('span', {}, h('i', { style: { background: 'var(--navy)' } }), 'done')),
-    h('p', { class: 'small muted', style: { margin: '8px 0 0' } }, 'Every 4th week is lighter so your body absorbs the work. The last weeks taper: less running, same intensity.'))));
+    h('p', { class: 'small muted', style: { margin: '8px 0 0' } }, P.custom ? 'Planned minutes from your plan, not counting strides. Lighter bars are recovery weeks.' : 'Every 4th week is lighter so your body absorbs the work. The last weeks taper: less running, same intensity.'))));
 
   // Paces in use
   if (st.profile?.vdot) {
     const p = paces(st.profile.vdot), z = hrZones(st.profile);
     root.append(section('Your paces', list(
-      row({ title: 'Easy', meta: z ? `or heart rate ${z[1].lo}–${z[1].hi} (zone 2): heart rate wins on hills and hot days` : 'conversational', val: `${fmtPace(p.E[1], false)}–${fmtPace(p.E[0])}` }),
+      row({ title: 'Easy', meta: P.easyHR ? `or heart rate ${P.easyHR.lo}–${P.easyHR.hi}, never above ${P.easyHR.max} (your plan): heart rate wins` : z ? `or heart rate ${z[1].lo}–${z[1].hi} (zone 2): heart rate wins on hills and hot days` : 'conversational', val: `${fmtPace(p.E[1], false)}–${fmtPace(p.E[0])}` }),
       ...['T', 'I', 'R'].map(k => row({ title: PACE_NAMES[k], val: fmtPace(p[k]) })),
       st.goal?.targetSec && GOALS[st.goal.type]?.distance ? row({ title: 'Goal race pace', val: fmtPace(st.goal.targetSec / (GOALS[st.goal.type].distance / 1000)) }) : null),
       h('div', { class: 'foot' }, `From ${st.profile.vdotFrom || 'your best recent effort'} (VDOT ${st.profile.vdot.toFixed(1)}). Each time trial updates them.`)));
@@ -106,8 +108,10 @@ export function render(root) {
 
 
   root.append(section('Change the plan', list(
-    row({ title: 'Rebuild from this week', meta: 'After missed runs, illness or a change in schedule. Past weeks are kept.', onclick: rebuildSheet }),
+    P.custom ? row({ title: 'Load an updated plan', meta: 'A new version of your plan file. Runs since it starts are ticked off again.', onclick: loadPlanSheet })
+      : row({ title: 'Rebuild from this week', meta: 'After missed runs, illness or a change in schedule. Past weeks are kept.', onclick: rebuildSheet }),
     row({ title: 'Make a new plan', meta: 'New goal, race or days. Your runs and health data stay.', onclick: () => confirmSheet('Make a new plan?', 'The current plan and its ticks are replaced. Your logged runs stay.', 'Continue', () => startOnboarding({ planOnly: true })) }),
+    P.custom ? null : row({ title: 'Load my own plan', meta: 'A plan file you already follow. The app ticks it off and sends it to your Watch.', onclick: loadPlanSheet }),
     row({ title: 'Print or save as PDF', meta: 'Your running history on top, then every week.', onclick: () => printPlan(st) }))));
 }
 

@@ -5,7 +5,7 @@
 // app's own bundled page (never from a website), and never writes to Apple Health.
 
 import { hrZones, paces } from './science.js';
-import { allSessions } from './plan.js';
+import { allSessions, GOALS } from './plan.js';
 import { ymd, addDays, parseYmd, DAY_NAMES } from './util.js';
 import { usualHour } from './fromhealth.js';
 
@@ -64,12 +64,15 @@ function alertFor(code, st) {
   const p = st.profile?.vdot ? paces(st.profile.vdot) : null;
   const speed = secPerKm => 1000 / secPerKm;
   const around = (sec, f = 0.03) => ({ type: 'speed', lo: speed(sec * (1 + f)), hi: speed(sec * (1 - f)) });
+  const own = st.plan?.easyHR;
+  if (code === 'E' && own) return { type: 'hr', lo: own.lo, hi: own.hi };
   if (code === 'E') return z ? { type: 'hr', lo: z[1].lo, hi: z[1].hi } : p ? { type: 'speed', lo: speed(p.E[0]), hi: speed(p.E[1]) } : null;
+  const dist = st.goal?.distance || GOALS[st.goal?.type]?.distance;
+  if (code === 'G' && st.goal?.targetSec && dist) return around(st.goal.targetSec / (dist / 1000), 0.02);
   if (!p) return null;
   if (code === 'M') return around(p.M);
   if (code === 'HM') return around(p.HM);
   if (code === 'T' || code === 'I' || code === 'R') return around(p[code]);
-  if (code === 'G' && st.goal?.targetSec && st.goal?.distance) return around(st.goal.targetSec / (st.goal.distance / 1000), 0.02);
   return null;
 }
 

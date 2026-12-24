@@ -479,6 +479,61 @@ test('fromhealth: usual run hour per weekday', () => {
   eq(H.usualHour([], 3, '2026-12-24'), 7);
 });
 
+// ---------- your own plan (customplan.js) ----------
+const C = await import('../js/customplan.js');
+const fakePlan = () => ({
+  kind: 'run-coach-plan', version: 1, name: 'Test plan', start: '2026-11-02',
+  goal: { type: '10k', date: '2026-11-15', targetSec: 3000 },
+  easyHR: { lo: 140, hi: 150, max: 155 },
+  phases: { a: 'Phase A' },
+  weeks: [
+    { phase: 'a', note: 'First week.', days: [[{ type: 'strength', title: 'Strength', parts: [] }], [{ type: 'easy', title: 'Easy 30', parts: [{ label: 'Easy', mins: 30, pace: 'E' }], done: true }], [], [{ type: 'threshold', title: 'Tempo', parts: [{ label: 'Warm-up', mins: 10, pace: 'E' }, { label: 'Tempo', reps: 3, work: '5 min', rec: '90 s jog', pace: 'T' }, { label: 'Cool-down', mins: 5, pace: 'E' }] }], [], [{ type: 'tt', title: '5K test', parts: [{ label: 'Time trial', dist: 5000 }], mins: 40 }], [{ type: 'long', title: 'Long', parts: [{ label: 'Easy', mins: 60, pace: 'E' }] }]] },
+    { phase: 'a', recovery: true, days: [[], [{ type: 'easy_strides', title: 'Easy + strides', parts: [{ label: 'Easy', mins: 25, pace: 'E' }, { label: 'Strides', reps: 4, work: '20 s', rec: 'walk back' }] }], [], [], [], [], [{ type: 'race', title: 'Race', parts: [{ label: 'Race', dist: 10000, pace: 'G' }], mins: 50, race: true }]] },
+  ],
+});
+test('custom plan: minutes from parts, strides not counted', () => {
+  eq(C.partsMinutes([{ mins: 10 }, { reps: 3, work: '5 min', rec: '90 s jog', pace: 'T' }, { mins: 5 }]), { mins: 33, hardMins: 15 });
+  eq(C.partsMinutes([{ mins: 25 }, { label: 'Strides', reps: 4, work: '20 s', rec: 'walk back' }]).mins, 25);
+  eq(C.partsMinutes([{ reps: 6, work: '1 min', rec: '1 min easy', hard: true }]).hardMins, 6);
+});
+test('custom plan: file becomes a plan with dates, weeks and days', () => {
+  const { plan, goal } = C.planFromFile(fakePlan(), new Date('2026-11-04T08:00:00Z'));
+  eq(plan.weeks.length, 2); eq(plan.end, '2026-11-15'); eq(goal.type, '10k');
+  const w = plan.weeks[0];
+  eq(w.sessions.map(s => s.date), ['2026-11-02', '2026-11-03', '2026-11-05', '2026-11-07', '2026-11-08']);
+  eq(w.mins, 30 + 33 + 40 + 60); eq(w.phaseLabel, 'Phase A'); eq(w.notes, ['First week.']); eq(w.meta.long, 60);
+  assert(w.sessions[0].noRun, 'strength is not a run');
+  eq(plan.weeks[1].recovery, true); eq(plan.peakLong, 60); eq(plan.easyHR.max, 155);
+  eq(plan.input.runDays.includes(2), true);
+  eq(P.phaseName(w), 'Phase A');
+  let threw = false; try { C.planFromFile({ ...fakePlan(), start: '2026-11-03' }); } catch { threw = true; }
+  assert(threw, 'start must be a Monday');
+  threw = false; try { C.planFromFile({ ...fakePlan(), weeks: [{ days: [[{ type: 'nonsense', title: 'x' }], [], [], [], [], [], []] }] }); } catch { threw = true; }
+  assert(threw, 'unknown session type');
+});
+test('custom plan: runs since the start tick it off, old links dropped', () => {
+  const { plan } = C.planFromFile(fakePlan());
+  const runs = [
+    { id: 'a', date: '2026-11-03', start: '2026-11-03T07:00:00Z', sessionId: 'old-plan' },
+    { id: 'b', date: '2026-11-05', start: '2026-11-05T07:00:00Z' },
+    { id: 'c', date: '2026-11-06', start: '2026-11-06T07:00:00Z' }, // no run planned that day
+    { id: 'd', date: '2026-10-30', sessionId: 'older' }, // before the plan: untouched
+  ];
+  eq(C.relinkRuns(plan, runs, '2026-11-06'), 2);
+  const tue = plan.weeks[0].sessions[1];
+  eq(tue.runId, 'a'); eq(runs[0].sessionId, tue.id); eq(runs[2].sessionId, undefined); eq(runs[3].sessionId, 'older');
+  eq(plan.weeks[0].sessions[2].done, true);
+});
+test('a Watch run on a test day counts as the test', () => {
+  const { plan } = C.planFromFile(fakePlan());
+  const r = { id: 'x', date: '2026-11-07', kind: 'run' };
+  P.autoLink(plan, r);
+  eq(r.kind, 'time trial');
+  const e = { id: 'y', date: '2026-11-08', kind: 'run' };
+  P.autoLink(plan, e);
+  eq(e.kind, 'run');
+});
+
 // ---------- run ----------
 let pass = 0, fail = 0;
 const failures = [];

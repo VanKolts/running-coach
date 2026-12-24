@@ -148,7 +148,7 @@ const niceNear = x => x < 60 ? Math.round(x) : Math.round(x / 5) * 5;
 const round5 = x => Math.round(x / 5) * 5;
 const floor5 = x => Math.floor(x / 5 + 1e-9) * 5;
 export const PHASE_LABEL = { base: 'Base', build: 'Build', specific: 'Race', taper: 'Taper' };
-export const phaseName = w => (w.meta?.rw ? 'Run/walk' : w.meta?.hold ? 'Hold' : PHASE_LABEL[w.phase] || w.phase) + (w.recovery ? ', recovery' : '');
+export const phaseName = w => w.phaseLabel ? w.phaseLabel + (w.recovery ? ', recovery' : '') : (w.meta?.rw ? 'Run/walk' : w.meta?.hold ? 'Hold' : PHASE_LABEL[w.phase] || w.phase) + (w.recovery ? ', recovery' : '');
 
 export function generatePlan(input) {
   const goal = input.goal, G = GOALS[goal.type];
@@ -592,6 +592,8 @@ export function autoLink(plan, run) {
   const s = sessionsOn(plan, run.date).find(x => !x.noRun && !x.done);
   if (!s) return null;
   s.done = true; s.runId = run.id; run.sessionId = s.id;
+  // A Watch run on a test or race day is that test, so its result can update the paces.
+  if (run.kind === 'run' && (s.type === 'tt' || s.type === 'race')) run.kind = s.type === 'tt' ? 'time trial' : 'race';
   return s;
 }
 

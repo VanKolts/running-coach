@@ -78,9 +78,9 @@ export function zoneCheck(state) {
 
 // Easy runs that weren't easy: planned easy/long sessions with average HR above zone 2.
 export function easyTooHard(state, days = 28, today = ymd()) {
-  const z = hrZones(state.profile);
-  if (!z) return null;
-  const cut = z[1].hi;
+  const z = hrZones(state.profile), own = state.plan?.easyHR;
+  if (!z && !own) return null;
+  const cut = own ? own.max : z[1].hi;
   const easy = [];
   for (const s of allSessions(state.plan)) {
     if (!s.runId || !['easy', 'easy_strides', 'long', 'recovery'].includes(s.type)) continue;
@@ -292,7 +292,7 @@ export function bestComparable(run, runs) {
 // readiness green. At most one change every 3 weeks.
 export function runCountAdvice(state, today = ymd()) {
   const plan = state.plan;
-  if (!plan) return null;
+  if (!plan || plan.custom) return null; // your own plan: the app doesn't add runs to it
   const rd = readiness(state, today);
   const thisMonday = mondayOf(today);
   const weeks = plan.weeks.filter(w => w.monday < thisMonday).slice(-3);

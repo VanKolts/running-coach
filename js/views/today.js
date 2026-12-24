@@ -74,7 +74,7 @@ export function render(root) {
       s.noRun ? null : stageBar(s),
       s.noRun ? h('div', { class: 'why' }, s.parts[0]?.label) : h('ul', { class: 'parts' }, ...s.parts.map(p => { const [l, r] = partText(p, st); return h('li', {}, h('span', {}, l), h('span', {}, r)); })),
       info.feel && !s.noRun ? h('div', { class: 'why' }, info.feel) : null,
-      s.why && !s.noRun && !s.done ? h('div', { class: 'why small-why' }, s.why) : null,
+      (s.note || s.why) && !s.noRun && !s.done ? h('div', { class: 'why small-why' }, s.note || s.why) : null,
       rd.level !== 'green' && isHard(s) && !s.done ? h('div', { class: 'why' }, h('b', {}, 'Readiness is ' + rd.level + ': '), 'swap this for an easy run of the same length, or rest.') : null,
       // In the app the run comes in from the Watch and ticks itself off, so there is nothing to log.
       native && !s.done && !s.noRun ? h('div', { class: 'why small-why' }, st.sync?.watch === false ? 'Record it with the Workout app on your Watch; it ticks off here when it syncs.' : 'It is on your Watch: Workout app → scroll down to this session. It ticks off here when it syncs.') : null,
@@ -134,7 +134,7 @@ export function render(root) {
   const lastTest = pr?.tests[pr.tests.length - 1];
   if (lastTest && daysBetween(lastTest.run.date, today) <= 21) cards.push(row({ title: `Last test: ${lastTest.status}`, meta: `Worth a ${fmtTime(lastTest.equiv)} 5K; the projection expected ${fmtTime(lastTest.expected)}.`, onclick: () => { location.hash = '#progress/race'; } }));
   const missed = allSessions(st.plan).filter(s => !s.noRun && !s.done && !s.skipped && s.date < today && daysBetween(s.date, today) <= 14);
-  if (missed.length >= 3) cards.push(row({ title: `${missed.length} runs missed in 2 weeks`, meta: 'Rebuild the plan from this week so the long run restarts from what you have actually done.', onclick: () => rebuildSheet() }));
+  if (missed.length >= 3 && !st.plan.custom) cards.push(row({ title: `${missed.length} runs missed in 2 weeks`, meta: 'Rebuild the plan from this week so the long run restarts from what you have actually done.', onclick: () => rebuildSheet() }));
   if (st.runs.length && (!st.profile.lastBackup || daysBetween(st.profile.lastBackup, today) > (native ? 30 : 14)) && !(native && !st.profile.lastBackup && st.plan && daysBetween(st.plan.start, today) < 14)) cards.push(row({ title: 'Back up your data', meta: native ? 'Your data lives only in this app on this iPhone. Save a copy to Files now and then.' : 'Everything lives in this browser only. Save a backup file now and then.', onclick: downloadBackup }));
   // At most three: the app should point things out, not pile them up.
   if (cards.length) root.append(section('From your data', list(...cards.slice(0, 3))));

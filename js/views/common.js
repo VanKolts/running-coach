@@ -9,7 +9,8 @@ import { SESSION_INFO, GOALS, findSession, sessionsOn, autoLink, HARD_TYPES, pha
 import { pacingAnalysis, compareRuns, bestComparable, projection } from '../analysis.js';
 import { importAppleHealth, importGpxFile, runFromHealthKit } from '../importers.js';
 import { native, call, healthSync, haptic, shareFile } from '../native.js';
-import { refreshProfile } from '../fromhealth.js';
+import { refreshProfile, healthFacts } from '../fromhealth.js';
+import { isPlanFile, planFromFile, relinkRuns, planSummary } from '../customplan.js';
 import { STRENGTH } from '../learn.js';
 import { ymd, fmtDate, fmtTime, fmtPace, fmtKm, fmtMins, parseTime, uuid, addDays, daysBetween, round, mean } from '../util.js';
 
@@ -26,7 +27,8 @@ export function paceText(key, st = get()) {
   if (!key) return '';
   if (key === 'TT') return 'all out, even pace';
   const z = hrZones(st.profile);
-  const zr = n => z ? `${z[n - 1].lo}–${z[n - 1].hi} bpm` : `zone ${n}`;
+  const own = st.plan?.easyHR; // your own plan's easy heart rate wins over the app's zones
+  const zr = n => n === 2 && own ? `${own.lo}–${own.hi} bpm` : z ? `${z[n - 1].lo}–${z[n - 1].hi} bpm` : `zone ${n}`;
   if (key === 'G') { const p = goalPace(st); return p ? `${fmtPace(p)} (goal pace)` : 'goal race pace'; }
   const p = st.profile?.vdot ? paces(st.profile.vdot) : null;
   if (key === 'E') return p ? `${fmtPace(p.E[1], false)}–${fmtPace(p.E[0])} or ${zr(2)}` : `easy, ${zr(2)}`;
@@ -116,10 +118,11 @@ export function openSession(id) {
         se.noRun ? null : h('ul', { class: 'parts' }, ...se.parts.map(p => { const [l, r] = partText(p, st); return h('li', {}, h('span', {}, l), h('span', {}, r)); })),
         info.feel ? h('div', { class: 'why' }, info.feel) : null),
       se.type === 'strength' ? strengthBlock(se, st) : null,
+      se.note ? section('From your plan', h('div', { class: 'card' }, h('p', { style: { margin: 0 } }, se.note))) : null,
       se.why ? section('Why this length', h('div', { class: 'card' }, h('p', { style: { margin: 0 } }, se.why))) : null,
       section('Why it is in your plan', h('div', { class: 'card' },
         h('p', { style: { margin: '0 0 8px' } }, info.why || ''),
-        info.zone ? h('p', { class: 'small', style: { margin: '0 0 4px' } }, h('b', {}, 'Target: '), info.zone + (z && /Zone (\d)/.test(info.zone) ? ` (${(() => { const n = +info.zone.match(/Zone (\d)/)[1]; return `${z[n - 1].lo}–${z[n - 1].hi} bpm`; })()})` : '') + (info.rpe ? ` · effort ${info.rpe}` : '')) : null,
+        info.zone ? h('p', { class: 'small', style: { margin: '0 0 4px' } }, h('b', {}, 'Target: '), info.zone + (z && /Zone (\d)/.test(info.zone) ? ` (${(() => { const n = +info.zone.match(/Zone (\d)/)[1]; const own = st.plan?.easyHR; return n === 2 && own ? `${own.lo}–${own.hi} bpm, your plan` : `${z[n - 1].lo}–${z[n - 1].hi} bpm`; })()})` : '') + (info.rpe ? ` · effort ${info.rpe}` : '')) : null,
         info.src ? h('p', { class: 'small muted', style: { margin: 0 } }, 'Evidence: ' + info.src) : null)),
       run ? section('Logged run', list(row({ title: `${fmtKm(run.distance, 2)} in ${fmtTime(run.duration)}`, meta: `${fmtPace(run.distance ? run.duration / (run.distance / 1000) : null)}${run.avgHR ? ` · ${run.avgHR} bpm` : ''}`, onclick: () => openRun(run.id) }))) : null,
       h('div', { class: 'btn-row' },
@@ -411,7 +414,12 @@ export function importSheet({ then } = {}) {
       status.textContent = `Added ${added.length} run${added.length === 1 ? '' : 's'}.` + (fails.length ? ' Skipped: ' + fails.join('; ') : '');
     };
     const doBackup = async ([file]) => {
-      try { const st = importJSON(await file.text()); s.close(); toast(`Backup loaded: ${st.runs.length} runs`); }
+      try {
+        const text = await file.text();
+        let obj = null; try { obj = JSON.parse(text); } catch { /* importJSON reports it */ }
+        if (isPlanFile(obj)) { s.close(); confirmPlanFile(obj); return; }
+        const st = importJSON(text); s.close(); toast(`Backup loaded: ${st.runs.length} runs`);
+      }
       catch (e) { status.textContent = 'That file could not be loaded: ' + e.message; }
     };
     const healthNow = native ? section('Apple Health', h('div', { class: 'card' },
@@ -451,6 +459,54 @@ export function importSheet({ then } = {}) {
         h('button', { class: 'btn secondary block', type: 'button', onclick: () => pick('.json,application/json', false, doBackup) }, 'Choose backup'))),
       bar, status);
   });
+}
+
+// ---------- your own plan ----------
+// Load a plan file (kind 'run-coach-plan'): the app follows it instead of making one.
+export function loadPlanSheet() {
+  const i = h('input', { type: 'file', accept: '.json,application/json', style: { display: 'none' }, onchange: async () => {
+    const file = i.files[0]; i.remove();
+    if (!file) return;
+    try { confirmPlanFile(JSON.parse(await file.text())); }
+    catch (e) { toast('That file could not be read: ' + e.message); }
+  } });
+  document.body.append(i); i.click();
+}
+
+export function confirmPlanFile(obj) {
+  let res;
+  try { res = planFromFile(obj); } catch (e) { toast(e.message); return; }
+  const { plan, goal } = res, sum = planSummary(plan), today = ymd();
+  const G = goal && GOALS[goal.type];
+  sheet('Use this plan?', s => h('div', {},
+    h('p', { style: { marginTop: 0 } }, h('b', {}, plan.custom.name)),
+    list(
+      row({ title: 'Weeks', val: `${sum.weeks}`, meta: `${fmtDate(sum.start, { day: true })} to ${fmtDate(sum.end, { day: true, year: true })}` }),
+      row({ title: 'Runs', val: `${sum.runs}`, meta: `${sum.hard} with faster running` }),
+      row({ title: 'Longest run', val: fmtMins(sum.peakLong) }),
+      G ? row({ title: 'Goal', val: goal.targetSec ? fmtTime(goal.targetSec) : '', meta: `${goal.label || G.label}${goal.date ? ' · ' + fmtDate(goal.date, { day: true, year: true }) : ''}` }) : null),
+    h('p', { class: 'small muted' }, `It replaces the plan in the app${get().plan ? ' and its ticks' : ''}. Your runs stay${plan.start <= today ? `, and runs since ${fmtDate(plan.start, { day: true })} tick off the matching days` : ''}. The app follows this plan as it is: it won't lengthen, shorten or rebuild it.`),
+    h('div', { class: 'btn-row' },
+      h('button', { class: 'btn', type: 'button', onclick: () => {
+        let linked = 0;
+        update(x => {
+          x.plan = plan;
+          if (goal) x.goal = goal;
+          if (!x.profile) {
+            // No setup done: take what Apple Health knows, so the rest of the app has a profile.
+            const f = healthFacts(x, today, x.health || {});
+            x.profile = { level: f.level || 'returning', age: f.age, weight: f.weight, restHR: f.restHR, maxHR: f.maxHR, maxEstimated: false, zonesMode: 'hrr', manual: {} };
+            if (f.effort) Object.assign(x.profile, { vdot: f.effort.vdot, vdotDate: f.effort.run.date, vdotFrom: `${fmtKm(f.effort.run.distance)} in ${fmtTime(f.effort.run.duration)} on ${fmtDate(f.effort.run.date, { year: true })} (hardest recent run)` });
+            if (native) refreshProfile(x, x.health || {});
+          }
+          linked = relinkRuns(x.plan, x.runs, today);
+          for (const r of x.runs) if (r.sessionId && r.kind === 'run') { const f = findSession(x.plan, r.sessionId); if (f && (f.session.type === 'tt' || f.session.type === 'race')) { r.kind = f.session.type === 'tt' ? 'time trial' : 'race'; afterNewRun(x, r); } }
+        });
+        s.close();
+        toast(`Plan loaded${linked ? ` · ${linked} run${linked === 1 ? '' : 's'} ticked off` : ''}`);
+        location.hash = '#plan';
+      } }, 'Use this plan'),
+      h('button', { class: 'btn secondary', type: 'button', onclick: () => s.close() }, 'Cancel'))));
 }
 
 export function downloadBackup() {
