@@ -14,6 +14,7 @@ function blank() {
   return {
     v: VERSION,
     profile: null,      // see onboarding.js for the fields
+    doubtful: [],       // workouts that can't be real runs, kept out of every statistic
     goal: null,         // { type, distance, date, targetSec }
     plan: null,         // see plan.js
     runs: [],           // logged runs, newest first
@@ -52,8 +53,50 @@ function load() {
 function migrate(s) {
   const b = blank();
   for (const k of Object.keys(b)) if (s[k] === undefined) s[k] = b[k];
+  if (!Array.isArray(s.doubtful)) s.doubtful = [];
+  setAside(s);
   s.v = VERSION;
   return s;
+}
+
+// ---- workouts that can't be real runs ----
+// Apple Health keeps some odd "runs": a workout left recording for hours, a walk saved
+// as a run, a GPS glitch. They would wreck long-run, best-effort and load numbers, so
+// they are kept apart in state.doubtful (out of every statistic) until you say otherwise.
+export function runDoubt(r) {
+  if (r.trusted) return null;
+  const km = (r.distance || 0) / 1000, sec = r.duration || 0;
+  if (sec > 5 * 3600) return `${Math.floor(sec / 3600)} hours long: probably a workout left recording`;
+  if (km >= 0.5 && sec / km > 15 * 60) { const p = sec / km; return `${Math.floor(p / 60)} min per km, slower than walking: probably left recording or a walk`; }
+  if (km >= 1 && sec / km < 160) return 'Faster than the world record: probably a GPS glitch';
+  if (km < 0.3 && km > 0 && sec > 15 * 60) return 'Almost no distance for the time';
+  return null;
+}
+function setAside(s) {
+  const keep = [];
+  for (const r of s.runs || []) {
+    const why = runDoubt(r);
+    if (!why) { keep.push(r); continue; }
+    s.doubtful.push({ ...r, doubt: why });
+    for (const w of s.plan?.weeks || []) for (const se of w.sessions) if (se.runId === r.id) { se.runId = null; se.done = false; se.partial = false; }
+  }
+  s.runs = keep;
+}
+/** "It was a run": back into the log, and never questioned again. */
+export function trustRun(id) {
+  const r = state.doubtful.find(x => x.id === id);
+  if (!r) return;
+  state.doubtful = state.doubtful.filter(x => x.id !== id);
+  delete r.doubt; r.trusted = true;
+  state.runs.push(r);
+  state.runs.sort((a, b) => (b.start || b.date).localeCompare(a.start || a.date));
+  save();
+}
+/** Delete it: only a marker stays (start time, no data), so a later sync doesn't bring it back. */
+export function dropDoubtful(id) {
+  const r = state.doubtful.find(x => x.id === id);
+  if (r) { for (const k of Object.keys(r)) if (!['id', 'start', 'date'].includes(k)) delete r[k]; r.dropped = true; }
+  save();
 }
 
 export function get() { return state; }
@@ -144,6 +187,13 @@ export function addRuns(newRuns) {
       continue;
     }
     if (!r.id) r.id = uuid();
+    const why = runDoubt(r);
+    if (why) {
+      // Set aside, once: the next sync brings the same workout again.
+      const seen = state.doubtful.some(o => o.start && r.start && Math.abs(new Date(o.start) - new Date(r.start)) < 120000);
+      if (!seen) state.doubtful.push({ ...r, doubt: why });
+      continue;
+    }
     state.runs.push(r);
     added.push(r);
   }

@@ -1,4 +1,4 @@
-import { get, update, metricSeries } from '../store.js';
+import { get, update, metricSeries, trustRun, dropDoubtful } from '../store.js';
 import { h, row, section, list, seg, barChart, lineChart, zoneBar, toast, sheet, inputRow, emptyState, expandable, tile } from '../ui.js';
 import { hrZones, intensitySplit, efficiencyFactor, predictTime, vdotFromRace } from '../science.js';
 import { projection, potential, byDate, raceGoals, zoneCheck, LEVELS, SCENARIOS, highlights, weekStreak, monthRecap } from '../analysis.js';
@@ -177,6 +177,23 @@ function runsList(el, params) {
   const box = h('div', { class: 'section' }, h('h2', {}, 'All runs'));
   runsView.render(box, params);
   el.append(box);
+  const odd = (get().doubtful || []).filter(r => !r.dropped);
+  if (odd.length) el.append(section('', list(row({ left: tile('x', 'gray'), title: `${odd.length} workout${odd.length === 1 ? '' : 's'} set aside`, meta: 'Saved as runs, but the numbers can\u2019t be right. Not counted anywhere.', onclick: doubtfulSheet }))));
+}
+
+function doubtfulSheet() {
+  sheet('Set aside', s => {
+    const odd = (get().doubtful || []).filter(r => !r.dropped).sort((a, b) => (b.start || b.date).localeCompare(a.start || a.date));
+    if (!odd.length) return h('p', { class: 'muted' }, 'Nothing set aside.');
+    return h('div', {},
+      h('p', { class: 'small muted' }, 'These came from Apple Health as runs, but their numbers can\u2019t be right, so they are left out of every chart, total, best effort and the timeline. If one really was a run, put it back.'),
+      list(...odd.map(r => h('div', { class: 'row stack' },
+        h('div', { class: 'title' }, `${fmtDate(r.date, { day: true, year: true })}: ${r.distance ? (r.distance / 1000).toFixed(1) + ' km in ' : ''}${fmtTime(r.duration)}`),
+        h('div', { class: 'meta' }, r.doubt),
+        h('div', { class: 'btn-row', style: { marginTop: '6px' } },
+          h('button', { class: 'btn small secondary', type: 'button', onclick: () => { trustRun(r.id); s.refresh(); toast('Back in your runs'); } }, 'It was a run'),
+          h('button', { class: 'btn small plain', type: 'button', onclick: () => { dropDoubtful(r.id); s.refresh(); toast('Deleted from Run Coach (Apple Health keeps its copy)'); } }, 'Delete'))))));
+  }, { tall: true });
 }
 
 export function shoesSection(el, st) {

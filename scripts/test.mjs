@@ -758,6 +758,17 @@ test('Anki deck: tab-separated, three columns, no calorie talk', () => {
   assert(!/calorie/i.test(D.ankiText()));
 });
 
+
+test('doubtful workouts: the bad ones from Apple Health are set aside, real runs are not', async () => {
+  const ST = await import('../js/store.js');
+  const t = (h, m, s2) => h * 3600 + m * 60 + s2;
+  const bad = [[6.1, t(2, 52, 17)], [3.0, t(1, 39, 25)], [4.1, t(1, 41, 11)], [3.7, t(22, 19, 52)], [2.3, t(1, 26, 19)], [1.0, t(1, 33, 0)], [3.5, t(17, 21, 35)], [5.7, t(2, 43, 23)]];
+  for (const [km, sec] of bad) assert(ST.runDoubt({ distance: km * 1000, duration: sec }), `${km} km in ${sec} s should be doubtful`);
+  const good = [[1.7, t(0, 17, 0)], [5, t(0, 24, 50)], [14, t(1, 30, 0)], [21.1, t(1, 50, 46)], [3, t(0, 30, 0)], [8, t(1, 40, 0)], [0, t(0, 30, 0)]];
+  for (const [km, sec] of good) eq(ST.runDoubt({ distance: km * 1000, duration: sec }), null, `${km} km in ${sec} s`);
+  eq(ST.runDoubt({ distance: 3700, duration: t(22, 19, 52), trusted: true }), null, 'trusted');
+});
+
 // ---------- run ----------
 let pass = 0, fail = 0;
 const failures = [];
