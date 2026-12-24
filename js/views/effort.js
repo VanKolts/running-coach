@@ -68,7 +68,7 @@ export function rateRow(runId, { onDone } = {}) {
   const run = get().runs.find(r => r.id === runId);
   const guess = run && !run.rpe ? estimateRpe(run, get().profile) : null;
   const word = h('div', { class: 'rpe-word' }, run?.rpe ? `${run.rpe}: ${RPE_WORDS[run.rpe]}` : 'How hard did it feel?',
-    guess ? h('span', { class: 'rpe-guess' }, ` Heart rate says about ${guess}.`) : null);
+    guess ? h('span', { class: 'rpe-guess' }, `Heart rate says about ${guess}`) : null);
   const btns = [];
   const set = n => {
     update(x => { const r = x.runs.find(q => q.id === runId); if (r) r.rpe = n; });

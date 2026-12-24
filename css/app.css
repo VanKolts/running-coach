@@ -1051,7 +1051,7 @@ html { touch-action: manipulation; }
 .route-thumb svg { width: 38px; height: 38px; }
 .predict-grid > :first-child { grid-column: 1 / -1; }
 
-.rpe-guess { font-weight: 400; font-size: 14px; color: var(--muted); }
+.rpe-guess { display: block; font-weight: 400; font-size: 13px; color: var(--muted); margin-top: 2px; }
 .hero .rpe-guess { color: rgba(255, 255, 255, .7); }
 .rpe-b.guess { box-shadow: inset 0 0 0 2px var(--tint); }
 .hero .rpe-b.guess { box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .7); }
