@@ -243,32 +243,6 @@ export function swipeParts(holder, order, current, go) {
   holder.addEventListener('touchcancel', end, { passive: true });
 }
 
-// ---------------- cards that grow into their sheet ----------------
-// Remembers the card just tapped; sheet() asks for it and grows out of its shape.
-let tapped = null;
-document.addEventListener('click', e => {
-  const el = e.target.closest?.('.hero, .scard, .day, .hl, button.row, .week-card, .wk-card, .plan-top, .latest-run, .race-card, .body-tile, .eh-g, .ready, .run-row, .tile-card');
-  tapped = el && !el.closest('.sheet') ? { el, t: performance.now(), r: el.getBoundingClientRect() } : null;
-}, true);
-export function growFrom(sh, body) {
-  const t = tapped; tapped = null;
-  if (!t || performance.now() - t.t > 500 || reduceMotion() || innerWidth >= 720) return false;
-  const card = t.r;
-  if (!card.width || card.height > innerHeight * 0.7) return false;
-  sh.style.transition = 'none';
-  sh.style.transform = 'none';
-  const end = sh.getBoundingClientRect();
-  const sx = card.width / end.width, sy = card.height / end.height;
-  const a = sh.animate([
-    { transform: `translate(${card.left - end.left}px, ${card.top - end.top}px) scale(${sx}, ${sy})`, borderRadius: '18px', opacity: .6 },
-    { transform: 'none', borderRadius: '14px 14px 0 0', opacity: 1 },
-  ], { duration: 520, easing: 'cubic-bezier(.2,1,.3,1)' });
-  sh.style.transformOrigin = '0 0';
-  body.animate([{ opacity: 0, transform: 'translateY(12px)' }, { opacity: 0, offset: .3 }, { opacity: 1, transform: 'none' }], { duration: 560, easing: 'ease-out' });
-  a.finished.then(() => { sh.style.transition = ''; sh.style.transformOrigin = ''; }, () => {});
-  return true;
-}
-
 // ---------------- folding sections open and shut ----------------
 // The box eases to its new height while what's inside fades and slides in a beat
 // later, one row after another; shutting runs the same way back. A second tap

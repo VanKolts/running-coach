@@ -3,7 +3,6 @@
 
 import { esc } from './util.js';
 import { haptic, native, call } from './native.js';
-import { growFrom } from './motion.js';
 
 export const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -218,9 +217,10 @@ export function sheet(title, build, { onClose, wide, closeLabel = 'Done', tall =
   // For multi-step sheets: back to the top, with the new step sliding in.
   api.step = (dir = 1) => { fill(); sh.scrollTo({ top: 0 }); if (!reduceMotion()) body.animate([{ opacity: 0, transform: `translateX(${dir * 18}px)` }, { opacity: 1, transform: 'none' }], { duration: 240, easing: 'cubic-bezier(.2,.8,.2,1)' }); };
   fill();
-  // Opened from a card: the sheet grows out of that card instead of sliding up.
-  if (!stack.slice(0, -1).length) growFrom(sh, body);
-  requestAnimationFrame(() => ov.classList.add('open'));
+  // Every sheet slides up from the bottom. Its start (off the bottom edge) is worked out
+  // first, so the slide always plays instead of the sheet appearing where it ends up.
+  void getComputedStyle(sh).transform;
+  ov.classList.add('open');
   // Focus goes into the sheet (its close button), not a field: no jump to the bottom, no keyboard popping up.
   setTimeout(() => head.querySelector('button').focus({ preventScroll: true, focusVisible: false }), 50);
 
@@ -275,9 +275,17 @@ export function toast(text, { action, onAction, ms } = {}) {
 }
 
 // An empty state that says why it's empty and what to do next.
+// The empty-state runner: thighs swing from the hip, shins from the knee, arms from the
+// shoulder and elbow; the far arm and leg are drawn lighter, half a stride apart.
+const LIMBS = b => `<g class="ua${b}" style="transform-origin:32px 22px"><line x1="32" y1="22" x2="32" y2="33"/><g class="fa${b}" style="transform-origin:32px 33px"><line x1="32" y1="33" x2="32" y2="43"/></g></g>`;
+const LEG = b => `<g class="th${b}" style="transform-origin:27px 44px"><line x1="27" y1="44" x2="27" y2="60"/><g class="sh${b}" style="transform-origin:27px 60px"><line x1="27" y1="60" x2="27" y2="75"/><line x1="27" y1="75" x2="32" y2="75"/></g></g>`;
+const RUNNER = `<svg class="es-runner" viewBox="0 0 60 80" aria-hidden="true"><g class="bob" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><g opacity=".5" stroke-width="6">${LIMBS(' b')}${LEG(' b')}</g><line x1="32" y1="20" x2="27" y2="44" stroke-width="9"/><circle cx="35" cy="10" r="6.5" fill="currentColor" stroke="none"/><g stroke-width="6">${LEG('')}${LIMBS('')}</g></g></svg>`;
+
 export function emptyState({ title, text, actions = [] }) {
+  const mark = h('div', { class: 'es-mark', 'aria-hidden': 'true' }, h('span', { class: 'es-shadow' }));
+  mark.insertAdjacentHTML('beforeend', RUNNER);
   return h('div', { class: 'empty-state' },
-    h('div', { class: 'es-mark', 'aria-hidden': 'true' }, h('span', { class: 'es-runner' }, icon('run'))),
+    mark,
     title ? h('h3', {}, title) : null,
     text ? h('p', {}, text) : null,
     actions.length ? h('div', { class: 'btn-row' }, ...actions.map(([label, fn, secondary], i) => h('button', { class: 'btn' + (secondary || i ? ' secondary' : ''), type: 'button', onclick: fn }, label))) : null);
@@ -587,7 +595,7 @@ export function chartFull(title, build, { note } = {}) {
   const detail = h('div', { class: 'cf-detail' }, h('span', { class: 'muted' }, 'Touch the chart and move along it.'));
   const close = () => {
     document.removeEventListener('keydown', onKey);
-    if (reduceMotion()) el.remove(); else el.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.97)' }], { duration: 180, easing: 'ease-in' }).finished.then(() => el.remove(), () => el.remove());
+    if (reduceMotion()) el.remove(); else el.animate([{ transform: 'none' }, { transform: 'translateY(100%)' }], { duration: 280, easing: 'cubic-bezier(.4, 0, 1, 1)' }).finished.then(() => el.remove(), () => el.remove());
     if (!stack.length) nativeBar(false);
   };
   const onKey = e => { if (e.key === 'Escape') close(); };
@@ -611,7 +619,8 @@ export function chartFull(title, build, { note } = {}) {
   nativeBar(true);
   haptic('soft');
   document.addEventListener('keydown', onKey);
-  if (!reduceMotion()) el.animate([{ opacity: 0, transform: 'scale(.97)' }, { opacity: 1, transform: 'none' }], { duration: 240, easing: 'cubic-bezier(.2,.8,.2,1)' });
+  // Slides up from the bottom, like the sheets.
+  if (!reduceMotion()) el.animate([{ transform: 'translateY(100%)' }, { transform: 'none' }], { duration: 460, easing: 'cubic-bezier(.25, 1.05, .4, 1)' });
   setTimeout(() => el.querySelector('.cf-head button').focus({ preventScroll: true }), 50);
 }
 

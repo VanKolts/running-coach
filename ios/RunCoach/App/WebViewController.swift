@@ -60,22 +60,14 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         webView.isInspectable = true
         #endif
 
-        // Pull down to read new runs from Apple Health, with a runner instead of the spinner.
+        // Pull down to read new runs from Apple Health: a running track with an orange line
+        // instead of the spinner. The system control only decides when to refresh.
         let refresh = UIRefreshControl()
         refresh.tintColor = .clear
         refresh.addTarget(self, action: #selector(pullToRefresh(_:)), for: .valueChanged)
-        runnerView.translatesAutoresizingMaskIntoConstraints = false
-        refresh.addSubview(runnerView)
-        NSLayoutConstraint.activate([
-            runnerView.leadingAnchor.constraint(equalTo: refresh.leadingAnchor),
-            runnerView.trailingAnchor.constraint(equalTo: refresh.trailingAnchor),
-            runnerView.topAnchor.constraint(equalTo: refresh.topAnchor),
-            runnerView.bottomAnchor.constraint(equalTo: refresh.bottomAnchor),
-        ])
         webView.scrollView.refreshControl = refresh
         pullObserver = webView.scrollView.observe(\.contentOffset, options: [.new]) { [weak self] sv, _ in
-            guard let self, !self.runnerView.running else { return }
-            self.runnerView.setPull(max(0, -sv.contentOffset.y - sv.adjustedContentInset.top) / 110)
+            self?.placeTrack(gap: -sv.contentOffset.y)
         }
 
         let container = UIView()
@@ -88,6 +80,7 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
             webView.leadingAnchor.constraint(equalTo: container.leadingAnchor),
             webView.trailingAnchor.constraint(equalTo: container.trailingAnchor),
         ])
+        container.addSubview(trackView)   // over the gap the pull opens above the page
         view = container
     }
 
@@ -171,19 +164,26 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         load()
     }
 
-    private let runnerView = RunnerRefreshView()
+    private let trackView = TrackRefreshView()
     private var pullObserver: NSKeyValueObservation?
 
+    /// The track sits in the gap between the status bar and the top of the page.
+    private func placeTrack(gap: CGFloat) {
+        let g = max(0, gap)
+        trackView.frame = CGRect(x: 0, y: view.safeAreaInsets.top, width: view.bounds.width, height: g)
+        trackView.setPull(g / 110)
+    }
+
     @objc private func pullToRefresh(_ sender: UIRefreshControl) {
-        runnerView.start()
+        trackView.start()
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
         let started = Date()
         webView.callAsyncJavaScript("if (window.rcSync) await window.rcSync(); return true;", arguments: [:], in: nil, in: .page) { [weak self] _ in
-            // Let the runner run for at least a moment, even when the sync is instant.
+            // Let the line lap for at least a moment, even when the sync is instant.
             let wait = max(0, 0.9 - Date().timeIntervalSince(started))
             DispatchQueue.main.asyncAfter(deadline: .now() + wait) {
                 guard let self else { sender.endRefreshing(); return }
-                self.runnerView.finish { sender.endRefreshing() }
+                self.trackView.finish { sender.endRefreshing() }
             }
         }
     }

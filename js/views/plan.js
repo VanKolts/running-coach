@@ -24,6 +24,9 @@ import { seasonMap, racePackSheet } from './race.js';
 import { forecast } from '../weather.js';
 import { swapSessions } from './safety.js';
 
+// The season bars rise the first time Plan shows in an app open, then stay still.
+let barsGrown = false;
+
 export function render(root) {
   const st = get();
   const today = ymd();
@@ -57,9 +60,11 @@ export function render(root) {
       h('div', {}, h('div', { class: 'pt-kicker' }, cur ? phaseName(cur) : today < P.start ? 'Starts ' + fmtDate(P.start, { day: true }) : 'Finished'),
         h('div', { class: 'pt-week' }, `Week ${Math.max(curN, 1)} `, h('small', {}, `of ${P.weeks.length}`))),
       cur ? h('div', { class: 'pt-done' }, h('b', {}, `${curRuns.filter(s => s.done).length} / ${curRuns.length}`), h('span', {}, 'runs this week')) : null),
-    h('div', { class: 'pt-bars', 'aria-hidden': 'true' }, ...P.weeks.map(w => h('i', { class: 'ph-' + phaseKey(w) + (w.n < curN ? ' past' : w.n === curN ? ' now' : ''), style: { height: Math.round(8 + 40 * w.mins / maxM) + 'px' } }))),
+    h('div', { class: 'pt-bars' + (barsGrown ? '' : ' grow'), 'aria-hidden': 'true' }, ...P.weeks.map(w => h('i', { class: 'ph-' + phaseKey(w) + (w.n < curN ? ' past' : w.n === curN ? ' now' : ''), style: { height: Math.round(8 + 40 * w.mins / maxM) + 'px' } }))),
     h('div', { class: 'pt-legend' }, ...[...new Set(P.weeks.map(phaseKey))].map(k => h('span', {}, h('i', { class: 'ph-' + k }), PHASE_WORD[k]))),
     h('div', { class: 'pt-foot' }, h('span', {}, h('b', {}, fmtMins(B ? B.longStart : P.weeks[0].meta?.long || 0)), ' → ', h('b', {}, fmtMins(P.peakLong)), ' long run'), h('span', { class: 'pt-more' }, B ? 'How it builds ›' : 'Weekly time ›'))));
+
+  barsGrown = true;
 
   // 2. Something came up: always one tap away.
   root.append(h('div', { class: 'list came-up' }, row({ left: tile('heart', 'red'), title: 'Something came up?', meta: 'Ill, busy, travelling or missed runs', onclick: () => cameUpSheet(st) })));
