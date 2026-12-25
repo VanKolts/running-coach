@@ -305,3 +305,41 @@ export function flipNumber(n, key) {
   localStorage.setItem(key, now);
   return el;
 }
+
+// ---------------- presses ----------------
+// One press for everything you can tap, the way iOS does it: it sinks the moment your
+// finger lands (not on lift), stays down at least a beat so a quick tap still shows, and
+// springs back with a small overshoot. Bigger things sink less, so a full-width row and
+// a small button move by about the same few pixels. Starting to scroll lets go at once.
+// It uses the `scale` property, so it never fights an element's own transform.
+const PRESSABLE = 'button, a[href], [role=button], summary, label.row, .scard, .htile, .stat-card';
+const NO_PRESS = '.wi, .wheel, .dial, input, textarea, select, [disabled], [aria-disabled=true], .no-press, .scrub-host';
+let press = null;
+const pressScale = el => { const r = el.getBoundingClientRect(); return 1 - Math.min(0.06, 6 / Math.max(40, Math.min(r.width, r.height * 3))); };
+
+function letGo(cancelled) {
+  if (!press) return;
+  const { el, down, t, s } = press;
+  press = null;
+  const wait = cancelled ? 0 : Math.max(0, 110 - (performance.now() - t));
+  setTimeout(() => {
+    if (!el.isConnected) return;
+    el.animate([{ scale: String(s) }, { scale: String(1 + (1 - s) * 0.22), offset: 0.42 }, { scale: '1' }],
+      { duration: cancelled ? 260 : 460, easing: 'cubic-bezier(.25, .8, .35, 1)' });
+    down.cancel();
+  }, wait);
+}
+
+document.addEventListener('pointerdown', e => {
+  if (e.button !== 0 || reduceMotion()) return;
+  const el = e.target.closest?.(PRESSABLE);
+  if (!el || e.target.closest(NO_PRESS) || el.matches(NO_PRESS)) return;
+  letGo(true);
+  const s = pressScale(el);
+  const down = el.animate([{ scale: '1' }, { scale: String(s) }], { duration: 120, easing: 'cubic-bezier(.2, .9, .3, 1)', fill: 'forwards' });
+  press = { el, down, t: performance.now(), s, x: e.clientX, y: e.clientY };
+}, { passive: true, capture: true });
+document.addEventListener('pointermove', e => { if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 10) letGo(true); }, { passive: true, capture: true });
+document.addEventListener('pointerup', () => letGo(false), { passive: true, capture: true });
+document.addEventListener('pointercancel', () => letGo(true), { passive: true, capture: true });
+document.addEventListener('scroll', () => letGo(true), { passive: true, capture: true });
