@@ -1,8 +1,9 @@
 // Run Coach on the Apple Watch: today's session, the week, your paces, what's next, and a Start
-// button that opens it in the Workout app: runs with their pace and heart-rate alerts,
-// strength as a timed strength workout. The Workout app records it and saves it to
+// button: runs open in the Workout app with their pace and heart-rate alerts, strength
+// runs in Run Coach's own strength player (StrengthPlayer.swift). Both save the session to
 // Apple Health, so every session shows in the Fitness app.
-// It gets the plan summary from the iPhone app; it holds no health data.
+// It gets the plan summary from the iPhone app. It keeps no health data of its own: the
+// strength player shows heart rate live and saves the finished workout to Health.
 
 import SwiftUI
 import WorkoutKit
@@ -147,11 +148,23 @@ struct RunDetail: View {
     }
 }
 
-/// Opens the planned session in the Workout app, with its steps and alerts.
+/// Runs open in Apple's Workout app with their steps and alerts (WorkoutKit).
+/// Strength opens Run Coach's own strength player on the Watch.
 struct StartButton: View {
     let run: Snapshot.Run
     @Binding var error: String?
     var body: some View {
+        if run.kind == "strength", let spec = Snapshot.workoutSpec(for: run.id).flatMap(StrengthSpec.init) {
+            NavigationLink { StrengthPlayerView(spec: spec) } label: {
+                Label("Start", systemImage: "dumbbell.fill").font(.headline).frame(maxWidth: .infinity)
+            }
+            .tint(accent)
+            .buttonStyle(.borderedProminent)
+        } else {
+            workoutAppButton
+        }
+    }
+    private var workoutAppButton: some View {
         Button {
             Task {
                 guard let spec = Snapshot.workoutSpec(for: run.id) else {

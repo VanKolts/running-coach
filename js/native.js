@@ -8,6 +8,7 @@ import { hrZones, paces, predictTime } from './science.js';
 import { allSessions, GOALS } from './plan.js';
 import { ymd, addDays, parseYmd, DAY_NAMES, fmtPace, fmtTime } from './util.js';
 import { usualHour } from './fromhealth.js';
+import { workoutSteps, REST_DEFAULT } from './views/workout.js';
 
 const handler = typeof window !== 'undefined' ? window.webkit?.messageHandlers?.rc : null;
 export const native = handler ? { platform: 'ios' } : null;
@@ -131,7 +132,7 @@ export function sendSnapshot(st) {
   snapTimer = setTimeout(() => {
     const today = ymd();
     const sessions = st.plan ? allSessions(st.plan) : [];
-    const runOf = s => s && { id: s.id, date: s.date, day: DAY_NAMES[parseYmd(s.date).getDay()], title: s.title, mins: s.mins || null, kind: kindOf(s), done: !!s.done, skipped: !!s.skipped, parts: (s.parts || []).map(p => p.reps ? `${p.reps} × ${p.work}` : p.mins ? `${p.mins}′ ${p.label.toLowerCase()}` : p.dist ? `${p.dist >= 1000 ? p.dist / 1000 + ' km' : p.dist + ' m'} ${p.label.toLowerCase()}` : p.label), workout: s.type === 'strength' ? { strength: true, minutes: s.mins || 20, name: s.title } : workoutSpec(s, st) };
+    const runOf = s => s && { id: s.id, date: s.date, day: DAY_NAMES[parseYmd(s.date).getDay()], title: s.title, mins: s.mins || null, kind: kindOf(s), done: !!s.done, skipped: !!s.skipped, parts: (s.parts || []).map(p => p.reps ? `${p.reps} × ${p.work}` : p.mins ? `${p.mins}′ ${p.label.toLowerCase()}` : p.dist ? `${p.dist >= 1000 ? p.dist / 1000 + ' km' : p.dist + ' m'} ${p.label.toLowerCase()}` : p.label), workout: s.type === 'strength' ? strengthSpec(s, st) : workoutSpec(s, st) };
     // Strength days go to the Watch too (a timed strength workout in the Workout app),
     // so they're no longer shown there as rest days.
     const shown = s => !s.noRun || s.type === 'strength';
@@ -154,6 +155,16 @@ export function sendSnapshot(st) {
     call('snapshot', snap).catch(e => console.warn('Snapshot failed', e));
   }, 800);
 }
+// A strength session for the Watch's own strength player: the same exercises, sets,
+// reps and starting weights as the phone's player, plus the rest between sets.
+function strengthSpec(s, st) {
+  let exercises = [];
+  try {
+    exercises = workoutSteps(s, st).map(e => ({ name: e.name, sets: e.sets, reps: String(e.reps || ''), hold: e.hold || 0, kg: e.kg || 0, perHand: !!e.perHand }));
+  } catch (e) { console.warn('Strength steps failed', e); }
+  return { strength: true, minutes: s.mins || 20, name: s.title, rest: REST_DEFAULT, exercises };
+}
+
 // Training paces for the Watch's Paces card: worked out from the fitness score, no
 // heart rate or other health data.
 function watchPaces(st) {

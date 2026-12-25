@@ -11,7 +11,7 @@ import { native, call, haptic } from '../native.js';
 import { STRENGTH } from '../learn.js';
 import { EXERCISES } from '../exercises.js';
 
-const REST_DEFAULT = 75;
+export const REST_DEFAULT = 75;
 
 // Which stage of the routine a strength session is: named in the app's own plans,
 // otherwise by the plan week (1–2 bodyweight, 3–6 loaded, 7+ single-leg).
