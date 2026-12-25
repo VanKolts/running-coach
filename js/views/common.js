@@ -644,7 +644,9 @@ export function runNotes(st, runs, pb) {
   const day = d => ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][new Date(d + 'T12:00:00').getDay()];
   const notes = runs.map(r => {
     const f = r.sessionId ? findSession(st.plan, r.sessionId) : null;
-    const what = [r.distance ? fmtKm(r.distance) : null, r.duration ? fmtTime(r.duration) : null].filter(Boolean).join(' in ');
+    // Like a run summary: distance · time · pace · heart rate.
+    const pace = r.distance > 200 && r.duration ? fmtPace(r.duration / (r.distance / 1000)) : null;
+    const what = [r.distance ? fmtKm(r.distance) : null, r.duration ? fmtTime(r.duration) : null, pace, r.avgHR ? `${Math.round(r.avgHR)} bpm` : null].filter(Boolean).join(' · ');
     const ask = isOn('postrun', st) ? ' Tap to review it.' : '';
     if (!f) return { runId: r.id, title: 'Nice run! Was it part of your plan?', body: `${what}. Not matched to a planned run yet.${ask}` };
     const s = f.session, left = f.week.sessions.filter(x => !x.noRun && !x.done && !x.skipped).length;

@@ -64,6 +64,30 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
             let req = UNNotificationRequest(identifier: id, content: content, trigger: UNTimeIntervalNotificationTrigger(timeInterval: secs, repeats: false))
             try await UNUserNotificationCenter.current().add(req)
             return true
+        // Run reminders: the page sends the whole list for the next days and it replaces
+        // the ones set before. Only times in the next two weeks; at most 14.
+        case "notify.runs":
+            let center = UNUserNotificationCenter.current()
+            let pending = await center.pendingNotificationRequests().map(\.identifier).filter { $0.hasPrefix("run-") }
+            center.removePendingNotificationRequests(withIdentifiers: pending)
+            let list = (d["list"] as? [[String: Any]]) ?? []
+            var added = 0
+            for item in list.prefix(14) {
+                guard let ms = (item["at"] as? NSNumber)?.doubleValue, let key = item["id"] as? String, NotificationTap.isRunId(key) else { continue }
+                let at = Date(timeIntervalSince1970: ms / 1000)
+                guard at.timeIntervalSinceNow > 60, at.timeIntervalSinceNow < 15 * 86400 else { continue }
+                let content = UNMutableNotificationContent()
+                content.title = String(((item["title"] as? String) ?? "Time for your run").prefix(80))
+                content.body = String(((item["body"] as? String) ?? "").prefix(160))
+                content.sound = .default
+                content.threadIdentifier = "reminders"
+                let parts = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: at)
+                let req = UNNotificationRequest(identifier: "run-" + key, content: content,
+                                                trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false))
+                try? await center.add(req)
+                added += 1
+            }
+            return added
         case "notify.cancel":
             let id = "timer-" + String(((d["id"] as? String) ?? "rest").prefix(40))
             UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [id])

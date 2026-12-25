@@ -18,6 +18,8 @@ import { forecast, runWindow, advice, sunTimes, airQuality, aqiWord } from '../w
 import { heatAdjust } from '../guards.js';
 import { ymd, fmtDate, addDays, daysBetween, DAY_NAMES, fmtTime, parseYmd, mondayOf, MONTHS, fmtPace } from '../util.js';
 import { recapSheet } from './progress.js';
+import { reminderSheet } from './reminders.js';
+import { remindPrefs, reminderTime } from '../reminders.js';
 import { safetyCards, splitLine, calm, wordsOnly } from './safety.js';
 import { isOn } from '../features.js';
 import { reviewSheet, backupRow, crossSheet, feedbackLine } from './review.js';
@@ -206,11 +208,14 @@ function heroActions(st, s, run, auto, today) {
     native && !s.done && !s.noRun ? ['Add a run by hand', 'plus', () => logRunSheet({ date: today, sessionId: s.id, kind })] : null,
     ['Details', 'info', () => openSession(s.id)],
   ].filter(Boolean);
+  // A bell for today's run reminder, next to the main button.
+  const bellT = native && !s.done && !s.skipped && !s.noRun && s.date === today && remindPrefs(st).mode !== 'off' ? reminderTime(st, s.date) : undefined;
   // A partly done run's main job is to count it; otherwise the first that applies.
   const main = (s.partial && all.find(a => a[0] === 'Count as lighter')) || all[0];
   const rest = all.filter(a => a !== main);
   return h('div', { class: 'actions hero-actions' },
     h('button', { class: 'btn', type: 'button', onclick: main[2] }, icon(main[1]), main[0]),
+    bellT !== undefined ? h('button', { class: 'btn secondary' + (bellT ? '' : ' icon-only'), type: 'button', 'aria-label': bellT ? `Reminder at ${bellT}. Change it.` : 'Remind me to run', onclick: () => reminderSheet(s.date, s.title) }, icon('bell'), bellT || null) : null,
     rest.length ? h('button', { class: 'btn secondary icon-only', type: 'button', 'aria-label': 'More for this session', onclick: () => sheet(s.title, sh => h('div', {},
       list(...rest.map(([label, ic, fn]) => row({ left: tile(ic, 'gray'), title: label, onclick: () => { sh.close(); fn(); } }))),
       auto && !s.done && !s.noRun ? h('p', { class: 'small muted', style: { margin: '12px 4px 0' } }, 'On your Watch: Workout app → this session. It ticks off by itself when you finish.') : null)) }, icon('more')) : null);

@@ -13,9 +13,10 @@ final class NotificationTap: NSObject, UNUserNotificationCenterDelegate {
         s.count <= 64 && !s.isEmpty && s.allSatisfy { $0.isLetter || $0.isNumber || $0 == "-" || $0 == "_" }
     }
 
-    // While the app is open the page shows its own review, so no banner then.
+    // While the app is open the page shows its own review, so no banner then. A run
+    // reminder still shows, since nothing on the page says it's time to go.
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
-        []
+        notification.request.identifier.hasPrefix("run-") ? [.banner, .sound] : []
     }
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {

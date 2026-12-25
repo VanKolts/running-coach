@@ -4,6 +4,7 @@ import { get, update, onChange } from './store.js';
 import { h, icon, enter, closeAllSheets, burst } from './ui.js';
 import { applyTheme } from './theme.js';
 import { native, call, syncWatch, sendSnapshot, syncEfforts } from './native.js';
+import { syncReminders } from './reminders.js';
 import { syncHealth, maybePB } from './views/common.js';
 import { installErrorLog } from './labcore.js';
 import { refreshFitness } from './fitness.js';
@@ -152,8 +153,8 @@ render({ animate: true });
 // coming week on the Watch, and give the widget and Watch app a fresh summary.
 if (native) {
   const effortSent = (id, n) => update(x => { const r = x.runs.find(q => q.id === id); if (r) r.rpeSent = n; });
-  onChange(st => { syncWatch(st); sendSnapshot(st); syncEfforts(get, effortSent); });
-  syncWatch(get()); sendSnapshot(get());
+  onChange(st => { syncWatch(st); sendSnapshot(st); syncEfforts(get, effortSent); syncReminders(st); });
+  syncWatch(get()); sendSnapshot(get()); syncReminders(get());
   const stale = () => { const t = get().sync?.health; return !t || Date.now() - Date.parse(t) > 60 * 1000; };
   if (get().sync?.health && stale()) syncHealth({ quiet: true });
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { if (get().sync?.health && stale()) syncHealth({ quiet: true }); sendSnapshot(get()); } });

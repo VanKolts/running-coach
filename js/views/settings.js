@@ -9,6 +9,7 @@ import { applyTheme } from '../theme.js';
 import { wheel, wheelGroup } from '../motion.js';
 import { native, call, syncWatch } from '../native.js';
 import { refreshProfile } from '../fromhealth.js';
+import { reminderSettingsSheet, reminderLabel } from './reminders.js';
 import { syncHealth } from './common.js';
 import { startOnboarding } from './onboarding.js';
 import { ymd, fmtDate, fmtTime, fmtPace, parseTime, daysBetween } from '../util.js';
@@ -120,7 +121,8 @@ export function render(root) {
           toast(on ? 'Run efforts will show in Fitness' : 'Run efforts stay in Run Coach only');
         } })),
       row({ left: tile('progress', 'blue'), title: 'Workout data check', meta: 'Lab: what Health holds for your last runs, by app', onclick: () => dataCheckSheet() }),
-      row({ left: tile('bell', 'red'), title: 'Notifications', meta: 'When a Watch run is ticked off', onclick: async () => { const ok = await call('notify.authorize').catch(() => false); update(x => { x.ui = { ...(x.ui || {}), notifyAsked: true }; }); toast(ok ? 'Notifications are on' : 'Turn them on in the iPhone Settings app → Notifications → Run Coach'); } })),
+      row({ left: tile('bell', 'orange'), title: 'Run reminders', meta: 'A notification at the time you plan to run', val: reminderLabel(st), onclick: () => reminderSettingsSheet() }),
+      row({ left: tile('bell', 'red'), title: 'Notifications', meta: 'Reminders, and a summary after each run', onclick: async () => { const ok = await call('notify.authorize').catch(() => false); update(x => { x.ui = { ...(x.ui || {}), notifyAsked: true }; }); toast(ok ? 'Notifications are on' : 'Turn them on in the iPhone Settings app → Notifications → Run Coach'); } })),
       h('div', { class: 'foot' }, 'Runs you start from the Watch are recorded by the Workout app, so they are in Fitness already, and strength days have a Start button there too. Run Coach only writes strength sessions and run efforts; change access in the Settings app → Health → Data Access & Devices.')));
   }
 
