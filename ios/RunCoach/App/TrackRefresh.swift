@@ -1,7 +1,7 @@
 // Pull to refresh as a running track. Pulling down draws an orange line round a small
 // track from the start line; one full lap means "let go". Then the line pulls away like a
 // runner, settles to an even pace with a trail fading behind it while Health syncs, and
-// when the sync is done it eases off into the line, shrinks to nothing and fades.
+// when the sync is done it eases off back where it started, shrinks to nothing and fades.
 // It sits over the gap the pull opens above the page (the system spinner is hidden).
 
 import UIKit
@@ -9,7 +9,6 @@ import UIKit
 final class TrackRefreshView: UIView {
     private let base = CAShapeLayer()
     private let lane = CAShapeLayer()
-    private let mark = CAShapeLayer()
     private let trail: [CAShapeLayer] = [CAShapeLayer(), CAShapeLayer(), CAShapeLayer()]
     private let shares: [CGFloat] = [1, 0.66, 0.33]          // each layer's share of the line, from the head back
     private let holder = CALayer()
@@ -37,10 +36,7 @@ final class TrackRefreshView: UIView {
         base.path = once.cgPath; base.lineWidth = 6; base.fillColor = nil
         lane.path = UIBezierPath(roundedRect: r.insetBy(dx: 10, dy: 10), cornerRadius: size.height / 2 - 10).cgPath
         lane.lineWidth = 1.5; lane.lineDashPattern = [3, 4]; lane.fillColor = nil
-        // The start line, where the path begins (top edge, just after the left bend).
-        let m = UIBezierPath(); m.move(to: CGPoint(x: size.height / 2, y: -5)); m.addLine(to: CGPoint(x: size.height / 2, y: 5))
-        mark.path = m.cgPath; mark.lineWidth = 2; mark.lineCap = .round; mark.strokeColor = UIColor.white.cgColor
-        for l in [base, lane, mark] { holder.addSublayer(l) }
+        for l in [base, lane] { holder.addSublayer(l) }
         for (i, l) in trail.enumerated() {
             l.path = twice.cgPath; l.fillColor = nil; l.lineWidth = 6
             l.strokeColor = accent.withAlphaComponent([0.3, 0.55, 1][i]).cgColor
