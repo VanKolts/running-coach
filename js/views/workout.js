@@ -63,10 +63,14 @@ export function workoutSteps(session, st = get()) {
 
 // ---------- player ----------
 // Spoken cues, so the phone can stay on the floor. On unless turned off in the player.
-const voiceOn = () => { try { return localStorage.getItem('rc-voice') !== 'off'; } catch { return true; } };
-function say(text) {
+export const voiceOn = () => { try { return localStorage.getItem('rc-voice') !== 'off'; } catch { return true; } };
+export function setVoice(on) {
+  try { localStorage.setItem('rc-voice', on ? 'on' : 'off'); } catch {}
+  if (on) say('Cues on.'); else window.speechSynthesis?.cancel();
+}
+export function say(text) {
   const sp = window.speechSynthesis;
-  if (!sp || !voiceOn() || document.hidden) return;
+  if (!sp || !text || !voiceOn() || document.hidden) return;
   sp.cancel();
   const u = new SpeechSynthesisUtterance(text);
   u.lang = 'en-GB'; u.rate = 1.02;
@@ -235,9 +239,9 @@ export function startWorkout(session, { onFinish } = {}) {
   ov.querySelector('.wo-body .btn.block')?.focus({ preventScroll: true });
 }
 
-const clock = s => { s = Math.max(0, Math.round(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+export const clock = s => { s = Math.max(0, Math.round(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 
-function ring(frac, text) {
+export function ring(frac, text) {
   const R = 88, C = 2 * Math.PI * R;
   const svg = `<svg viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="${R}" class="wo-ring-bg"/><circle cx="100" cy="100" r="${R}" class="wo-ring-fg" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - Math.max(0, Math.min(1, frac)))}" transform="rotate(-90 100 100)"/></svg>`;
   const el = h('div', { class: 'wo-ring', role: 'timer', 'aria-label': text });
@@ -247,7 +251,7 @@ function ring(frac, text) {
 }
 
 let wakeLock = null;
-function awake(on) {
+export function awake(on) {
   if (native) { call('screen.awake', { on }).catch(() => {}); return; }
   if (on && navigator.wakeLock) navigator.wakeLock.request('screen').then(l => { wakeLock = l; }, () => {});
   else if (!on) { wakeLock?.release?.(); wakeLock = null; }

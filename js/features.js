@@ -32,6 +32,8 @@ export const FEATURES = [
   ['postrun', 'Runs', 'Post-run review', 'After each run: did it count for the plan, how hard it felt, legs and pain, a note. A notification asks when a Watch run comes in.'],
   ['lighter', 'Plan', 'Lighter run', 'Before a run, swap it for a shorter easy one when you feel sick, stiff or tired. It still counts.'],
   ['rain', 'Plan', 'Dodge the rain', 'When the forecast says heavy rain on a long or hard run day, offer to swap it with a drier day that week.'],
+  ['warmup', 'Plan', 'Warm-up drills', 'A spoken, timed 9-minute drill and strides routine before the fast part of a session.'],
+  ['calc', 'Plan', 'Pace calculator', 'Distance and a time or pace give the other, with even splits and what your fitness says for each race.'],
   ['cross', 'Plan', 'Other sport', 'Log PE, football, cycling or a robotics day as effort, so the plan knows you are tired.'],
   // Charts and insight
   ['headlines', 'Charts', 'Chart headlines', 'A sentence above each chart that says what it shows.'],

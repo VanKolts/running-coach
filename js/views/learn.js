@@ -6,6 +6,8 @@ import { WHY } from './extras.js';
 import { ankiText } from '../deck.js';
 import { native, shareFile } from '../native.js';
 import { allSessions, weekOf } from '../plan.js';
+import { paceSheet } from './tools.js';
+import { warmupSheet } from './warmup.js';
 import { ymd, daysBetween, parseYmd } from '../util.js';
 
 // Articles opened, kept on this phone only (a reading mark, not training data).
@@ -111,6 +113,8 @@ export function learnPart(root) {
     }))));
 
   const extras = [
+    isOn('warmup') ? row({ left: tile('play', 'orange'), title: 'Warm-up drills', meta: 'Spoken, timed drills and strides for before a hard session', onclick: warmupSheet }) : null,
+    isOn('calc') ? row({ left: tile('timer', 'blue'), title: 'Pace calculator', meta: 'Time ↔ pace, even splits, your race times now', onclick: paceSheet }) : null,
     isOn('askwhy') ? row({ left: tile('info', 'indigo'), title: 'Where the numbers come from', meta: 'Effort points, readiness, VDOT, efficiency, drift, race model, guardrails', onclick: () => sheet('Where the numbers come from', () => list(...Object.values(WHY).map(([t, d]) => h('div', { class: 'row stack' }, h('div', { class: 'title' }, t), h('div', { class: 'meta' }, d))))) }) : null,
     isOn('anki') ? row({ left: tile('book', 'teal'), title: 'Running Anki deck', meta: '40 cards on training science, as a file Anki imports', onclick: () => { const t = ankiText(), name = 'run-coach-deck.txt'; if (native) { shareFile(name, 'text/plain', t).catch(() => {}); return; } const a = h('a', { href: URL.createObjectURL(new Blob([t], { type: 'text/plain' })), download: name }); document.body.append(a); a.click(); a.remove(); } }) : null,
   ].filter(Boolean);

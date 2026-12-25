@@ -155,7 +155,7 @@ if (native) {
 document.addEventListener('week-complete', () => setTimeout(() => {
   const c = document.querySelector('.week-card'); if (!c) return;
   c.classList.remove('celebrate'); void c.offsetWidth; c.classList.add('celebrate');
-  burst(c.querySelector('.ring-wrap'), { n: 18, spread: 80, size: 7 });
+  burst(c.querySelector('.wk2-bar') || c.querySelector('.ring-wrap') || c, { n: 18, spread: 80, size: 7 });
   confetti({ n: 50, ms: 2000 });
 }, 60));
 

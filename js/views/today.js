@@ -13,6 +13,7 @@ import { nowQuestions, askCoach } from './coach.js';
 import { kindOf, stageBar } from './widgets.js';
 import { rateRow, rateSheet, unrated } from './effort.js';
 import { startWorkout } from './workout.js';
+import { warmupSheet } from './warmup.js';
 import { forecast, runWindow, advice, sunTimes, airQuality, aqiWord } from '../weather.js';
 import { heatAdjust } from '../guards.js';
 import { ymd, fmtDate, addDays, daysBetween, DAY_NAMES, fmtTime, parseYmd, mondayOf, MONTHS, fmtPace } from '../util.js';
@@ -195,6 +196,7 @@ function heroActions(st, s, run, auto, today) {
   const kind = s.type === 'tt' ? 'time trial' : s.type === 'race' ? 'race' : 'run';
   const all = [
     s.type === 'strength' && !s.done ? ['Start', 'play', () => startWorkout(s, { onFinish: r => markSession(s.id, { done: true, skipped: false, log: r }) })] : null,
+    isOn('warmup') && isHard(s) && !s.done && !s.skipped && s.date === today ? ['Warm-up drills', 'play', () => warmupSheet()] : null,
     !native && !s.done && !s.noRun ? ['Log run', 'plus', () => logRunSheet({ date: today, sessionId: s.id, kind })] : null,
     !s.done && (s.noRun || !auto) ? ['Done', 'check', () => markSession(s.id, { done: true, skipped: false })] : null,
     run ? ['Run summary', 'run', () => openRun(run.id)] : null,

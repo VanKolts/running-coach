@@ -12,6 +12,7 @@ import { kindOf, sessionCard, scroller } from './widgets.js';
 import { startOnboarding } from './onboarding.js';
 import { rebuildSheet } from './today.js';
 import { TT_CHOICES, scheduleTimeTrials } from '../timetrials.js';
+import { paceSheet } from './tools.js';
 import { ymd, fmtDate, fmtTime, fmtPace, fmtMins, fmtKm, DAY_NAMES, parseYmd, addDays, daysBetween } from '../util.js';
 
 const open = new Set(); // expanded weeks, kept across re-renders
@@ -270,6 +271,7 @@ function optionsSheet(st) {
     section('See', list(
       row({ left: tile('progress', 'blue'), title: 'Weekly running time', meta: 'Planned and done, every week', onclick: () => { s.close(); weeklyChart(st); } }),
       P.build ? row({ left: tile('book', 'indigo'), title: 'How your plan builds', meta: 'The long run, easy runs and the rules behind them', onclick: () => { s.close(); sheet('How your plan builds', () => buildCard(P), { tall: true }); } }) : null,
+      isOn('calc') ? row({ left: tile('timer', 'blue'), title: 'Pace calculator', meta: 'Time ↔ pace, even splits, your race times now', onclick: () => { s.close(); paceSheet(); } }) : null,
       isOn('changelog') ? row({ left: tile('log', 'indigo'), title: 'What changed and why', meta: 'Every change to the plan, newest first', onclick: () => { s.close(); changesSheet(st); } }) : null,
       row({ left: tile('copy', 'gray'), title: 'Print or save as PDF', meta: 'Your running history, then every week', onclick: () => { s.close(); printPlan(st); } }))),
     section('Change', list(

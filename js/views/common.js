@@ -7,6 +7,7 @@ import { matchRoute, runsOn, routeNote, newRoute } from '../routes.js';
 import { runEffort } from '../effort.js';
 import { rateRow } from './effort.js';
 import { startWorkout, strengthStage, workoutSteps } from './workout.js';
+import { warmupSheet, warmupMins } from './warmup.js';
 import { get, update, addRuns, addMetrics, latestMetric, importJSON, exportJSON } from '../store.js';
 import { h, icon, row, section, list, sheet, toast, seg, chips, inputRow, zoneBar, lineChart, confirmSheet, countUp, md, burst, expandable, tile } from '../ui.js';
 import { stageBar, shareRun } from './widgets.js';
@@ -144,6 +145,7 @@ export function openSession(id) {
         se.noRun ? null : h('ul', { class: 'parts' }, ...se.parts.map(p => { const [l, r] = partText(p, st); return h('li', {}, h('span', {}, l), h('span', {}, r)); })),
         info.feel ? h('div', { class: 'why' }, info.feel) : null),
       se.type === 'strength' ? strengthBlock(se, st, () => s.close()) : null,
+      isOn('warmup') && isHard(se) && !se.done && se.type !== 'race' ? list(row({ left: tile('play', 'orange'), title: 'Warm-up drills', meta: `About ${warmupMins()} min after the easy jog, spoken and timed`, onclick: () => { s.close(); warmupSheet(); } })) : null,
       se.note ? section('From your plan', h('div', { class: 'card' }, h('p', { style: { margin: 0 } }, se.note))) : null,
       se.why ? section('Why this length', h('div', { class: 'card' }, h('p', { style: { margin: 0 } }, se.why))) : null,
       section('Why it is in your plan', h('div', { class: 'card' },
