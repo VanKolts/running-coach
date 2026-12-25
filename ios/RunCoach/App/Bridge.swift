@@ -123,6 +123,16 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
             else { controller?.setTab(tab, hidden: nil) }
             return true
 
+        case "ui.theme":
+            // Light, dark or follow the phone, as chosen in the app: the window follows it,
+            // so the tab bar and the background behind the page match the page.
+            let t = d["theme"] as? String
+            let style: UIUserInterfaceStyle = t == "dark" ? .dark : t == "light" ? .light : .unspecified
+            for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+                for w in scene.windows { w.overrideUserInterfaceStyle = style }
+            }
+            return true
+
         case "ui.badge":
             // A small dot on a tab when something new waits there (Progress: last week, last month).
             controller?.tabs?.setBadge(d["tab"] as? String ?? "", on: d["on"] as? Bool ?? false)

@@ -50,6 +50,7 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         webView.isOpaque = false
         webView.backgroundColor = Self.background
         webView.scrollView.backgroundColor = Self.background
+        webView.underPageBackgroundColor = Self.background
         webView.scrollView.contentInsetAdjustmentBehavior = .never // the page handles the notch itself
         // An app, not a page: no pinch or double-tap zoom (the viewport tag says so too).
         webView.scrollView.minimumZoomScale = 1
