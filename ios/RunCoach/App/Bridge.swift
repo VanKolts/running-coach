@@ -96,6 +96,8 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
             let r = try await HealthSync.shared.saveStrength(start: Date(timeIntervalSince1970: s / 1000), end: Date(timeIntervalSince1970: e / 1000),
                                                              kcal: (d["kcal"] as? NSNumber)?.doubleValue, name: d["name"] as? String)
             return ["result": r]
+        case "health.inspect":
+            return ["runs": try await HealthSync.shared.inspect()]
         case "health.profile":
             return await HealthSync.shared.profile()
         case "health.metrics":

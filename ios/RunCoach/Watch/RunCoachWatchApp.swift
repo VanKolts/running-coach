@@ -52,6 +52,11 @@ struct HomeView: View {
                             .font(.body).multilineTextAlignment(.leading)
                     }
                     if let error { Text(error).font(.footnote).foregroundStyle(.red) }
+                    // Lab: a test run to see what Health and Fitness keep from a run Run Coach records.
+                    NavigationLink { TestRunView() } label: {
+                        Label("Test run (lab)", systemImage: "flask").font(.footnote)
+                    }
+                    .padding(.top, 10)
                 }
                 .padding(.horizontal, 4)
             }

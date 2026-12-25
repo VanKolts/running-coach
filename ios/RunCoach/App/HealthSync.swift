@@ -18,7 +18,7 @@ final class HealthSync {
         HKObjectType.workoutType(), HKSeriesType.workoutRoute(),
         HKQuantityType(.heartRate), HKQuantityType(.distanceWalkingRunning), HKQuantityType(.activeEnergyBurned),
         HKQuantityType(.stepCount), HKQuantityType(.runningStrideLength), HKQuantityType(.runningVerticalOscillation),
-        HKQuantityType(.runningGroundContactTime), HKQuantityType(.runningPower),
+        HKQuantityType(.runningGroundContactTime), HKQuantityType(.runningPower), HKQuantityType(.runningSpeed),
         HKQuantityType(.restingHeartRate), HKQuantityType(.heartRateVariabilitySDNN), HKQuantityType(.vo2Max),
         HKQuantityType(.bodyMass), HKQuantityType(.height), HKCategoryType(.sleepAnalysis),
         HKCharacteristicType(.dateOfBirth), HKCharacteristicType(.biologicalSex),
@@ -41,6 +41,7 @@ final class HealthSync {
         let all = try await HKSampleQueryDescriptor(predicates: [.workout(pred)],
                                                     sortDescriptors: [SortDescriptor(\.startDate, order: .forward)],
                                                     limit: nil).result(for: store)
+            .filter { $0.metadata?["RCTestRun"] == nil }   // lab test runs stay out of the log
         let page = Array(all.prefix(limit))
         var out: [[String: Any]] = []
         for w in page { out.append(await describe(w)) }
@@ -104,6 +105,45 @@ final class HealthSync {
                                             options: [.cumulativeSum, .separateBySource])
         guard let stats = try? await q.result(for: store), let sources = stats.sources else { return nil }
         return sources.compactMap { stats.sumQuantity(for: $0)?.doubleValue(for: .count()) }.max()
+    }
+
+    // MARK: Workout data check (lab)
+
+    /// For the last few runs from any app: who recorded them and which kinds of data
+    /// Health holds for each, linked to the workout and recorded during it. Only counts
+    /// and names leave this function, no values.
+    func inspect() async throws -> [[String: Any]] {
+        try await authorize()
+        let runs = try await HKSampleQueryDescriptor(predicates: [.workout(HKQuery.predicateForWorkouts(with: .running))],
+                                                     sortDescriptors: [SortDescriptor(\.startDate, order: .reverse)], limit: 6).result(for: store)
+        let kinds: [(String, HKQuantityTypeIdentifier)] = [
+            ("Heart rate", .heartRate), ("Distance", .distanceWalkingRunning), ("Active energy", .activeEnergyBurned),
+            ("Steps (cadence)", .stepCount), ("Running speed", .runningSpeed), ("Stride length", .runningStrideLength),
+            ("Vertical oscillation", .runningVerticalOscillation), ("Ground contact", .runningGroundContactTime), ("Running power", .runningPower),
+        ]
+        var out: [[String: Any]] = []
+        for w in runs {
+            let linked = HKQuery.predicateForObjects(from: w)
+            let during = HKQuery.predicateForSamples(withStart: w.startDate, end: w.endDate, options: [])
+            var types: [[String: Any]] = []
+            for (name, id) in kinds {
+                let a = (try? await HKSampleQueryDescriptor(predicates: [.quantitySample(type: HKQuantityType(id), predicate: linked)], sortDescriptors: [], limit: nil).result(for: store).count) ?? 0
+                let b = (try? await HKSampleQueryDescriptor(predicates: [.quantitySample(type: HKQuantityType(id), predicate: during)], sortDescriptors: [], limit: nil).result(for: store).count) ?? 0
+                types.append(["name": name, "linked": a, "during": b])
+            }
+            let routes = (try? await HKSampleQueryDescriptor(predicates: [.workoutRoute(linked)], sortDescriptors: [], limit: nil).result(for: store).count) ?? 0
+            let ev = w.workoutEvents ?? []
+            var d: [String: Any] = [
+                "source": w.sourceRevision.source.name, "start": ms(w.startDate), "duration": w.duration,
+                "test": w.metadata?["RCTestRun"] != nil, "types": types, "routes": routes,
+                "segments": ev.filter { $0.type == .segment }.count, "markers": ev.filter { $0.type == .marker }.count,
+                "laps": ev.filter { $0.type == .lap }.count, "activities": w.workoutActivities.count,
+                "metadata": (w.metadata ?? [:]).keys.map { $0.replacingOccurrences(of: "HKMetadataKey", with: "") }.sorted(),
+            ]
+            if let m = w.statistics(for: HKQuantityType(.distanceWalkingRunning))?.sumQuantity()?.doubleValue(for: .meter()) { d["distance"] = m }
+            out.append(d)
+        }
+        return out
     }
 
     // MARK: Strength sessions

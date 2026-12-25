@@ -228,8 +228,8 @@
 				INFOPLIST_FILE = Watch-Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "Run Coach";
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
-				INFOPLIST_KEY_NSHealthShareUsageDescription = "Run Coach reads your heart rate during a strength session to show it live.";
-				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Run Coach saves the strength sessions you do on your Watch as workouts, so they show in the Fitness app.";
+				INFOPLIST_KEY_NSHealthShareUsageDescription = "Run Coach reads your heart rate during a workout to show it live.";
+				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Run Coach saves the workouts you do in it on your Watch (strength sessions and test runs) to Apple Health, so they show in the Fitness app.";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
 				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = io.github.vankolts.runcoach;
 				INFOPLIST_KEY_WKRunsIndependentlyOfCompanionApp = NO;
@@ -257,8 +257,8 @@
 				INFOPLIST_FILE = Watch-Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "Run Coach";
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
-				INFOPLIST_KEY_NSHealthShareUsageDescription = "Run Coach reads your heart rate during a strength session to show it live.";
-				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Run Coach saves the strength sessions you do on your Watch as workouts, so they show in the Fitness app.";
+				INFOPLIST_KEY_NSHealthShareUsageDescription = "Run Coach reads your heart rate during a workout to show it live.";
+				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Run Coach saves the workouts you do in it on your Watch (strength sessions and test runs) to Apple Health, so they show in the Fitness app.";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
 				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = io.github.vankolts.runcoach;
 				INFOPLIST_KEY_WKRunsIndependentlyOfCompanionApp = NO;

@@ -113,6 +113,7 @@ export function render(root) {
           update(x => { x.prefs = { ...(x.prefs || {}), healthWrite: on }; });
           toast(on ? 'Strength sessions will be saved to Apple Health' : 'Strength sessions stay in Run Coach only');
         } })),
+      row({ left: tile('progress', 'blue'), title: 'Workout data check', meta: 'Lab: what Health holds for your last runs, by app', onclick: () => dataCheckSheet() }),
       row({ left: tile('bell', 'red'), title: 'Notifications', meta: 'When a Watch run is ticked off', onclick: async () => { const ok = await call('notify.authorize').catch(() => false); update(x => { x.ui = { ...(x.ui || {}), notifyAsked: true }; }); toast(ok ? 'Notifications are on' : 'Turn them on in the iPhone Settings app → Notifications → Run Coach'); } })),
       h('div', { class: 'foot' }, 'Runs you start from the Watch are recorded by the Workout app, so they are in Fitness already, and strength days have a Start button there too. Run Coach only writes strength sessions; change access in the Settings app → Health → Data Access & Devices.')));
   }
@@ -298,5 +299,29 @@ function featuresSheet() {
       ...areas.map(a => section(a, h('div', { class: 'list' }, ...FEATURES.filter(f => f[1] === a).map(([id, , name, desc]) => h('div', { class: 'row' },
         h('div', { class: 'main' }, h('div', { class: 'title' }, name), h('div', { class: 'meta' }, desc)),
         h('input', { type: 'checkbox', role: 'switch', 'aria-label': name, checked: isOn(id, st), onchange: e => setOn(id, e.target.checked) })))))));
+  }, { tall: true });
+}
+
+// Lab: for the last few runs, which app recorded each and which kinds of data Apple Health
+// holds for it. Compares a Run Coach test run (Watch → Test run) with Workout-app runs.
+function dataCheckSheet() {
+  sheet('Workout data check', s => {
+    const box = h('div', {}, h('p', { class: 'muted' }, 'Reading Apple Health…'));
+    call('health.inspect').then(r => {
+      const runs = r?.runs || [];
+      if (!runs.length) { box.replaceChildren(h('p', { class: 'muted' }, 'No runs in Apple Health yet.')); return; }
+      const yes = n => n > 0 ? `✓ ${n}` : '✗';
+      box.replaceChildren(
+        h('p', { class: 'small muted' }, 'For each run: linked = saved with the workout, during = recorded while it ran (any app). ✗ = none.'),
+        ...runs.map(w => section(`${w.test ? 'Test run · ' : ''}${w.source} · ${fmtDate(ymd(new Date(w.start)))} ${new Date(w.start).toTimeString().slice(0, 5)}`, list(
+          row({ title: 'Distance and time', val: `${w.distance ? (w.distance / 1000).toFixed(2) + ' km · ' : ''}${fmtTime(w.duration)}` }),
+          ...w.types.map(t => row({ title: t.name, val: `linked ${yes(t.linked)} · during ${yes(t.during)}` })),
+          row({ title: 'GPS route', val: w.routes ? '✓' : '✗' }),
+          row({ title: 'Splits (segments)', val: yes(w.segments) }),
+          row({ title: 'Markers · laps', val: `${yes(w.markers)} · ${yes(w.laps)}` }),
+          row({ title: 'Activities', val: String(w.activities) }),
+          row({ title: 'Extras saved', meta: w.metadata.length ? w.metadata.join(', ') : 'none' })))));
+    }, e => box.replaceChildren(h('p', { class: 'muted' }, 'Couldn\u2019t read Apple Health: ' + (e?.message || e))));
+    return box;
   }, { tall: true });
 }
