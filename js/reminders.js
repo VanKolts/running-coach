@@ -1,7 +1,8 @@
 // Run reminders. A notification on the phone at the time you plan to run.
 //
-// prefs.remind: { mode: 'time' | 'pick' | 'off', time: 'HH:MM' }
-//   time: every run day at your usual time (change it for one day on Today)
+// prefs.remind: { mode: 'time' | 'pick' | 'off', time: 'HH:MM', days: { 0–6: 'HH:MM' | 'none' } }
+//   time: every run day at a set time: that weekday's own time (days, Sunday = 0) or
+//         else `time`; change it for one day on Today
 //   pick: no set time; on Today you pick a time for that day's run
 // reminders[date]: a time for that day only, or 'none' for no reminder that day.
 //
@@ -20,7 +21,10 @@ export function reminderTime(st, date) {
   if (p.mode === 'off') return null;
   const one = st.reminders?.[date];
   if (one === 'none') return null;
-  return one || (p.mode === 'time' ? p.time : null);
+  if (one) return one;
+  if (p.mode !== 'time') return null;
+  const wd = p.days?.[parseYmd(date).getDay()];
+  return wd === 'none' ? null : wd || p.time;
 }
 
 export const atOf = (date, hhmm) => { const d = parseYmd(date); const [h, m] = hhmm.split(':').map(Number); d.setHours(h, m, 0, 0); return d; };
@@ -55,4 +59,12 @@ export function syncReminders(st) {
     last = key;
     call('notify.runs', { list }).catch(() => { last = ''; });
   }, 1500);
+}
+
+/** The weekdays (Sunday = 0) your plan has runs on, over the next two weeks, Monday first. */
+export function runWeekdays(st, today = ymd()) {
+  if (!st.plan) return [];
+  const end = addDays(today, 13);
+  const set = new Set(allSessions(st.plan).filter(s => !s.noRun && s.date >= today && s.date <= end).map(s => parseYmd(s.date).getDay()));
+  return [1, 2, 3, 4, 5, 6, 0].filter(d => set.has(d));
 }

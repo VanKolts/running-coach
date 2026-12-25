@@ -1,16 +1,37 @@
 // Run reminders: the sheet on Today for one day's reminder, and the setting in You.
 
 import { get, update } from '../store.js';
-import { h, section, list, seg, sheet, toast } from '../ui.js';
+import { h, section, list, seg, sheet, toast, row } from '../ui.js';
 import { wheel, wheelGroup } from '../motion.js';
 import { call } from '../native.js';
 import { usualHour } from '../fromhealth.js';
 import { parseYmd } from '../util.js';
-import { remindPrefs, reminderTime, minutesUntil, SOON_MIN } from '../reminders.js';
+import { remindPrefs, reminderTime, minutesUntil, SOON_MIN, runWeekdays } from '../reminders.js';
 
 const HOURS = Array.from({ length: 19 }, (_, i) => i + 5);          // 05–23
 const MINS = Array.from({ length: 12 }, (_, i) => i * 5);
 const two = n => String(n).padStart(2, '0');
+const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const dayVal = (p, d) => { const v = p.days?.[d]; return v === 'none' ? 'No reminder' : v || p.time || '17:30'; };
+
+/** The time for one weekday (d, Sunday = 0), or for any other run day (d = null). */
+function dayTimeSheet(d, then) {
+  const p = remindPrefs(get());
+  const own = d == null ? null : p.days?.[d];
+  let pick = own && own !== 'none' ? own : p.time || '17:30';
+  const save = val => {
+    update(x => {
+      const r = remindPrefs(x);
+      x.prefs = { ...(x.prefs || {}), remind: d == null ? { ...r, time: val } : { ...r, time: r.time || '17:30', days: { ...(r.days || {}), [d]: val } } };
+    });
+    then();
+  };
+  sheet(d == null ? 'Any other run day' : `${DAYS[d]} runs`, s => h('div', {},
+    timeWheels(pick, v => { pick = v; }),
+    h('div', { class: 'actions', style: { marginTop: '14px' } },
+      h('button', { class: 'btn', type: 'button', onclick: () => { save(pick); s.close(); toast(d == null ? `Other run days at ${pick}` : `${DAYS[d]}s at ${pick}`); } }, 'Save'),
+      d != null ? h('button', { class: 'btn secondary', type: 'button', onclick: () => { save('none'); s.close(); toast(`No reminder on ${DAYS[d]}s`); } }, 'No reminder') : null)));
+}
 
 /** Hour and minute wheels. onchange('HH:MM'). */
 function timeWheels(hhmm, onchange) {
@@ -85,11 +106,11 @@ export function reminderSettingsSheet() {
           update(x => { x.prefs = { ...(x.prefs || {}), remind: { ...remindPrefs(x), mode: v, time: remindPrefs(x).time || time } }; });
           draw();
         }, 'reminder kind'),
-        p.mode === 'time' ? section('Every run day at', list(h('div', { class: 'row stack' }, timeWheels(time, v => {
-          update(x => { x.prefs = { ...(x.prefs || {}), remind: { ...remindPrefs(x), time: v } }; });
-        })))) : null,
+        p.mode === 'time' ? section('Your run days', list(
+          ...runWeekdays(get()).map(d => row({ title: DAYS[d], val: dayVal(p, d), onclick: () => dayTimeSheet(d, draw) })),
+          row({ title: 'Any other run day', meta: 'If the plan moves a run to another day', val: time, onclick: () => dayTimeSheet(null, draw) }))) : null,
         h('p', { class: 'small muted', style: { margin: '12px 4px 0' } },
-          p.mode === 'time' ? 'You get a notification at this time on each run day. To change one day, tap the bell on Today.'
+          p.mode === 'time' ? 'Each run day has its own time. To change just one date, tap the bell on Today.'
           : p.mode === 'pick' ? 'No set time. On Today, tap the bell on your run and choose when to be reminded.'
           : 'No run reminders.',
           p.mode !== 'off' ? ` A time less than ${SOON_MIN} minutes away gets no reminder. Done or skipped runs don't either.` : ''));
