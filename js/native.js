@@ -2,7 +2,8 @@
 // helper here does nothing, so the website keeps working exactly as before.
 //
 // Security: the iPhone app only answers a fixed list of commands, only from the
-// app's own bundled page (never from a website), and never writes to Apple Health.
+// app's own bundled page (never from a website). The only things it writes to Apple Health
+// are strength sessions and each run's effort score (see syncEfforts).
 
 import { hrZones, paces, predictTime } from './science.js';
 import { allSessions, GOALS } from './plan.js';
@@ -188,4 +189,27 @@ function kindOf(s) {
   if (s.type === 'tt' || s.type === 'race') return 'test';
   if (['fartlek', 'interval', 'threshold', 'reps', 'long_rp'].includes(s.type)) return 'quality';
   return 'easy';
+}
+
+// ---------- Effort in the Fitness app ----------
+// Each Apple Health run you rate (how hard it felt, 1–10) gets that number in its
+// Effort box in Fitness. Sent a few seconds after the rating settles, one run at a
+// time; a run is sent again only when its rating changes. Off with prefs.healthEffort.
+let effortTimer = null, effortBusy = false;
+export function syncEfforts(getState, markSent) {
+  if (!native) return;
+  clearTimeout(effortTimer);
+  effortTimer = setTimeout(async () => {
+    const st = getState();
+    if (effortBusy || st.prefs?.healthEffort === false) return;
+    const due = st.runs.filter(r => r.hkId && r.rpe >= 1 && r.rpe <= 10 && r.rpeSent !== r.rpe).slice(-20);
+    if (!due.length) return;
+    effortBusy = true;
+    try {
+      for (const r of due) {
+        try { await call('health.effort', { uuid: r.hkId, score: r.rpe }); markSent(r.id, r.rpe); }
+        catch { break; }   // not allowed or Health unavailable: try again next time
+      }
+    } finally { effortBusy = false; }
+  }, 4000);
 }

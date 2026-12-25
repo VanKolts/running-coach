@@ -1,8 +1,9 @@
 // Reads runs and daily health values from Apple Health, and saves strength sessions
 // done with the app's strength player, so they show in the Fitness app.
 //
-// The only thing it writes is those strength workouts (time and, if your weight is
-// known, an estimate of active energy). It never changes or deletes anything else,
+// The only things it writes are those strength workouts (time and, if your weight is
+// known, an estimate of active energy) and each run's effort score (1–10, from how hard
+// you said it felt), which Fitness shows in the run's Effort box. It never changes or deletes anything else,
 // and it asks for write access only the first time one is saved. What it reads goes
 // only to the app's own data on this phone.
 
@@ -144,6 +145,39 @@ final class HealthSync {
             out.append(d)
         }
         return out
+    }
+
+    // MARK: Effort in Fitness
+
+    /// Puts the 1–10 "how hard did it feel" from Run Coach into the Effort box of that
+    /// run in the Fitness app. A score Run Coach gave before is replaced, never added to;
+    /// nothing else about the run is touched. Returns "saved", "same" or "missing".
+    func setEffort(workoutID: String, score: Int) async throws -> String {
+        guard HKHealthStore.isHealthDataAvailable() else { throw BridgeError("Apple Health isn't available on this device") }
+        guard (1...10).contains(score), let id = UUID(uuidString: workoutID) else { throw BridgeError("That effort doesn't add up") }
+        let type = HKQuantityType(.workoutEffortScore)
+        try await store.requestAuthorization(toShare: [type], read: readTypes)
+        guard store.authorizationStatus(for: type) == .sharingAuthorized else {
+            throw BridgeError("Run Coach isn't allowed to save effort. Turn it on in Settings → Health → Data Access → Run Coach.")
+        }
+        guard let w = try await HKSampleQueryDescriptor(predicates: [.workout(HKQuery.predicateForObject(with: id))],
+                                                        sortDescriptors: [], limit: 1).result(for: store).first else { return "missing" }
+        // Run Coach's own earlier score for this run, if any.
+        let mine = NSCompoundPredicate(andPredicateWithSubpredicates: [
+            HKQuery.predicateForWorkoutEffortSamplesRelated(workout: w, activity: nil),
+            HKQuery.predicateForObjects(from: HKSource.default())])
+        let old = (try? await HKSampleQueryDescriptor(predicates: [.quantitySample(type: type, predicate: mine)],
+                                                      sortDescriptors: [], limit: nil).result(for: store)) ?? []
+        if old.count == 1, Int(old[0].quantity.doubleValue(for: .appleEffortScore()).rounded()) == score { return "same" }
+        for o in old {
+            _ = try? await store.unrelateWorkoutEffortSample(o, from: w, activity: nil)
+            try? await store.delete(o)
+        }
+        let sample = HKQuantitySample(type: type, quantity: HKQuantity(unit: .appleEffortScore(), doubleValue: Double(score)),
+                                      start: w.startDate, end: w.endDate)
+        try await store.save(sample)
+        try await store.relateWorkoutEffortSample(sample, with: w, activity: nil)
+        return "saved"
     }
 
     // MARK: Strength sessions

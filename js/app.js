@@ -3,7 +3,7 @@
 import { get, update, onChange } from './store.js';
 import { h, icon, enter, closeAllSheets, burst } from './ui.js';
 import { applyTheme } from './theme.js';
-import { native, call, syncWatch, sendSnapshot } from './native.js';
+import { native, call, syncWatch, sendSnapshot, syncEfforts } from './native.js';
 import { syncHealth, maybePB } from './views/common.js';
 import { installErrorLog } from './labcore.js';
 import { refreshFitness } from './fitness.js';
@@ -151,7 +151,8 @@ render({ animate: true });
 // iPhone app: read new runs when the app opens or comes back to the front, keep the
 // coming week on the Watch, and give the widget and Watch app a fresh summary.
 if (native) {
-  onChange(st => { syncWatch(st); sendSnapshot(st); });
+  const effortSent = (id, n) => update(x => { const r = x.runs.find(q => q.id === id); if (r) r.rpeSent = n; });
+  onChange(st => { syncWatch(st); sendSnapshot(st); syncEfforts(get, effortSent); });
   syncWatch(get()); sendSnapshot(get());
   const stale = () => { const t = get().sync?.health; return !t || Date.now() - Date.parse(t) > 60 * 1000; };
   if (get().sync?.health && stale()) syncHealth({ quiet: true });

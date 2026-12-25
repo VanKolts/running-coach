@@ -113,9 +113,15 @@ export function render(root) {
           update(x => { x.prefs = { ...(x.prefs || {}), healthWrite: on }; });
           toast(on ? 'Strength sessions will be saved to Apple Health' : 'Strength sessions stay in Run Coach only');
         } })),
+      h('div', { class: 'row' }, tile('gauge', 'green'), h('div', { class: 'main' }, h('div', { class: 'title' }, 'Send effort to Fitness'), h('div', { class: 'meta' }, 'How hard each run felt goes in its Effort box in the Fitness app')),
+        h('input', { type: 'checkbox', role: 'switch', 'aria-label': 'Send run effort to the Fitness app', checked: st.prefs?.healthEffort !== false, onchange: e => {
+          const on = e.target.checked;
+          update(x => { x.prefs = { ...(x.prefs || {}), healthEffort: on }; });
+          toast(on ? 'Run efforts will show in Fitness' : 'Run efforts stay in Run Coach only');
+        } })),
       row({ left: tile('progress', 'blue'), title: 'Workout data check', meta: 'Lab: what Health holds for your last runs, by app', onclick: () => dataCheckSheet() }),
       row({ left: tile('bell', 'red'), title: 'Notifications', meta: 'When a Watch run is ticked off', onclick: async () => { const ok = await call('notify.authorize').catch(() => false); update(x => { x.ui = { ...(x.ui || {}), notifyAsked: true }; }); toast(ok ? 'Notifications are on' : 'Turn them on in the iPhone Settings app → Notifications → Run Coach'); } })),
-      h('div', { class: 'foot' }, 'Runs you start from the Watch are recorded by the Workout app, so they are in Fitness already, and strength days have a Start button there too. Run Coach only writes strength sessions; change access in the Settings app → Health → Data Access & Devices.')));
+      h('div', { class: 'foot' }, 'Runs you start from the Watch are recorded by the Workout app, so they are in Fitness already, and strength days have a Start button there too. Run Coach only writes strength sessions and run efforts; change access in the Settings app → Health → Data Access & Devices.')));
   }
 
   const toneName = (TONES.find(t => t[0] === (st.prefs?.tone || 'calm')) || TONES[0])[1];

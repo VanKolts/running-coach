@@ -125,7 +125,7 @@
 				INFOPLIST_KEY_CFBundleDisplayName = "Run Coach";
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_NSHealthShareUsageDescription = "Run Coach reads your runs, heart rate, routes and daily health values to fill in your training log. It never changes anything in Health.";
-				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Run Coach saves strength sessions you do with its strength player as workouts, so they show in the Fitness app. It never changes anything else.";
+				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Run Coach saves strength sessions you do with its strength player as workouts, and how hard each run felt as its effort, so they show in the Fitness app. It never changes anything else.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
@@ -154,7 +154,7 @@
 				INFOPLIST_KEY_CFBundleDisplayName = "Run Coach";
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_NSHealthShareUsageDescription = "Run Coach reads your runs, heart rate, routes and daily health values to fill in your training log. It never changes anything in Health.";
-				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Run Coach saves strength sessions you do with its strength player as workouts, so they show in the Fitness app. It never changes anything else.";
+				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Run Coach saves strength sessions you do with its strength player as workouts, and how hard each run felt as its effort, so they show in the Fitness app. It never changes anything else.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
