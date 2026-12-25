@@ -1,5 +1,5 @@
 import { get, update, reset } from '../store.js';
-import { h, row, section, list, seg, inputRow, toast, confirmSheet, emptyState, tile, sheet } from '../ui.js';
+import { h, row, section, list, seg, inputRow, toast, confirmSheet, emptyState, tile, sheet, icon } from '../ui.js';
 import { shoesSection } from './progress.js';
 import { hrZones, vdotFromRace, paces, estimateMaxHR } from '../science.js';
 import { listModels, pickModel } from '../ai.js';
@@ -10,7 +10,8 @@ import { native, call, syncWatch } from '../native.js';
 import { refreshProfile } from '../fromhealth.js';
 import { syncHealth } from './common.js';
 import { startOnboarding } from './onboarding.js';
-import { ymd, fmtDate, fmtTime, fmtPace, parseTime } from '../util.js';
+import { ymd, fmtDate, fmtTime, fmtPace, parseTime, daysBetween } from '../util.js';
+import { GOALS } from '../plan.js';
 import { FEATURES, isOn, setOn } from '../features.js';
 import { energySheet } from './safety.js';
 import { ankiText } from '../deck.js';
@@ -20,32 +21,75 @@ import { native as nat, shareFile } from '../native.js';
 
 let models = null;
 
+const DAYS3 = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const DAYS_FULL = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const LEVELS = [['new', 'New to running'], ['returning', 'Coming back'], ['regular', 'Running regularly']];
+const num = v => { const n = parseFloat(v); return isFinite(n) && n > 0 ? n : null; };
+const where = native ? 'iPhone' : 'device';
+// Run days in week order, Monday first.
+const weekOrder = ds => [...ds].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7));
+
+// In the app, age, weight and heart rates follow Apple Health. Typing a value makes it
+// yours (Health stops updating it); clearing the box hands it back to Health.
+const fromHealth = (st, k) => native && st.sync?.health && !st.profile.manual?.[k];
+const setHk = (k, extra) => e => { const v = num(e.target.value); update(x => { x.profile[k] = v; x.profile.manual = { ...(x.profile.manual || {}), [k]: v != null }; extra?.(x); if (v == null) refreshProfile(x, x.health || {}); }); };
+const hint = (st, k, web) => fromHealth(st, k) ? 'From Apple Health, kept up to date' : native && st.profile.manual?.[k] ? 'Set by you. Clear it to use Apple Health again.' : web;
+const setP = (k, parse = v => v) => e => { const v = parse(e.target.value); update(x => { x.profile = x.profile || {}; x.profile[k] = v; }); };
+
+function backupDue(st) {
+  if (!st.runs.length) return false;
+  const last = st.profile?.lastBackup;
+  return !last || daysBetween(last, ymd()) > (native ? 30 : 14);
+}
+
 export function render(root) {
   const st = get();
   const p = st.profile || {};
   root.append(h('div', { class: 'nav' }, h('div', {}, h('a', { class: 'btn plain back-link', href: '#today', onclick: e => { if (history.length > 1) { e.preventDefault(); history.back(); } } }, '‹ Back'), h('h1', {}, 'You'))));
   if (!st.profile) {
     root.append(emptyState({ title: 'Nothing to set yet', text: 'Settings fill in once you have answered the plan questions.', actions: [['Set up your profile', () => startOnboarding()], ['Load a backup', () => importSheet()]] }));
+    root.append(appearance(), section('About', h('p', { class: 'foot' }, 'Not medical advice. Stop and see a doctor for chest pain, fainting or pain that changes how you run.')));
+    return;
   }
-  // The things people come here for, first.
-  if (st.profile) {
-    const shoes = st.shoes.filter(x => !x.retired);
-    root.append(section('', list(
-      row({ left: tile('map', 'green'), title: 'Routes', meta: st.routes?.length ? st.routes.map(x => x.name).join(', ') : 'Save one from a run\u2019s summary', onclick: () => routesSheet() }),
-      row({ left: tile('shoe', 'teal'), title: 'Shoes', meta: shoes.length ? shoes.map(x => x.name).join(', ') : 'Track the kilometres on each pair', onclick: () => sheet('Shoes', () => { const el = h('div'); shoesSection(el, get()); return el; }) }),
-      row({ left: tile('star', 'orange'), title: 'New features', meta: `${FEATURES.filter(f => isOn(f[0], st)).length} of ${FEATURES.length} on · try them, switch off any you don\u2019t want`, onclick: featuresSheet }),
-      isOn('energy', st) ? row({ left: tile('heart', 'pink'), title: 'Energy check', meta: (st.energy || []).length ? `Last done ${fmtDate(st.energy[st.energy.length - 1].date, { year: true })}` : 'Five private questions, once a month', onclick: energySheet }) : null,
-      isOn('fuel', st) ? row({ left: tile('cloud', 'teal'), title: 'Fuel and kit', meta: 'Long-run fuel plan, sweat rate, gut log', onclick: fuelSheet }) : null,
-      isOn('crash', st) && errors().length ? row({ left: tile('x', 'gray'), title: 'Error log', meta: `${errors().length} caught, kept on this phone`, onclick: errorSheet }) : null,
-      row({ left: tile('import', 'gray'), title: native ? 'Save a backup' : 'Export backup', meta: st.profile?.lastBackup ? `Last saved ${fmtDate(st.profile.lastBackup, { year: true })}` : 'Your data lives only on this ' + (native ? 'iPhone' : 'device'), onclick: downloadBackup }))));
-  }
+
+  // 1. A backup, only while one is due.
+  if (backupDue(st)) root.append(h('div', { class: 'card ask-card you-backup' },
+    h('div', { class: 'ask-top' }, tile('import', 'orange'), h('div', {}, h('b', {}, 'Back up your data'),
+      h('p', {}, `${p.lastBackup ? `Last saved ${fmtDate(p.lastBackup, { year: true })}.` : 'Never saved.'} Everything lives only on this ${where}: a backup keeps it if the ${where} is lost.`))),
+    h('button', { class: 'btn block', type: 'button', onclick: downloadBackup }, 'Save a backup')));
+
+  // 2. Who you are: the goal, then the facts the plan is built on.
+  const g = st.goal, G = g && GOALS[g.type];
+  const left = g?.date && g.date >= ymd() ? daysBetween(ymd(), g.date) : null;
+  const facts = [LEVELS.find(l => l[0] === p.level)?.[1], st.plan ? `${st.plan.input.runDays.length} runs a week` : null, st.plan?.input.strength ? `Strength ${st.plan.input.strengthDays?.length === 1 ? 'once' : st.plan.input.strengthDays?.length === 2 ? 'twice' : (st.plan.input.strengthDays?.length || 0) + ' times'}` : null].filter(Boolean);
+  root.append(h('button', { class: 'card you-goal', type: 'button', onclick: aboutSheet, 'aria-label': `${G?.label || 'Your goal'}. Edit about you.` },
+    h('div', { class: 'yg-top' }, h('span', { class: 'yg-badge', 'aria-hidden': 'true' }, icon('run')),
+      h('span', { class: 'yg-text' }, h('b', {}, G?.label || 'No goal yet'), h('span', {}, g?.date ? `${fmtDate(g.date, { day: true })}${left != null ? ` · ${left} day${left === 1 ? '' : 's'} to go` : ''}` : st.plan ? `Plan of ${st.plan.weeks.length} weeks` : 'Make a plan to set one')),
+      icon('chev', 'chev')),
+    facts.length ? h('div', { class: 'yg-facts' }, ...facts.map(f => h('span', {}, f))) : null));
+
+  // 3. Everything else: one row each, its value on the right, its form in a sheet.
+  const z = hrZones(p);
+  const q = p.vdot ? paces(p.vdot) : null;
+  const shoes = st.shoes.filter(x => !x.retired);
+  const inp = st.plan?.input;
+  root.append(section('Training', list(
+    row({ left: tile('heart', 'red'), title: 'Heart rate', meta: p.restHR || p.maxHR ? [p.restHR ? `Resting ${p.restHR}` : null, p.maxHR ? `max ${p.maxHR}` : null].filter(Boolean).join(' · ') : 'Add resting and maximum', val: z ? `Z2 ${z[1].lo}–${z[1].hi}` : 'Not set', onclick: hrSheet }),
+    row({ left: tile('gauge', 'blue'), title: 'Paces', meta: p.vdot ? `Fitness ${Math.round(p.vdot)}, ${p.vdotFrom ? 'from a time you entered' : 'from your runs'}` : 'From a recent all-out time', val: q ? `Easy ${fmtPace(q.E[1], false)}–${fmtPace(q.E[0], false)}` : 'Not set', onclick: pacesSheet }),
+    row({ left: tile('plan', 'navy'), title: 'Plan', meta: inp ? `Long run on ${DAYS_FULL[inp.longDay ?? 0]}` : 'Goal, date, days and strength', val: inp ? weekOrder(inp.runDays).map(d => DAYS3[d]).join(' ') : 'None', onclick: planSheet }),
+    row({ left: tile('bolt', 'indigo'), title: 'Strength', meta: p.softGround === false ? 'Hops left out' : 'Hops on grass or carpet', val: p.equipment === 'none' ? 'No equipment' : 'Dumbbells', onclick: strengthSheet }))));
+
+  root.append(section('Running kit', list(
+    row({ left: tile('shoe', 'teal'), title: 'Shoes', meta: shoes.length ? shoes.map(x => x.name).join(', ') : 'Track the kilometres on each pair', val: shoes.length ? `${shoes.length} pair${shoes.length === 1 ? '' : 's'}` : '', onclick: () => sheet('Shoes', () => { const el = h('div'); shoesSection(el, get()); return el; }) }),
+    row({ left: tile('map', 'green'), title: 'Routes', meta: st.routes?.length ? st.routes.map(x => x.name).join(', ') : 'Save one from a run\u2019s summary', val: st.routes?.length ? `${st.routes.length} saved` : '', onclick: routesSheet }),
+    isOn('fuel', st) ? row({ left: tile('cloud', 'teal'), title: 'Fuel and kit', meta: 'Long-run fuel plan, sweat rate, gut log', onclick: fuelSheet }) : null)));
 
   // iPhone app: Apple Health and the Watch.
   if (native) {
     const sy = st.sync || {};
     root.append(section('Apple Health and Watch', list(
-      row({ left: tile('heart', 'red'), title: 'Read from Apple Health', meta: sy.health ? `Last read ${fmtDate(sy.health.slice(0, 10), { day: true })} at ${new Date(sy.health).toTimeString().slice(0, 5)}` : 'Not read yet', onclick: () => syncHealth() }),
-      h('div', { class: 'row' }, h('div', { class: 'main' }, h('div', { class: 'title' }, 'Send coming runs to the Watch'), h('div', { class: 'meta' }, 'The next 7 days appear in the Workout app with pace and heart-rate alerts.')),
+      row({ left: tile('heart', 'red'), title: 'Read Apple Health now', meta: 'Runs, heart rate and sleep', val: sy.health ? `${fmtDate(sy.health.slice(0, 10))} ${new Date(sy.health).toTimeString().slice(0, 5)}` : 'Not yet', onclick: () => syncHealth() }),
+      h('div', { class: 'row' }, tile('run', 'green'), h('div', { class: 'main' }, h('div', { class: 'title' }, 'Send runs to the Watch'), h('div', { class: 'meta' }, 'The next 7 days in the Workout app, with pace and heart-rate alerts')),
         h('input', { type: 'checkbox', role: 'switch', 'aria-label': 'Send coming runs to the Watch', checked: sy.watch !== false, onchange: e => {
           const on = e.target.checked;
           update(x => { x.sync = { ...(x.sync || {}), watch: on }; });
@@ -55,103 +99,157 @@ export function render(root) {
       h('div', { class: 'foot' }, 'Read-only. Change access in the Settings app → Health → Data Access & Devices.')));
   }
 
-  const set = (k, parse = v => v) => e => { const v = parse(e.target.value); update(x => { x.profile = x.profile || {}; x.profile[k] = v; }); };
-  const num = v => { const n = parseFloat(v); return isFinite(n) && n > 0 ? n : null; };
-  // In the app, age, weight and heart rates follow Apple Health. Typing a value makes it
-  // yours (Health stops updating it); clearing the box hands it back to Health.
-  const fromHealth = k => native && st.sync?.health && !p.manual?.[k];
-  const setHk = (k, extra) => e => { const v = num(e.target.value); update(x => { x.profile[k] = v; x.profile.manual = { ...(x.profile.manual || {}), [k]: v != null }; extra?.(x); if (v == null) refreshProfile(x, x.health || {}); }); };
-  const hint = (k, web) => fromHealth(k) ? 'From Apple Health, kept up to date' : native && p.manual?.[k] ? 'Set by you. Clear it to use Apple Health again.' : web;
+  const toneName = (TONES.find(t => t[0] === (st.prefs?.tone || 'calm')) || TONES[0])[1];
+  root.append(section('Coach', list(
+    row({ left: tile('coach', 'indigo'), title: 'AI coach', meta: st.ai.key ? `Google Gemini${st.ai.model ? ' · ' + st.ai.model.replace(/^models\//, '') : ''}` : 'Free, about 2 minutes', val: st.ai.key ? 'Connected' : 'Not connected', cls: st.ai.key ? 'val-good' : 'val-warn', onclick: coachSheet }),
+    isOn('tone', st) ? row({ left: tile('coach', 'indigo'), title: 'Coach tone', val: toneName, onclick: toneSheet }) : null,
+    // What to wear: the only outside request besides the AI coach.
+    h('div', { class: 'row' }, tile('cloud', 'blue'), h('div', { class: 'main' }, h('div', { class: 'title' }, 'Weather'), h('div', { class: 'meta' }, 'What to wear on Today. Asks Open-Meteo for central London only: no location or account is sent.')),
+      h('input', { type: 'checkbox', role: 'switch', 'aria-label': 'Weather on Today', checked: st.prefs?.weather !== false, onchange: e => { const on = e.target.checked; update(x => { x.prefs = { ...(x.prefs || {}), weather: on }; }); if (!on) { localStorage.removeItem('rc-wx'); localStorage.removeItem('rc-aq'); } } })))));
 
-  if (st.profile) {
-    root.append(section('You', list(
-      inputRow('Age', h('input', { type: 'number', value: p.age || '', onchange: setHk('age') }), native ? hint('age') : null),
-      inputRow('Weight', h('input', { type: 'number', step: '0.1', value: p.weight || '', placeholder: 'kg', onchange: setHk('weight') }), native ? hint('weight') : null),
-      inputRow('Level', h('select', { onchange: set('level') }, ...[['new', 'New to running'], ['returning', 'Coming back'], ['regular', 'Running regularly']].map(([v, t]) => h('option', { value: v, selected: p.level === v }, t))))),
-      section('About me (the coach reads this)', h('div', { class: 'list' }, h('div', { class: 'row stack' }, h('textarea', { rows: 4, 'aria-label': 'about me', placeholder: 'e.g. walk 9 km a day, run alone, cold air makes my chest tight, adjustable dumbbells, no injuries', onchange: set('notes') }, p.notes || '')))),
-    ));
+  root.append(section('App', list(
+    row({ left: tile('star', 'orange'), title: 'New features', meta: 'Switch off any you don\u2019t want', val: `${FEATURES.filter(f => isOn(f[0], st)).length} of ${FEATURES.length} on`, onclick: featuresSheet }),
+    isOn('energy', st) ? row({ left: tile('heart', 'pink'), title: 'Energy check', meta: 'Five private questions, once a month', val: (st.energy || []).length ? `Last ${fmtDate(st.energy[st.energy.length - 1].date)}` : '', onclick: energySheet }) : null)),
+    appearance());
 
-    // Heart rate
-    const z = hrZones(p);
-    const zl = h('div', { class: 'foot' }, z ? 'Zones: ' + z.map((x, i) => `Z${i + 1} ${i === 0 && x.lo === 0 ? '<' + (x.hi + 1) : `${x.lo}–${x.hi}`}`).join(' · ') : 'Add resting and max heart rate to get zones.');
-    root.append(section('Heart rate', list(
-      inputRow('Resting', h('input', { type: 'number', value: p.restHR || '', placeholder: 'bpm', onchange: setHk('restHR') }), hint('restHR', 'Health → Heart → Resting Heart Rate')),
-      inputRow('Maximum', h('input', { type: 'number', value: p.maxHR || '', placeholder: 'bpm', onchange: setHk('maxHR', x => { x.profile.maxEstimated = false; }) }), p.maxEstimated ? `Estimated from age (${estimateMaxHR(p.age || 30)}). Replace with your real peak.` : fromHealth('maxHR') ? 'Highest in a run this year, from Apple Health' : hint('maxHR', 'Highest seen in a hard effort')),
-      h('div', { class: 'row' }, h('div', { class: 'main' }, h('div', { class: 'title' }, 'Zones from')), seg([['hrr', 'Heart-rate reserve'], ['manual', 'By hand']], p.zonesMode || 'hrr', v => update(x => { x.profile.zonesMode = v; if (v === 'manual' && !x.profile.manualZones && z) x.profile.manualZones = z.slice(1).map(q => q.lo); }), 'zone method')),
-      p.zonesMode === 'manual' ? h('div', { class: 'row' }, h('div', { class: 'main' }, h('div', { class: 'title' }, 'Zone 2–5 start at'), h('div', { class: 'meta' }, 'Four numbers, low to high')),
-        ...[0, 1, 2, 3].map(i => h('input', { type: 'number', 'aria-label': `zone ${i + 2} starts at`, style: { width: '62px' }, value: p.manualZones?.[i] || '', onchange: e => update(x => { const m = [...(x.profile.manualZones || [0, 0, 0, 0])]; m[i] = +e.target.value; x.profile.manualZones = m; }) }))) : null),
-      zl, h('div', { class: 'foot' }, h('a', { class: 'foot-link', href: '#progress/health' }, 'Check your zones against your runs'))));
+  // Your data, with deleting everything last.
+  root.append(section('Your data', list(
+    row({ left: tile('import', 'gray'), title: native ? 'Save a backup' : 'Export backup', meta: p.lastBackup ? `Last saved ${fmtDate(p.lastBackup, { year: true })}` : 'Never saved', onclick: downloadBackup }),
+    row({ left: tile('import', 'gray'), title: native ? 'Load a backup or add files' : 'Import runs or a backup', onclick: importSheet }),
+    isOn('crash', st) && errors().length ? row({ left: tile('x', 'gray'), title: 'Error log', meta: `${errors().length} caught, kept on this ${where}. Nothing is sent anywhere.`, onclick: errorSheet }) : null,
+    row({ left: tile('x', 'red'), title: native ? 'Delete everything in this app' : 'Delete everything on this device', cls: 'danger-row', onclick: deleteSheet })),
+    h('div', { class: 'foot' }, `${st.runs.length} runs and ${st.metrics.length} health readings, stored only on this ${where}. Not medical advice: stop and see a doctor for chest pain, fainting or pain that changes how you run.`)));
+}
 
-    // Paces
-    let pd = '5000', pt = '';
-    root.append(section('Paces', list(
-      row({ title: 'Current fitness (VDOT)', meta: p.vdotFrom ? `From ${p.vdotFrom}` : p.vdot ? 'From your runs. A recent all-out time below updates it.' : 'Not set: enter a recent all-out time below', val: p.vdot ? p.vdot.toFixed(1) : '–' }),
-      p.vdot ? row({ title: 'Easy / threshold / interval', val: (() => { const q = paces(p.vdot); return `${fmtPace(q.E[1], false)}–${fmtPace(q.E[0], false)} / ${fmtPace(q.T, false)} / ${fmtPace(q.I, false)}`; })() }) : null,
-      h('div', { class: 'row' }, h('div', { class: 'main' }, h('div', { class: 'title' }, 'Set from a time')),
-        h('select', { 'aria-label': 'distance', onchange: e => { pd = e.target.value; } }, ...[['1609', 'Mile'], ['3000', '3K'], ['5000', '5K'], ['10000', '10K'], ['21097.5', 'Half'], ['42195', 'Marathon']].map(([v, t]) => h('option', { value: v, selected: v === pd }, t))),
-        h('input', { type: 'text', placeholder: '24:50', 'aria-label': 'time', style: { width: '84px' }, oninput: e => { pt = e.target.value; } }),
-        h('button', { class: 'btn small', type: 'button', onclick: () => {
+// Appearance stays one tap: kept on this device only, outside the data and backups.
+function appearance() {
+  const theme = localStorage.getItem('rc-theme') || 'system';
+  return section('Appearance', seg([['system', 'Auto'], ['light', 'Light'], ['dark', 'Dark']], theme, v => {
+    if (v === 'system') localStorage.removeItem('rc-theme'); else localStorage.setItem('rc-theme', v);
+    applyTheme();
+  }, 'appearance'));
+}
+
+function aboutSheet() {
+  sheet('About you', s => {
+    const st = get(), p = st.profile;
+    return h('div', {},
+      h('p', { class: 'small muted' }, 'The plan and the coach use these.'),
+      list(
+        inputRow('Age', h('input', { type: 'number', value: p.age || '', onchange: setHk('age') }), native ? hint(st, 'age') : 'For heart-rate estimates'),
+        inputRow('Weight', h('input', { type: 'number', step: '0.1', value: p.weight || '', placeholder: 'kg', onchange: setHk('weight') }), native ? hint(st, 'weight') : 'For strength starting weights'),
+        inputRow('Level', h('select', { onchange: setP('level') }, ...LEVELS.map(([v, t]) => h('option', { value: v, selected: p.level === v }, t))))),
+      section('About me (the coach reads this)', h('div', { class: 'list' }, h('div', { class: 'row stack' }, h('textarea', { rows: 4, 'aria-label': 'About me', placeholder: 'e.g. walk 9 km a day, run alone, cold air makes my chest tight, adjustable dumbbells, no injuries', onchange: setP('notes') }, p.notes || '')))),
+      h('div', { class: 'btn-row' }, h('button', { class: 'btn secondary block', type: 'button', onclick: () => { s.close(); startOnboarding({ planOnly: true }); } }, st.plan ? 'Change goal or make a new plan' : 'Make a plan')));
+  });
+}
+
+function hrSheet() {
+  sheet('Heart rate', s => {
+    const st = get(), p = st.profile, z = hrZones(p);
+    const redo = fn => e => { fn(e); s.refresh(); };
+    return h('div', {},
+      h('p', { class: 'small muted' }, p.zonesMode === 'manual' ? 'Zones set by hand.' : 'Zones from heart-rate reserve: your resting and maximum heart rate.'),
+      list(
+        inputRow('Resting', h('input', { type: 'number', value: p.restHR || '', placeholder: 'bpm', onchange: redo(setHk('restHR')) }), hint(st, 'restHR', 'Health → Heart → Resting Heart Rate')),
+        inputRow('Maximum', h('input', { type: 'number', value: p.maxHR || '', placeholder: 'bpm', onchange: redo(setHk('maxHR', x => { x.profile.maxEstimated = false; })) }), p.maxEstimated ? `Estimated from age (${estimateMaxHR(p.age || 30)}). Replace with your real peak.` : fromHealth(st, 'maxHR') ? 'Highest in a run this year, from Apple Health' : hint(st, 'maxHR', 'Highest seen in a hard effort'))),
+      section('Zones from', seg([['hrr', 'Heart-rate reserve'], ['manual', 'By hand']], p.zonesMode || 'hrr', v => { update(x => { x.profile.zonesMode = v; if (v === 'manual' && !x.profile.manualZones && z) x.profile.manualZones = z.slice(1).map(q => q.lo); }); s.refresh(); }, 'zone method')),
+      p.zonesMode === 'manual' ? list(h('div', { class: 'row' }, h('div', { class: 'main' }, h('div', { class: 'title' }, 'Zone 2–5 start at'), h('div', { class: 'meta' }, 'Four numbers, low to high')),
+        ...[0, 1, 2, 3].map(i => h('input', { type: 'number', 'aria-label': `Zone ${i + 2} starts at`, style: { width: '62px' }, value: p.manualZones?.[i] || '', onchange: e => { update(x => { const m = [...(x.profile.manualZones || [0, 0, 0, 0])]; m[i] = +e.target.value; x.profile.manualZones = m; }); s.refresh(); } })))) : null,
+      z ? section('Your zones', list(...z.map((x, i) => row({ title: `Zone ${i + 1}${i === 1 ? ' (easy)' : ''}`, val: i === 0 && x.lo === 0 ? `under ${x.hi + 1}` : `${x.lo}–${x.hi}` })))) : h('p', { class: 'muted' }, 'Add resting and maximum heart rate to get zones.'),
+      h('div', { class: 'btn-row' }, h('button', { class: 'btn secondary block', type: 'button', onclick: () => { s.close(); location.hash = '#progress/health'; } }, 'Check zones against my runs')));
+  });
+}
+
+function pacesSheet() {
+  let pd = '5000', pt = '';
+  sheet('Paces', s => {
+    const p = get().profile, q = p.vdot ? paces(p.vdot) : null;
+    return h('div', {},
+      h('p', { class: 'small muted' }, p.vdotFrom ? `From ${p.vdotFrom}.` : p.vdot ? 'From your runs. A recent all-out time updates them.' : 'Not set yet: enter a recent all-out time.'),
+      q ? list(
+        row({ title: 'Fitness (VDOT)', val: p.vdot.toFixed(1) }),
+        row({ title: 'Easy', meta: 'per km', val: `${fmtPace(q.E[1], false)}–${fmtPace(q.E[0], false)}` }),
+        row({ title: 'Threshold', meta: 'per km', val: fmtPace(q.T, false) }),
+        row({ title: 'Interval', meta: 'per km', val: fmtPace(q.I, false) })) : null,
+      section('Set from a race or time trial', list(h('div', { class: 'row' }, h('div', { class: 'main' }, h('div', { class: 'title' }, 'Distance and time')),
+        h('select', { 'aria-label': 'Distance', onchange: e => { pd = e.target.value; } }, ...[['1609', 'Mile'], ['3000', '3K'], ['5000', '5K'], ['10000', '10K'], ['21097.5', 'Half'], ['42195', 'Marathon']].map(([v, t]) => h('option', { value: v, selected: v === pd }, t))),
+        h('input', { type: 'text', inputmode: 'numeric', placeholder: '24:50', 'aria-label': 'Time', style: { width: '84px' }, value: pt, oninput: e => { pt = e.target.value; } }))),
+        h('div', { class: 'btn-row' }, h('button', { class: 'btn block', type: 'button', onclick: () => {
           const t = parseTime(pt);
           if (!t) { toast('Enter a time like 24:50'); return; }
           const v = vdotFromRace(+pd, t);
           update(x => { x.profile.vdot = v; x.profile.vdotDate = ymd(); x.profile.vdotFrom = `${fmtTime(t)} entered on ${fmtDate(ymd(), { year: true })}`; });
-          toast(`VDOT ${v.toFixed(1)}`);
-        } }, 'Set')))));
+          pt = ''; s.refresh(); toast(`Paces updated: fitness ${v.toFixed(1)}`);
+        } }, 'Update my paces'))));
+  });
+}
 
-    // Strength
-    root.append(section('Strength', list(
-      inputRow('Equipment', h('select', { onchange: set('equipment') }, h('option', { value: 'none', selected: p.equipment === 'none' }, 'None'), h('option', { value: 'dumbbells', selected: p.equipment !== 'none' }, 'Dumbbells'))),
-      inputRow('Dumbbell step', h('input', { type: 'number', step: '0.5', value: p.dumbbellStep || 2, onchange: set('dumbbellStep', num) }), 'kg'),
-      inputRow('Soft ground for hops', h('input', { type: 'checkbox', role: 'switch', checked: p.softGround !== false, onchange: e => update(x => { x.profile.softGround = e.target.checked; }) }), 'Grass or carpet. Hops are left out otherwise.'))));
+function planSheet() {
+  sheet('Plan', s => {
+    const st = get(), inp = st.plan?.input;
+    return h('div', {},
+      inp ? list(
+        row({ title: 'Runs on', val: weekOrder(inp.runDays).map(d => DAYS3[d]).join(', ') }),
+        row({ title: 'Long run', val: DAYS_FULL[inp.longDay ?? 0] }),
+        inp.strength ? row({ title: 'Strength', val: weekOrder(inp.strengthDays || []).map(d => DAYS3[d]).join(', ') || 'None' }) : null) : h('p', { class: 'muted' }, 'No plan yet.'),
+      h('p', { class: 'small muted' }, 'A new plan keeps your runs and history. To move one run, open it on Plan.'),
+      h('div', { class: 'btn-row' }, h('button', { class: 'btn block', type: 'button', onclick: () => { s.close(); startOnboarding({ planOnly: true }); } }, st.plan ? 'Make a new plan' : 'Make a plan')));
+  });
+}
 
-    root.append(section('Plan', list(
-      st.plan ? row({ title: 'Runs on', val: st.plan.input.runDays.map(d => ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d]).join(', ') }) : null,
-      row({ title: st.plan ? 'Make a new plan' : 'Make a plan', meta: 'Goal, date, days and strength', onclick: () => startOnboarding({ planOnly: true }) }))));
-  }
+function strengthSheet() {
+  sheet('Strength', s => {
+    const p = get().profile;
+    return h('div', {},
+      list(
+        inputRow('Equipment', h('select', { onchange: e => { setP('equipment')(e); s.refresh(); } }, h('option', { value: 'none', selected: p.equipment === 'none' }, 'None'), h('option', { value: 'dumbbells', selected: p.equipment !== 'none' }, 'Dumbbells'))),
+        p.equipment !== 'none' ? inputRow('Dumbbell step', h('input', { type: 'number', step: '0.5', value: p.dumbbellStep || 2, onchange: setP('dumbbellStep', num) }), 'kg between weights') : null,
+        inputRow('Soft ground for hops', h('input', { type: 'checkbox', role: 'switch', checked: p.softGround !== false, onchange: e => update(x => { x.profile.softGround = e.target.checked; }) }), 'Grass or carpet. Hops are left out otherwise.')),
+      h('p', { class: 'small muted' }, 'Starting weights and which exercises you get come from these.'));
+  });
+}
 
-  // AI
-  const key = h('input', { type: 'password', autocomplete: 'off', spellcheck: 'false', value: st.ai.key, placeholder: 'Paste your Gemini API key', 'aria-label': 'Gemini API key', style: { textAlign: 'left', width: '100%' } });
-  const status = h('div', { class: 'foot' }, st.ai.key ? `Model: ${st.ai.model || 'none picked'}` : 'Free key from aistudio.google.com/apikey. It stays on this device, is sent only to Google, and is left out of backups.');
-  const connect = async () => {
-    const k = key.value.trim();
-    if (!k) { update(x => { x.ai = { key: '', model: '' }; }); models = null; return; }
-    status.textContent = 'Checking the key…';
-    try {
-      models = await listModels(k);
-      const m = st.ai.model && models.some(x => x.id === st.ai.model) ? st.ai.model : pickModel(models);
-      update(x => { x.ai = { key: k, model: m }; });
-      toast('Coach connected');
-    } catch (e) { status.textContent = e.message; }
-  };
-  root.append(section('AI coach (Google Gemini)', h('div', { class: 'list' },
-    h('div', { class: 'row stack' }, key),
-    models?.length ? inputRow('Model', h('select', { onchange: e => update(x => { x.ai.model = e.target.value; }) }, ...models.map(m => h('option', { value: m.id, selected: m.id === st.ai.model }, m.label + (/flash/i.test(m.id) ? '' : ' (may not be free)'))))) : null),
-    h('div', { class: 'btn-row' }, h('button', { class: 'btn', type: 'button', onclick: connect }, st.ai.key ? 'Save and reload models' : 'Connect'),
-      st.ai.key ? h('button', { class: 'btn secondary', type: 'button', onclick: () => { update(x => { x.ai = { key: '', model: '' }; }); models = null; } }, 'Remove key') : null),
-    isOn('tone', st) ? h('div', { class: 'row stack' }, h('div', { class: 'title' }, 'Coach tone'), seg(TONES, st.prefs?.tone || 'calm', v => update(x => { x.prefs.tone = v; }), 'coach tone')) : null,
-    status));
+function coachSheet() {
+  sheet('AI coach', s => {
+    const st = get();
+    const key = h('input', { type: 'password', autocomplete: 'off', spellcheck: 'false', value: st.ai.key, placeholder: 'Paste your Gemini API key', 'aria-label': 'Gemini API key', style: { textAlign: 'left', width: '100%' } });
+    const status = h('p', { class: 'small muted' }, st.ai.key ? `Connected${st.ai.model ? `, model ${st.ai.model.replace(/^models\//, '')}` : ''}. The key stays on this ${where}, is sent only to Google and is left out of backups.` : `A free key from aistudio.google.com/apikey. It stays on this ${where}, is sent only to Google and is left out of backups.`);
+    const connect = async () => {
+      const k = key.value.trim();
+      if (!k) { update(x => { x.ai = { key: '', model: '' }; }); models = null; s.refresh(); return; }
+      status.textContent = 'Checking the key…';
+      try {
+        models = await listModels(k);
+        const m = st.ai.model && models.some(x => x.id === st.ai.model) ? st.ai.model : pickModel(models);
+        update(x => { x.ai = { key: k, model: m }; });
+        toast('Coach connected'); s.refresh();
+      } catch (e) { status.textContent = e.message; }
+    };
+    return h('div', {},
+      status,
+      h('div', { class: 'list' }, h('div', { class: 'row stack' }, key),
+        models?.length && st.ai.key ? inputRow('Model', h('select', { onchange: e => update(x => { x.ai.model = e.target.value; }) }, ...models.map(m => h('option', { value: m.id, selected: m.id === st.ai.model }, m.label + (/flash/i.test(m.id) ? '' : ' (may not be free)'))))) : null),
+      h('div', { class: 'btn-row' }, h('button', { class: 'btn', type: 'button', onclick: connect }, st.ai.key ? 'Save and reload models' : 'Connect'),
+        st.ai.key ? h('button', { class: 'btn secondary', type: 'button', onclick: () => { update(x => { x.ai = { key: '', model: '' }; }); models = null; s.refresh(); toast('Key removed'); } }, 'Remove key') : null));
+  });
+}
 
-  // What to wear: the only outside request besides the AI coach.
-  root.append(section('Weather', h('div', { class: 'list' }, h('div', { class: 'row' },
-    h('div', { class: 'main' }, h('div', { class: 'title' }, 'What to wear on Today'), h('div', { class: 'meta' }, 'Asks Open-Meteo for the forecast and air quality for central London. No location or account is sent.')),
-    h('input', { type: 'checkbox', role: 'switch', 'aria-label': 'What to wear on Today', checked: st.prefs?.weather !== false, onchange: e => { const on = e.target.checked; update(x => { x.prefs = { ...(x.prefs || {}), weather: on }; }); if (!on) { localStorage.removeItem('rc-wx'); localStorage.removeItem('rc-aq'); } } })))));
+function toneSheet() {
+  sheet('Coach tone', s => {
+    const cur = get().prefs?.tone || 'calm';
+    return h('div', {}, h('p', { class: 'small muted' }, 'How the coach and Today\u2019s readiness line talk to you.'),
+      list(...TONES.map(([v, label]) => row({ title: label, right: v === cur ? icon('check') : null, onclick: () => { update(x => { x.prefs = { ...(x.prefs || {}), tone: v }; }); s.refresh(); } }))));
+  });
+}
 
-  // Appearance: kept on this device only, outside the data and backups.
-  const theme = localStorage.getItem('rc-theme') || 'system';
-  root.append(section('Appearance', h('div', { class: 'list' }, h('div', { class: 'row' },
-    seg([['system', 'Auto'], ['light', 'Light'], ['dark', 'Dark']], theme, v => {
-      if (v === 'system') localStorage.removeItem('rc-theme'); else localStorage.setItem('rc-theme', v);
-      applyTheme();
-    }, 'appearance')))));
-
-  // Data
-  root.append(section('Your data', list(
-    row({ title: native ? 'Load a backup or add files' : 'Import runs or a backup', onclick: importSheet }),
-    row({ title: native ? 'Delete everything in this app' : 'Delete everything on this device', cls: 'danger-row', onclick: () => confirmSheet('Delete all data?', native ? 'This removes your plan, runs, chat and AI key from Run Coach. Nothing in Apple Health is touched, and runs come back with the next sync.' : 'This removes your plan, runs, health data, chat and AI key from this browser. It cannot be undone unless you have a backup.', 'Delete everything', () => { reset(); location.hash = '#today'; toast('All data deleted'); }, true) })),
-    h('div', { class: 'foot' }, `${st.runs.length} runs · ${st.metrics.length} health values · stored only on this ${native ? 'iPhone' : 'device'}.`)));
-
-  root.append(section('About', h('div', { class: 'card small' },
-    h('p', { style: { margin: 0 } }, 'Not medical advice. Stop and see a doctor for chest pain, fainting or pain that changes how you run.'))));
+function deleteSheet() {
+  sheet('Delete everything?', s => h('div', {},
+    h('p', {}, native ? 'This removes your plan, runs, chat and AI key from Run Coach. Nothing in Apple Health is touched, and runs come back with the next sync.' : 'This removes your plan, runs, health readings, chat and AI key from this browser.'),
+    h('p', { class: 'small muted' }, 'It can\u2019t be undone. A backup lets you load it all back later.'),
+    h('div', { class: 'btn-row stack' },
+      h('button', { class: 'btn block', type: 'button', onclick: () => { downloadBackup(); } }, 'Save a backup first'),
+      h('button', { class: 'btn danger block', type: 'button', onclick: () => { s.close(); reset(); location.hash = '#today'; toast('All data deleted'); } }, 'Delete everything'))));
 }
 
 function routesSheet() {

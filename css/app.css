@@ -1771,3 +1771,26 @@ button.cu:active { transform: scale(.97); }
 .ds-day.sel.done i { color: #7ee2a8; }
 .m-plan, .m-plan.k-easy { background: #3d86e0; }
 .m-plan.k-long { background: var(--k-long); } .m-plan.k-quality { background: var(--k-quality); } .m-plan.k-test { background: var(--k-test); } .m-plan.k-rest, .m-plan.k-other { background: var(--k-other); }
+
+/* =====================================================================
+   You screen (v27): goal card, backup reminder, values on rows.
+   ===================================================================== */
+.you-backup { margin-top: var(--s2); }
+.you-backup .btn.block { width: 100%; }
+.you-goal { display: flex; flex-direction: column; gap: var(--s3); width: 100%; margin-top: var(--s4); padding: var(--s4); border: 0; text-align: left; color: var(--text); font: inherit; cursor: pointer; }
+.you-goal:active { transform: scale(.985); }
+.yg-top { display: flex; align-items: center; gap: 12px; }
+.yg-badge { width: 52px; height: 52px; border-radius: 26px; background: var(--solid); color: #fff; display: grid; place-items: center; flex: none; }
+.yg-badge svg, .yg-badge .sf { width: 26px; height: 26px; }
+.yg-text { flex: 1; min-width: 0; display: grid; }
+.yg-text b { font-size: 20px; }
+.yg-text span { font-size: 15px; color: var(--muted); }
+.you-goal .chev { color: var(--muted); }
+.yg-facts { display: flex; flex-wrap: wrap; gap: 6px; }
+.yg-facts span { font-size: 13px; font-weight: 600; padding: 5px 10px; border-radius: 12px; background: var(--fill); color: var(--tint); }
+.row.val-good .val { color: var(--good); }
+.row.val-warn .val { color: var(--warn); }
+.btn-row.stack { flex-direction: column; }
+.btn-row.stack .btn { width: 100%; }
+.btn.danger.block { box-shadow: inset 0 0 0 1.5px var(--sep); }
+.you-goal .chev { width: 14px; height: 14px; flex: none; }
