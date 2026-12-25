@@ -1,4 +1,4 @@
-// Run Coach on the Apple Watch: today's session, the week, what's next, and a Start
+// Run Coach on the Apple Watch: today's session, the week, your paces, what's next, and a Start
 // button that opens it in the Workout app: runs with their pace and heart-rate alerts,
 // strength as a timed strength workout. The Workout app records it and saves it to
 // Apple Health, so every session shows in the Fitness app.
@@ -38,6 +38,7 @@ struct HomeView: View {
                     if let snap = model.snap {
                         today(snap)
                         if let w = snap.week { weekRow(w) }
+                        if let p = snap.paces { pacesCard(p) }
                         let upcoming = snap.next.filter { $0.date != Snapshot.dayString(Date()) }
                         if !upcoming.isEmpty {
                             Text("Next").font(.footnote.weight(.semibold)).foregroundStyle(soft).padding(.top, 4)
@@ -90,6 +91,28 @@ struct HomeView: View {
                 Text("Week \(w.n) of \(w.of)").font(.footnote).foregroundStyle(.secondary)
             }
         }
+        .padding(.top, 4)
+    }
+
+    /// Easy, threshold, interval and half-marathon pace, to glance at before a run.
+    private func pacesCard(_ p: Snapshot.Paces) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack {
+                Text("Paces").font(.footnote.weight(.semibold)).foregroundStyle(soft)
+                Spacer()
+                Text("per km").font(.caption2).foregroundStyle(.secondary)
+            }
+            ForEach(p.rows, id: \.self) { row in
+                HStack {
+                    Text(row.name).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+                    Spacer()
+                    Text(row.value).font(.footnote.monospacedDigit().weight(.semibold))
+                }
+            }
+            Text("Half marathon now: \(p.half)").font(.caption2).foregroundStyle(.secondary).padding(.top, 2)
+        }
+        .padding(.vertical, 6).padding(.horizontal, 8)
+        .background(RoundedRectangle(cornerRadius: 10).fill(.white.opacity(0.08)))
         .padding(.top, 4)
     }
 

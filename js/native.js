@@ -4,9 +4,9 @@
 // Security: the iPhone app only answers a fixed list of commands, only from the
 // app's own bundled page (never from a website), and never writes to Apple Health.
 
-import { hrZones, paces } from './science.js';
+import { hrZones, paces, predictTime } from './science.js';
 import { allSessions, GOALS } from './plan.js';
-import { ymd, addDays, parseYmd, DAY_NAMES } from './util.js';
+import { ymd, addDays, parseYmd, DAY_NAMES, fmtPace, fmtTime } from './util.js';
 import { usualHour } from './fromhealth.js';
 
 const handler = typeof window !== 'undefined' ? window.webkit?.messageHandlers?.rc : null;
@@ -146,12 +146,30 @@ export function sendSnapshot(st) {
         doneMins: runs.filter(s => s.done).reduce((a, s) => a + (s.mins || 0), 0), mins: runs.reduce((a, s) => a + (s.mins || 0), 0) } : null,
       next: sessions.filter(s => s.date > today && shown(s)).slice(0, 4).map(runOf),
       goal: st.goal?.date ? { label: st.goal.label || null, date: st.goal.date } : null,
+      paces: watchPaces(st),
     };
     const key = JSON.stringify({ ...snap, generated: 0 });
     if (key === lastSnap) return;
     lastSnap = key;
     call('snapshot', snap).catch(e => console.warn('Snapshot failed', e));
   }, 800);
+}
+// Training paces for the Watch's Paces card: worked out from the fitness score, no
+// heart rate or other health data.
+function watchPaces(st) {
+  const v = st.profile?.vdot, p = v ? paces(v) : null;
+  if (!p) return null;
+  const f = x => fmtPace(x, false);
+  return {
+    vdot: Math.round(v * 10) / 10,
+    half: fmtTime(predictTime(v, 21097.5)),
+    rows: [
+      { name: 'Easy', value: `${f(Math.min(...p.E))}–${f(Math.max(...p.E))}` },
+      { name: 'Threshold', value: f(p.T) },
+      { name: 'Interval', value: f(p.I) },
+      { name: 'Half marathon', value: f(p.HM) },
+    ],
+  };
 }
 function kindOf(s) {
   if (s.type === 'strength') return 'strength';

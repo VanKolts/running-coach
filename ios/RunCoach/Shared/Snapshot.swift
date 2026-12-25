@@ -1,5 +1,6 @@
 // A small summary of the plan (today's run, this week, what's next) that the widget
 // and the Watch app show. It holds no health data: no heart rate, routes or weights.
+// Paces are worked out from the fitness score on the phone.
 
 import Foundation
 import Security
@@ -27,6 +28,14 @@ struct Snapshot: Codable {
     let restDay: Bool
     let week: Week?
     let next: [Run]
+    /// Training paces from the fitness score (min:sec per km), for the Watch's Paces card.
+    struct Paces: Codable, Hashable {
+        struct Row: Codable, Hashable { let name: String; let value: String }
+        let vdot: Double
+        let half: String
+        let rows: [Row]
+    }
+    var paces: Paces? = nil
 
     // Where the summary is kept. On the iPhone: a Keychain item in a group shared only
     // with the widget (a free Apple ID can't use App Groups). On the Watch: a file.
