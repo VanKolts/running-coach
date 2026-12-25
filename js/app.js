@@ -6,6 +6,8 @@ import { applyTheme } from './theme.js';
 import { native, call, syncWatch, sendSnapshot } from './native.js';
 import { syncHealth, maybePB } from './views/common.js';
 import { installErrorLog } from './labcore.js';
+import { refreshFitness } from './fitness.js';
+import { ymd } from './util.js';
 import { pageTransition, revealBelowFold, confetti } from './motion.js';
 installErrorLog();
 applyTheme();
@@ -129,6 +131,9 @@ onChange(() => {
   pending = true;
   queueMicrotask(() => { pending = false; render(); });
 });
+
+// Fitness follows the whole log; once a day it is worked out again (older runs fade).
+if (get().profile && (!get().profile.vdotAuto || get().profile.vdotDate !== ymd())) update(x => { refreshFitness(x); });
 
 render({ animate: true });
 

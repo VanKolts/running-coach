@@ -14,7 +14,7 @@ const VERDICT = {
   light: ['blue', 'A light week', 'Less than your usual. Fine for a recovery week; otherwise there is room for more.'],
   steady: ['green', 'About right', 'In your steady range: enough to improve, not so much it piles up.'],
   high: ['orange', 'On the high side', 'More than usual. Keep the next few days easy and sleep well.'],
-  'too much': ['red', 'Too much, too soon', 'A big jump on your last four weeks. Big jumps are when injuries happen: ease off.'],
+  'too much': ['red', 'Too much, too soon', 'A big jump on your last four weeks. Sudden jumps are linked to more running injuries, so ease off for a few days.'],
 };
 
 export function effortTab(el, st, { detail = el } = {}) {

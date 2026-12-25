@@ -774,6 +774,77 @@ test('store: saved data always has a prefs object (picking a coach tone crashed 
   assert(ST.get().prefs && typeof ST.get().prefs === 'object', 'prefs missing');
 });
 
+// ---------- routes: runs on part of a route ----------
+test('routes: a shorter run on part of a loop, and a longer run containing it, are linked, not new', async () => {
+  const RT = await import('../js/routes.js');
+  // A 1 km × 1 km square loop in east London (about 4 km), points every ~50 m.
+  const la0 = 51.53, lo0 = -0.03, dLa = 1000 / 111320, dLo = 1000 / (111320 * Math.cos(la0 * Math.PI / 180));
+  const edge = (a, b, n = 20) => Array.from({ length: n }, (_, i) => [a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n]);
+  const A = [la0, lo0], B = [la0, lo0 + dLo], C = [la0 + dLa, lo0 + dLo], D = [la0 + dLa, lo0];
+  const loop = [...edge(A, B), ...edge(B, C), ...edge(C, D), ...edge(D, A), A];
+  const route = RT.newRoute({ id: 'r0', route: loop, date: '2026-12-01' }, 'Square');
+  const run = (id, pts) => ({ id, route: pts, date: '2026-12-20' });
+  // Full loop: a full match, no overlap.
+  assert(RT.matchRoute(run('full', loop), [route]), 'full loop should match');
+  eq(RT.routeOverlap(run('full', loop), [route]), null, 'full match is not a partial');
+  // Half the loop (A→B→C, 2 km): part of it.
+  const half = RT.routeOverlap(run('half', [...edge(A, B), ...edge(B, C), C]), [route]);
+  eq(half?.kind, 'part', 'half'); approx(half.sharedM, 2000, 250, 'shared');
+  // The loop plus 1 km out and back from A to the south: contains it.
+  const S = [la0 - 500 / 111320, lo0];
+  const longer = RT.routeOverlap(run('long', [...edge(S, A, 10), ...loop, ...edge(A, S, 10), S]), [route]);
+  eq(longer?.kind, 'contains', 'longer'); approx(longer.extraM, 1000, 200, 'extra');
+  assert(/The whole Square, plus 1\.0 km more/.test(RT.overlapText(longer)), RT.overlapText(longer));
+  // Somewhere else entirely: nothing.
+  const far = loop.map(([la, lo]) => [la + 0.05, lo]);
+  eq(RT.routeOverlap(run('far', far), [route]), null, 'far');
+  // Under a kilometre in common: nothing.
+  eq(RT.routeOverlap(run('tiny', [...edge(A, B, 10).slice(0, 8)]), [route]), null, 'tiny');
+});
+
+// ---------- fitness from the whole log ----------
+test('fitness: blends every effort (newest most) instead of taking one run', async () => {
+  const F = await import('../js/fitness.js');
+  const today = '2026-12-25';
+  const tt = (date, sec, kind = 'time trial') => ({ id: date + sec, date, kind, distance: 5000, duration: sec });
+  const one = S.vdotFromRace(5000, 22 * 60), two = S.vdotFromRace(5000, 24 * 60);
+  // One time trial: exactly its VDOT.
+  approx(F.fitnessEstimate({ profile: {}, runs: [tt('2026-12-20', 22 * 60)] }, today).vdot, S.vdotFromRace(5000, 22 * 60), 1e-9, 'single');
+  // A fast one 3 months ago and a slower one last week: between them, nearer the recent one.
+  const e = F.fitnessEstimate({ profile: {}, runs: [tt('2026-09-25', 22 * 60), tt('2026-12-18', 24 * 60)] }, today);
+  assert(e.vdot > two && e.vdot < (one + two) / 2, `blend ${e.vdot} not between ${two} and midpoint`);
+  // Older than 6 months: ignored.
+  eq(F.fitnessEstimate({ profile: {}, runs: [tt('2026-05-01', 22 * 60)] }, today), null, 'too old');
+});
+
+test('fitness: steady runs with heart rate count, calibrated to a recent time trial', async () => {
+  const F = await import('../js/fitness.js');
+  const today = '2026-12-25';
+  const profile = { maxHR: 200, restHR: 50 };
+  // Ten even 30-min runs at 6:00/km and 145 bpm (63% of reserve).
+  const easy = Array.from({ length: 10 }, (_, i) => ({ id: 'e' + i, kind: 'run', date: U.addDays(today, -3 - 3 * i), distance: 5000, duration: 1800, avgHR: 145,
+    splits: Array.from({ length: 5 }, () => ({ km: 1, sec: 360 })) }));
+  const hrOnly = F.fitnessEstimate({ profile, runs: easy }, today);
+  assert(hrOnly && hrOnly.hr.n === 10 && !hrOnly.calibrated && hrOnly.rough, 'heart-rate only estimate');
+  // Add a 5K time trial: the heart-rate part is shifted to agree with it.
+  const withTT = F.fitnessEstimate({ profile, runs: [...easy, { id: 't', kind: 'time trial', date: U.addDays(today, -10), distance: 5000, duration: 23 * 60 }] }, today);
+  assert(withTT.calibrated, 'calibrated');
+  approx(withTT.hr.v, S.vdotFromRace(5000, 23 * 60), 0.01, 'calibrated heart-rate estimate matches the trial');
+  // Interval-like pacing is left out.
+  const choppy = { ...easy[0], id: 'c', splits: [{ km: 1, sec: 300 }, { km: 1, sec: 420 }, { km: 1, sec: 300 }, { km: 1, sec: 420 }] };
+  eq(F.steadyEstimate(choppy, 200, 50), null, 'uneven pacing ignored');
+});
+
+test('fitness: a time typed in before keeps counting, once, and new entries join', async () => {
+  const F = await import('../js/fitness.js');
+  const x = { profile: { vdot: 44, vdotDate: '2026-12-20', vdotFrom: '22:30 entered on 20 Dec 2026' }, runs: [] };
+  F.refreshFitness(x, '2026-12-25');
+  approx(x.profile.vdot, 44, 1e-9, 'kept'); eq(x.profile.efforts.length, 1, 'carried over once');
+  F.refreshFitness(x, '2026-12-25'); eq(x.profile.efforts.length, 1, 'not twice');
+  F.addEffort(x, { date: '2026-12-25', distance: 5000, sec: 21 * 60 });
+  assert(x.profile.vdot > 44 && x.profile.vdot < S.vdotFromRace(5000, 21 * 60), 'blended with the new time');
+});
+
 // ---------- run ----------
 let pass = 0, fail = 0;
 const failures = [];

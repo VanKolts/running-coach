@@ -12,6 +12,7 @@ import { syncHealth } from './common.js';
 import { startOnboarding } from './onboarding.js';
 import { ymd, fmtDate, fmtTime, fmtPace, parseTime, daysBetween } from '../util.js';
 import { GOALS } from '../plan.js';
+import { fitnessEstimate, addEffort, effortLabel, effortDate } from '../fitness.js';
 import { FEATURES, isOn, setOn } from '../features.js';
 import { energySheet } from './safety.js';
 import { ankiText } from '../deck.js';
@@ -75,7 +76,7 @@ export function render(root) {
   const inp = st.plan?.input;
   root.append(section('Training', list(
     row({ left: tile('heart', 'red'), title: 'Heart rate', meta: p.restHR || p.maxHR ? [p.restHR ? `Resting ${p.restHR}` : null, p.maxHR ? `max ${p.maxHR}` : null].filter(Boolean).join(' · ') : 'Add resting and maximum', val: z ? `Z2 ${z[1].lo}–${z[1].hi}` : 'Not set', onclick: hrSheet }),
-    row({ left: tile('gauge', 'blue'), title: 'Paces', meta: p.vdot ? `Fitness ${Math.round(p.vdot)}, ${p.vdotFrom ? 'from a time you entered' : 'from your runs'}` : 'From a recent all-out time', val: q ? `Easy ${fmtPace(q.E[1], false)}–${fmtPace(q.E[0], false)}` : 'Not set', onclick: pacesSheet }),
+    row({ left: tile('gauge', 'blue'), title: 'Paces', meta: p.vdot ? `Fitness ${p.vdot.toFixed(1)}, from all your runs` : 'From your runs once there are a few', val: q ? `Easy ${fmtPace(q.E[1], false)}–${fmtPace(q.E[0], false)}` : 'Not set', onclick: pacesSheet }),
     row({ left: tile('plan', 'navy'), title: 'Plan', meta: inp ? `Long run on ${DAYS_FULL[inp.longDay ?? 0]}` : 'Goal, date, days and strength', val: inp ? weekOrder(inp.runDays).map(d => DAYS3[d]).join(' ') : 'None', onclick: planSheet }),
     row({ left: tile('bolt', 'indigo'), title: 'Strength', meta: p.softGround === false ? 'Hops left out' : 'Hops on grass or carpet', val: p.equipment === 'none' ? 'No equipment' : 'Dumbbells', onclick: strengthSheet }))));
 
@@ -164,24 +165,33 @@ function hrSheet() {
 function pacesSheet() {
   let pd = '5000', pt = '';
   sheet('Paces', s => {
-    const p = get().profile, q = p.vdot ? paces(p.vdot) : null;
+    const st = get(), p = st.profile, q = p.vdot ? paces(p.vdot) : null;
+    const est = fitnessEstimate(st);
+    const sp = p.vdotSpread && est ? ` ± ${p.vdotSpread.toFixed(1)}` : '';
     return h('div', {},
-      h('p', { class: 'small muted' }, p.vdotFrom ? `From ${p.vdotFrom}.` : p.vdot ? 'From your runs. A recent all-out time updates them.' : 'Not set yet: enter a recent all-out time.'),
+      h('p', { class: 'small muted' }, est ? `From ${est.summary}, newest counting most.${est.rough ? ' Heart rate alone gives a rough figure: one all-out 5K sharpens it a lot.' : ''}`
+        : p.vdotFrom ? `From ${p.vdotFrom}.` : p.vdot ? 'From your runs.' : 'Not set yet: run a few runs with heart rate, or enter a recent all-out time.'),
       q ? list(
-        row({ title: 'Fitness (VDOT)', val: p.vdot.toFixed(1) }),
+        row({ title: 'Fitness (VDOT)', val: p.vdot.toFixed(1) + sp }),
         row({ title: 'Easy', meta: 'per km', val: `${fmtPace(q.E[1], false)}–${fmtPace(q.E[0], false)}` }),
         row({ title: 'Threshold', meta: 'per km', val: fmtPace(q.T, false) }),
         row({ title: 'Interval', meta: 'per km', val: fmtPace(q.I, false) })) : null,
-      section('Set from a race or time trial', list(h('div', { class: 'row' }, h('div', { class: 'main' }, h('div', { class: 'title' }, 'Distance and time')),
+      est ? section('What it comes from', list(
+        ...est.efforts.slice(0, 6).map(e => row({ title: effortLabel(e), meta: `${effortDate(e)}${e.kind === 'hard run' ? ' · counts less: not quite all-out' : ''}`, val: e.v.toFixed(1) })),
+        est.hr ? row({ title: `Heart rate on ${est.hr.n} steady runs`, meta: est.calibrated ? 'Pace against heart rate, matched to your all-out efforts' : 'Pace against heart rate. Counts less until a race or time trial matches it to you', val: est.hr.v.toFixed(1) }) : null),
+        h('p', { class: 'foot' }, 'Every race, time trial and hard run of the last 6 months counts, plus how your heart rate responds to pace on steady runs. Newer runs count more, so the figure follows your fitness as it changes.')) : null,
+      section('Add a race or time trial', list(h('div', { class: 'row' }, h('div', { class: 'main' }, h('div', { class: 'title' }, 'Distance and time')),
         h('select', { 'aria-label': 'Distance', onchange: e => { pd = e.target.value; } }, ...[['1609', 'Mile'], ['3000', '3K'], ['5000', '5K'], ['10000', '10K'], ['21097.5', 'Half'], ['42195', 'Marathon']].map(([v, t]) => h('option', { value: v, selected: v === pd }, t))),
         h('input', { type: 'text', inputmode: 'numeric', placeholder: '24:50', 'aria-label': 'Time', style: { width: '84px' }, value: pt, oninput: e => { pt = e.target.value; } }))),
         h('div', { class: 'btn-row' }, h('button', { class: 'btn block', type: 'button', onclick: () => {
           const t = parseTime(pt);
           if (!t) { toast('Enter a time like 24:50'); return; }
-          const v = vdotFromRace(+pd, t);
-          update(x => { x.profile.vdot = v; x.profile.vdotDate = ymd(); x.profile.vdotFrom = `${fmtTime(t)} entered on ${fmtDate(ymd(), { year: true })}`; });
-          pt = ''; s.refresh(); toast(`Paces updated: fitness ${v.toFixed(1)}`);
-        } }, 'Update my paces'))));
+          const old = get().profile.vdot;
+          update(x => { addEffort(x, { date: ymd(), distance: +pd, sec: t }); });
+          const v = get().profile.vdot;
+          pt = ''; s.refresh(); toast(old ? `Added. Fitness ${old.toFixed(1)} → ${v.toFixed(1)}` : `Added. Fitness ${v.toFixed(1)}`);
+        } }, 'Add it')),
+        h('p', { class: 'foot' }, 'For a race or time trial that isn\u2019t in your runs. Ones logged from your Watch count already.')));
   });
 }
 

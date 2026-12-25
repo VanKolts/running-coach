@@ -43,6 +43,8 @@ function wireKeyboard() {
 
 // Today's "Ask the coach" rows hand a question over here and open the tab.
 let handed = null;
+// Questions the phone answers from the log on its own (lab.js askData).
+const TRY = ['How far this month?', 'My fastest 5K', 'Longest run this year', 'My last run', 'How did I sleep this week?'];
 export function askCoach(text, label) { handed = { text, label }; location.hash = '#coach'; }
 
 export function render(root, params = []) {
@@ -68,6 +70,12 @@ export function render(root, params = []) {
   const lastModel = st.chat.map(m => m.role).lastIndexOf('model');
   st.chat.forEach((m, i) => msgs.append(bubble(m, i, i === lastModel && !busy)));
   if (busy) msgs.append(h('div', { class: 'msg model typing', 'aria-label': 'Coach is writing' }, h('span'), h('span'), h('span')));
+  // Without a key, keep the questions the phone can answer in reach after each answer.
+  if (!busy && !st.ai.key && isOn('ask') && st.chat.at(-1)?.local) {
+    const asked = new Set(st.chat.filter(m => m.role === 'user').map(m => m.text));
+    const left = TRY.filter(q => !asked.has(q));
+    if (left.length) msgs.append(h('div', { class: 'try-chips after' }, ...left.map(q => h('button', { class: 'chip', type: 'button', onclick: () => send(q) }, q))));
+  }
   box.append(msgs);
   root.append(box);
 
@@ -202,7 +210,10 @@ function connectCard() {
   };
   draw();
   return h('div', { class: 'coach-empty' }, card,
-    h('div', { class: 'card small' }, isOn('ask') ? 'No key yet? Questions about your log (fastest, longest, how many) are answered on the phone. ' : 'No key yet? ',
+    isOn('ask') && get().runs.length ? h('div', { class: 'card try-card' },
+      h('div', { class: 'tc-head' }, h('b', {}, 'Ask your log now'), h('span', {}, 'Answered on the phone, no key needed')),
+      h('div', { class: 'try-chips' }, ...TRY.map(q => h('button', { class: 'chip', type: 'button', onclick: () => send(q) }, q)))) : null,
+    h('div', { class: 'card small' }, 'No key yet? ',
       h('button', { class: 'link-btn inline', type: 'button', onclick: copyPrompt }, 'Copy as a prompt'), ' for any AI chat.'));
 }
 

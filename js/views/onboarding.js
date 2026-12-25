@@ -5,6 +5,7 @@ import { get, update, addRuns, latestMetric } from '../store.js';
 import { h, section, sheet, seg, chips, inputRow, toast, list, row } from '../ui.js';
 import { GOALS, generatePlan } from '../plan.js';
 import { vdotFromRace, estimateMaxHR, predictTime } from '../science.js';
+import { refreshFitness } from '../fitness.js';
 import { ymd, nextMonday, addDays, parseTime, fmtTime, uuid, DAY_NAMES, fmtDate, daysBetween, fmtKm } from '../util.js';
 import { importSheet, syncHealth } from './common.js';
 import { native } from '../native.js';
@@ -282,6 +283,7 @@ export function startOnboarding({ planOnly = false } = {}) {
       // Values you changed by hand stay yours; the rest follows Apple Health from now on.
       x.profile.manual = { ...(x.profile.manual || {}), ...Object.fromEntries(['age', 'weight', 'restHR', 'maxHR'].filter(k => f.touched[k]).map(k => [k, true])) };
       if (native) refreshProfile(x, x.health || {});
+      refreshFitness(x);
       x.goal = input.goal;
       x.plan = plan;
       if (x.prefs?.ttEvery) scheduleTimeTrials(x.plan, x.prefs.ttEvery, ymd());

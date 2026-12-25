@@ -3,7 +3,8 @@
 
 import { scheduleTimeTrials } from '../timetrials.js';
 import { exportMarkdown } from '../export.js';
-import { matchRoute, runsOn, routeNote, newRoute } from '../routes.js';
+import { refreshFitness } from '../fitness.js';
+import { matchRoute, runsOn, routeNote, newRoute, routeOverlap, runsPartlyOn, overlapText } from '../routes.js';
 import { runEffort } from '../effort.js';
 import { rateRow } from './effort.js';
 import { startWorkout, strengthStage, workoutSteps } from './workout.js';
@@ -277,14 +278,13 @@ export function openRun(id) {
     if (cr && cr.reasons.length) kids.push(section(`Compared with ${fmtDate(cmp.date, { year: true })} (${fmtKm(cmp.distance, 2)} in ${fmtTime(cmp.duration)})`, h('div', { class: 'card' }, h('ul', { style: { margin: 0, paddingLeft: '20px' } }, ...cr.reasons.map(t => h('li', {}, t))))));
 
     kids.push(h('div', { class: 'btn-row' },
-      v && Math.abs(v - (st.profile?.vdot || 0)) > 0.05 ? h('button', { class: 'btn', type: 'button', onclick: () => { update(x => { x.profile.vdot = v; x.profile.vdotFrom = `${fmtKm(r.distance)} in ${fmtTime(r.duration)} on ${fmtDate(r.date, { year: true })}`; x.profile.vdotDate = r.date; }); toast(`Paces updated: VDOT ${v.toFixed(1)}`); s.refresh(); } }, 'Use for my paces') : null,
       h('button', { class: 'btn secondary', type: 'button', onclick: async () => { const res = await shareRun(r, { zone: zn }); if (res === 'saved') toast('Image saved'); } }, icon('share'), 'Share'),
       h('button', { class: 'btn secondary', type: 'button', onclick: () => logRunSheet({ edit: r.id }) }, 'Edit'),
       h('button', { class: 'btn danger', type: 'button', onclick: () => {
         // Delete at once, with Undo: kinder than a confirm step for something reversible.
         const snap = JSON.parse(JSON.stringify(r));
         const linked = [];
-        update(x => { x.runs = x.runs.filter(y => y.id !== r.id); for (const w of x.plan?.weeks || []) for (const se of w.sessions) if (se.runId === r.id) { linked.push({ id: se.id, done: se.done }); se.runId = null; se.done = false; se.partial = false; } });
+        update(x => { x.runs = x.runs.filter(y => y.id !== r.id); refreshFitness(x); for (const w of x.plan?.weeks || []) for (const se of w.sessions) if (se.runId === r.id) { linked.push({ id: se.id, done: se.done }); se.runId = null; se.done = false; se.partial = false; } });
         s.close();
         toast('Run deleted', { action: 'Undo', onAction: () => update(x => {
           x.runs.push(snap); x.runs.sort((a, b) => (b.start || b.date).localeCompare(a.start || a.date));
@@ -345,7 +345,15 @@ export const runIsHard = (r, st) => r.kind === 'race' || r.kind === 'time trial'
 
 function routeCard(r, st) {
   const rt = matchRoute(r, st.routes);
-  if (!rt) return h('div', { class: 'list', style: { margin: '12px 0' } }, row({ left: tile('map', 'teal'), title: 'Save this route', meta: 'Recognise it next time you run it', onclick: () => saveRouteSheet(r) }));
+  if (!rt) {
+    // Part of a saved route, or all of one inside a longer run: show it with that route
+    // rather than inviting a near-copy. Saving it as its own route stays possible.
+    const o = routeOverlap(r, st.routes);
+    if (o) return h('div', { class: 'list', style: { margin: '12px 0' } },
+      row({ left: tile('map', 'teal'), title: o.route.name, meta: `${overlapText(o, { short: true })}. Listed with this route; times are only compared on full runs.`, onclick: () => routeSheet(o.route.id) }),
+      row({ left: tile('plus', 'gray'), title: 'Save as its own route', meta: 'Only if you run this exact way often', onclick: () => saveRouteSheet(r, o) }));
+    return h('div', { class: 'list', style: { margin: '12px 0' } }, row({ left: tile('map', 'teal'), title: 'Save this route', meta: 'Recognise it next time you run it', onclick: () => saveRouteSheet(r) }));
+  }
   const others = runsOn(st, rt).map(x => ({ ...x, hard: runIsHard(x, st) }));
   const hard = runIsHard(r, st);
   const n = routeNote(r, rt, others, hard);
@@ -356,10 +364,11 @@ function routeCard(r, st) {
   return h('div', { class: 'list', style: { margin: '12px 0' } }, row({ left: tile('map', 'teal'), title: rt.name, meta: `${ord(n.nth)} run here · ${line}`, onclick: () => routeSheet(rt.id) }));
 }
 
-export function saveRouteSheet(r) {
+export function saveRouteSheet(r, overlap = routeOverlap(r, get().routes)) {
   const input = h('input', { type: 'text', maxlength: 40, placeholder: 'e.g. Park loop', 'aria-label': 'Route name', style: { textAlign: 'left', width: '100%' } });
   sheet('Save route', s => h('div', {},
     h('div', { class: 'card', style: { padding: '8px' } }, routeSvg(r.route)),
+    overlap ? h('p', { class: 'small' }, `${overlapText(overlap)}. This run already shows with that route, so you only need a new one if you run this exact way often.`) : null,
     h('div', { class: 'list', style: { marginTop: '12px' } }, h('div', { class: 'row stack' }, input)),
     h('p', { class: 'small muted' }, 'Later runs that follow it are recognised. Easy runs show your usual pace there; hard sessions and time trials show your best. It stays on this phone.'),
     h('button', { class: 'btn block', type: 'button', onclick: () => {
@@ -389,12 +398,17 @@ export function routeSheet(id) {
     s.setTitle(rt.name);
     const runs = runsOn(st, rt).map(x => ({ ...x, hard: runIsHard(x, st) })).reverse();
     const best = runs.filter(x => x.hard).sort((a, b) => a.duration - b.duration)[0];
+    const partly = runsPartlyOn(st, rt);
     return h('div', {},
       h('div', { class: 'card', style: { padding: '8px' } }, routeSvg(rt.pts)),
-      h('p', { class: 'muted small' }, `${(rt.m / 1000).toFixed(2)} km · ${runs.length} run${runs.length === 1 ? '' : 's'}${best ? ` · best hard effort ${fmtTime(best.duration)}` : ''}`),
+      h('p', { class: 'muted small' }, `${(rt.m / 1000).toFixed(2)} km · ${runs.length} run${runs.length === 1 ? '' : 's'}${partly.length ? `, ${partly.length} on part of it` : ''}${best ? ` · best hard effort ${fmtTime(best.duration)}` : ''}`),
       runs.length ? section('Runs here', list(...runs.slice(0, 30).map(x => row({ title: fmtDate(x.date, { day: true, year: true }),
         meta: x.hard ? 'Hard effort' + (x === best ? ' · best' : '') : `${x.distance ? fmtPace(x.duration / (x.distance / 1000), false) + ' /km' : ''}${x.avgHR ? ` · ${Math.round(x.avgHR)} bpm` : ''}`,
         val: x.hard ? fmtTime(x.duration) : null, onclick: () => openRun(x.id) })))) : null,
+      partly.length ? section('Runs on part of it', list(...partly.slice(0, 30).map(({ run: x, o }) => row({ title: fmtDate(x.date, { day: true, year: true }),
+        meta: o.kind === 'contains' ? `All of it${o.extraM >= 300 ? ` + ${(o.extraM / 1000).toFixed(1)} km` : ''}` : `${(o.sharedM / 1000).toFixed(1)} km of it`,
+        val: x.distance ? `${(x.distance / 1000).toFixed(1)} km` : null, onclick: () => openRun(x.id) }))),
+        h('p', { class: 'foot' }, 'Shorter or longer runs that share this route. Their times aren\u2019t compared with full runs.')) : null,
       isOn('cues') ? section('Your cue on this route', h('div', { class: 'list' }, h('div', { class: 'row stack' }, h('input', { type: 'text', maxlength: 80, value: rt.cue || '', placeholder: 'e.g. relax your shoulders at every bridge', 'aria-label': 'cue for this route', style: { textAlign: 'left', width: '100%' }, onchange: e => update(x => { const q = x.routes.find(y => y.id === id); if (q) q.cue = e.target.value.trim().slice(0, 80); }) }))),
         h('div', { class: 'foot' }, 'One thing about how you run, tied to a landmark. It shows before hard sessions. Goals about how you move worked best in one sports study.')) : null,
       h('div', { class: 'btn-row' },
@@ -518,16 +532,14 @@ export function maybePB(msg, date) {
 }
 
 export function afterNewRun(x, run) {
-  if ((run.kind === 'race' || run.kind === 'time trial') && run.distance >= 1500 && run.duration) {
-    const v = vdotFromRace(run.distance, run.duration);
-    const old = x.profile?.vdot;
-    const newer = !x.profile?.vdotDate || run.date >= x.profile.vdotDate;
-    if (x.profile && newer) {
-      x.profile.vdot = v; x.profile.vdotDate = run.date;
-      x.profile.vdotFrom = `${fmtKm(run.distance)} in ${fmtTime(run.duration)} on ${fmtDate(run.date, { year: true })}`;
-      return old ? `Paces updated: VDOT ${old.toFixed(1)} → ${v.toFixed(1)}` : `Paces set from this run: VDOT ${v.toFixed(1)}`;
-    }
-  }
+  // Fitness comes from the whole log; a new race or time trial is one more piece of it.
+  if (x.profile && (run.kind === 'race' || run.kind === 'time trial') && run.distance >= 1500 && run.duration) {
+    const old = x.profile.vdot;
+    refreshFitness(x);
+    const v = x.profile.vdot;
+    if (old && v && Math.abs(v - old) >= 0.1) return `Paces updated from all your runs: fitness ${old.toFixed(1)} → ${v.toFixed(1)}`;
+    if (!old && v) return `Paces set from your runs: fitness ${v.toFixed(1)}`;
+  } else if (x.profile) refreshFitness(x);
   const sp = spikeFor(run, x.runs);
   const lab = spikeLabel(sp?.ratio);
   if (lab) return `Logged. Note: ${Math.round(sp.ratio * 100)}% longer than your longest run in 30 days.`;
@@ -721,6 +733,7 @@ export function confirmPlanFile(obj) {
             x.profile = { level: f.level || 'returning', age: f.age, weight: f.weight, restHR: f.restHR, maxHR: f.maxHR, maxEstimated: false, zonesMode: 'hrr', manual: {} };
             if (f.effort) Object.assign(x.profile, { vdot: f.effort.vdot, vdotDate: f.effort.run.date, vdotFrom: `${fmtKm(f.effort.run.distance)} in ${fmtTime(f.effort.run.duration)} on ${fmtDate(f.effort.run.date, { year: true })} (hardest recent run)` });
             if (native) refreshProfile(x, x.health || {});
+            refreshFitness(x);
           }
           linked = relinkRuns(x.plan, x.runs, today);
           for (const r of x.runs) if (r.sessionId && r.kind === 'run') { const f = findSession(x.plan, r.sessionId); if (f && (f.session.type === 'tt' || f.session.type === 'race')) { r.kind = f.session.type === 'tt' ? 'time trial' : 'race'; afterNewRun(x, r); } }

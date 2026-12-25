@@ -1,6 +1,7 @@
 // All app data lives in one object in localStorage, on this device only.
 // Backups are plain JSON files the user downloads and loads back.
 
+import { refreshFitness } from './fitness.js';
 import { uuid } from './util.js';
 
 const KEY = 'runcoach.v1';
@@ -91,6 +92,7 @@ export function trustRun(id) {
   delete r.doubt; r.trusted = true;
   state.runs.push(r);
   state.runs.sort((a, b) => (b.start || b.date).localeCompare(a.start || a.date));
+  refreshFitness(state);
   save();
 }
 /** Delete it: only a marker stays (start time, no data), so a later sync doesn't bring it back. */
@@ -209,6 +211,7 @@ export function addRuns(newRuns) {
     added.push(r);
   }
   state.runs.sort((a, b) => (b.start || b.date).localeCompare(a.start || a.date));
+  if (added.length) refreshFitness(state);
   return added;
 }
 

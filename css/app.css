@@ -1816,3 +1816,12 @@ button.cu:active { transform: scale(.97); }
 .warmup.ready .wo-ring-fg { stroke: var(--muted); }
 .warmup.stride .wo-ring-fg { stroke: var(--k-quality); }
 .warmup.stride .kicker { color: var(--k-quality); }
+
+/* Coach: questions the phone answers without a key */
+.try-card { display: grid; gap: 12px; }
+.tc-head { display: grid; gap: 2px; }
+.tc-head b { font-size: 17px; }
+.tc-head span { font-size: 13px; color: var(--muted); }
+.try-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.try-chips .chip { font-size: 15px; font-weight: 600; color: var(--tint); }
+.try-chips.after { margin: 4px 0 8px; }
