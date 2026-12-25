@@ -6,6 +6,7 @@ import { listModels, pickModel } from '../ai.js';
 import { downloadBackup, importSheet, exportForAI, routeSheet, routeSvg } from './common.js';
 import { runsOn } from '../routes.js';
 import { applyTheme } from '../theme.js';
+import { wheel, wheelGroup } from '../motion.js';
 import { native, call, syncWatch } from '../native.js';
 import { refreshProfile } from '../fromhealth.js';
 import { syncHealth } from './common.js';
@@ -35,6 +36,16 @@ const weekOrder = ds => [...ds].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7));
 const fromHealth = (st, k) => native && st.sync?.health && !st.profile.manual?.[k];
 const setHk = (k, extra) => e => { const v = num(e.target.value); update(x => { x.profile[k] = v; x.profile.manual = { ...(x.profile.manual || {}), [k]: v != null }; extra?.(x); if (v == null) refreshProfile(x, x.health || {}); }); };
 const hint = (st, k, web) => fromHealth(st, k) ? 'From Apple Health, kept up to date' : native && st.profile.manual?.[k] ? 'Set by you. Clear it to use Apple Health again.' : web;
+// A spinning wheel for a profile number (age, weight, heart rates). Saving waits until the
+// wheel stops. In the app, a value set here is yours; "Use Apple Health" hands it back.
+function profWheel(st, k, { min, max, step = 1, unit, label, fallback, extra, after }) {
+  const p = st.profile;
+  const save = v => { update(x => { x.profile[k] = v; x.profile.manual = { ...(x.profile.manual || {}), [k]: v != null }; extra?.(x); if (v == null) refreshProfile(x, x.health || {}); }); after?.(); };
+  const values = []; for (let x = min; x <= max + 1e-9; x += step) values.push(+x.toFixed(1));
+  const w = wheel({ values, value: p[k] ?? fallback, label, visible: 3, format: v => step < 1 ? v.toFixed(1) : String(v), onsettle: v => { if (v !== get().profile[k]) save(v); } });
+  const back = native && st.sync?.health && p.manual?.[k] ? h('button', { class: 'btn plain small', type: 'button', onclick: () => save(null) }, 'Use Apple Health') : null;
+  return h('div', { class: 'prof-wheel' }, wheelGroup([w, unit ? h('span', { class: 'wsep unit' }, unit) : null], label), back);
+}
 const setP = (k, parse = v => v) => e => { const v = parse(e.target.value); update(x => { x.profile = x.profile || {}; x.profile[k] = v; }); };
 
 function backupDue(st) {
@@ -143,8 +154,8 @@ function aboutSheet() {
     return h('div', {},
       h('p', { class: 'small muted' }, 'The plan and the coach use these.'),
       list(
-        inputRow('Age', h('input', { type: 'number', value: p.age || '', onchange: setHk('age') }), native ? hint(st, 'age') : 'For heart-rate estimates'),
-        inputRow('Weight', h('input', { type: 'number', step: '0.1', value: p.weight || '', placeholder: 'kg', onchange: setHk('weight') }), native ? hint(st, 'weight') : 'For strength starting weights'),
+        inputRow('Age', profWheel(st, 'age', { min: 10, max: 90, label: 'age', unit: 'years', fallback: 17 }), native ? hint(st, 'age') : 'For heart-rate estimates'),
+        inputRow('Weight', profWheel(st, 'weight', { min: 30, max: 150, step: 0.5, label: 'weight', unit: 'kg', fallback: 60 }), native ? hint(st, 'weight') : 'For strength starting weights'),
         inputRow('Level', h('select', { onchange: setP('level') }, ...LEVELS.map(([v, t]) => h('option', { value: v, selected: p.level === v }, t))))),
       section('About me (the coach reads this)', h('div', { class: 'list' }, h('div', { class: 'row stack' }, h('textarea', { rows: 4, 'aria-label': 'About me', placeholder: 'e.g. walk 9 km a day, run alone, cold air makes my chest tight, adjustable dumbbells, no injuries', onchange: setP('notes') }, p.notes || '')))),
       h('div', { class: 'btn-row' }, h('button', { class: 'btn secondary block', type: 'button', onclick: () => { s.close(); startOnboarding({ planOnly: true }); } }, st.plan ? 'Change goal or make a new plan' : 'Make a plan')));
@@ -158,8 +169,8 @@ function hrSheet() {
     return h('div', {},
       h('p', { class: 'small muted' }, p.zonesMode === 'manual' ? 'Zones set by hand.' : 'Zones from heart-rate reserve: your resting and maximum heart rate.'),
       list(
-        inputRow('Resting', h('input', { type: 'number', value: p.restHR || '', placeholder: 'bpm', onchange: redo(setHk('restHR')) }), hint(st, 'restHR', 'Health → Heart → Resting Heart Rate')),
-        inputRow('Maximum', h('input', { type: 'number', value: p.maxHR || '', placeholder: 'bpm', onchange: redo(setHk('maxHR', x => { x.profile.maxEstimated = false; })) }), p.maxEstimated ? `Estimated from age (${estimateMaxHR(p.age || 30)}). Replace with your real peak.` : fromHealth(st, 'maxHR') ? 'Highest in a run this year, from Apple Health' : hint(st, 'maxHR', 'Highest seen in a hard effort'))),
+        inputRow('Resting', profWheel(st, 'restHR', { min: 30, max: 110, label: 'resting heart rate', unit: 'bpm', fallback: 60, after: () => s.refresh() }), hint(st, 'restHR', 'Health → Heart → Resting Heart Rate')),
+        inputRow('Maximum', profWheel(st, 'maxHR', { min: 140, max: 230, label: 'maximum heart rate', unit: 'bpm', fallback: 200, extra: x => { x.profile.maxEstimated = false; }, after: () => s.refresh() }), p.maxEstimated ? `Estimated from age (${estimateMaxHR(p.age || 30)}). Replace with your real peak.` : fromHealth(st, 'maxHR') ? 'Highest in a run this year, from Apple Health' : hint(st, 'maxHR', 'Highest seen in a hard effort'))),
       section('Zones from', seg([['hrr', 'Heart-rate reserve'], ['manual', 'By hand']], p.zonesMode || 'hrr', v => { update(x => { x.profile.zonesMode = v; if (v === 'manual' && !x.profile.manualZones && z) x.profile.manualZones = z.slice(1).map(q => q.lo); }); s.refresh(); }, 'zone method')),
       p.zonesMode === 'manual' ? list(h('div', { class: 'row' }, h('div', { class: 'main' }, h('div', { class: 'title' }, 'Zone 2–5 start at'), h('div', { class: 'meta' }, 'Four numbers, low to high')),
         ...[0, 1, 2, 3].map(i => h('input', { type: 'number', 'aria-label': `Zone ${i + 2} starts at`, style: { width: '62px' }, value: p.manualZones?.[i] || '', onchange: e => { update(x => { const m = [...(x.profile.manualZones || [0, 0, 0, 0])]; m[i] = +e.target.value; x.profile.manualZones = m; }); s.refresh(); } })))) : null,

@@ -55,6 +55,7 @@ struct HomeView: View {
                 .padding(.horizontal, 4)
             }
             .navigationTitle("Run Coach")
+            .onAppear { WatchLink.shared.ask() }
             .navigationDestination(for: Snapshot.Run.self) { RunDetail(run: $0) }
         }
     }

@@ -27,7 +27,7 @@ import { postcardSection, onThisDay, todaysArm } from './lab.js';
 import { toneLine, whyBtn, sharePlan } from './extras.js';
 import { lighterSheet, lightWord } from './lighter.js';
 import { readinessSplit } from '../guards.js';
-import { roll, fold } from '../motion.js';
+import { roll, fold, flipNumber } from '../motion.js';
 import { reviewCard, toReview } from './postrun.js';
 // Each run's numbers roll in once, the first time they show, not on every redraw.
 const rolled = new Set();
@@ -42,9 +42,10 @@ export function render(root) {
   const today = ymd();
   const d = parseYmd(today);
   const g = st.goal, G = g && GOALS[g.type];
-  const countdown = G?.race && g.date && g.date >= today ? ` · ${G.label.replace(/^Solo /, '').replace(/ marathon$/i, '')} in ${daysBetween(today, g.date)} days` : '';
+  const left = G?.race && g.date && g.date >= today ? daysBetween(today, g.date) : null;
+  const countdown = left != null ? [` · ${G.label.replace(/^Solo /, '').replace(/ marathon$/i, '')} in `, flipNumber(left, 'rc-countdown'), ' days'] : [];
   root.append(h('div', { class: 'nav' },
-    h('div', {}, h('h1', {}, 'Today'), h('div', { class: 'sub' }, `${DAY_NAMES[d.getDay()]} ${fmtDate(today)}${countdown}`)),
+    h('div', {}, h('h1', { class: 'stretch' }, 'Today'), h('div', { class: 'sub' }, `${DAY_NAMES[d.getDay()]} ${fmtDate(today)}`, ...countdown)),
     st.profile ? h('div', { class: 'nav-actions' }, h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Add: a run, an import or another sport', onclick: () => addSheet(st, today) }, icon('plus'))) : null));
 
   // Just ran: the post-run review comes first.
@@ -449,9 +450,15 @@ function goodToKnow(tips) {
 // The streak: a blue flame and the number of weeks.
 export function streakBadge(sk) {
   if (!sk.weeks && !sk.best) return null;
-  return h('button', { class: 'streak' + (sk.weeks ? '' : ' cold') + (sk.thisWeek ? ' lit' : ''), type: 'button', 'aria-label': `Streak: ${sk.weeks} weeks`, onclick: () => streakSheet(sk) },
+  // The flame grows a little with each week the streak keeps going (up to 10 weeks),
+  // and flares up once each time the app is opened.
+  const el = h('button', { class: 'streak' + (sk.weeks ? '' : ' cold') + (sk.thisWeek ? ' lit' : '') + (sk.weeks && !flared ? ' ignite' : ''), type: 'button', 'aria-label': `Streak: ${sk.weeks} weeks`, onclick: () => streakSheet(sk) },
     h('span', { class: 'flame' }, icon('flame')), h('b', {}, sk.weeks), h('span', {}, sk.weeks === 1 ? 'week' : 'weeks'));
+  el.style.setProperty('--grow', (1 + Math.min(sk.weeks, 10) * 0.025).toFixed(3));
+  if (sk.weeks) flared = true;
+  return el;
 }
+let flared = false;
 
 function streakSheet(sk) {
   sheet('Your streak', () => h('div', { class: 'streak-sheet' },

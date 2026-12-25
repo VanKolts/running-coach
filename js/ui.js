@@ -277,7 +277,7 @@ export function toast(text, { action, onAction, ms } = {}) {
 // An empty state that says why it's empty and what to do next.
 export function emptyState({ title, text, actions = [] }) {
   return h('div', { class: 'empty-state' },
-    h('div', { class: 'es-mark', 'aria-hidden': 'true' }),
+    h('div', { class: 'es-mark', 'aria-hidden': 'true' }, h('span', { class: 'es-runner' }, icon('run'))),
     title ? h('h3', {}, title) : null,
     text ? h('p', {}, text) : null,
     actions.length ? h('div', { class: 'btn-row' }, ...actions.map(([label, fn, secondary], i) => h('button', { class: 'btn' + (secondary || i ? ' secondary' : ''), type: 'button', onclick: fn }, label))) : null);
@@ -408,7 +408,9 @@ export function barChart(data, { height = 150, fmt = v => String(Math.round(v)),
     const hh = v => (H - padB - padT) * (v / max);
     if (d.value2) svg.append(s('rect', { x, y: H - padB - hh(d.value2), width: w, height: hh(d.value2), rx: 3, fill: color2 }));
     const r = s('rect', { x: x + (d.value2 ? w * 0.18 : 0), y: H - padB - hh(d.value || 0), width: d.value2 ? w * 0.64 : w, height: hh(d.value || 0), rx: 3, fill: d.color || color });
-    if (!reduceMotion()) r.animate([{ transform: 'scaleY(0)' }, { transform: 'scaleY(1)' }], { duration: 500 + i * 25, easing: 'cubic-bezier(.2,.8,.2,1)' });
+    // Bars rise one after another, like a wave running along the chart, with a small overshoot.
+    if (!reduceMotion()) r.animate([{ transform: 'scaleY(0)' }, { transform: 'scaleY(1.06)', offset: 0.7 }, { transform: 'scaleY(1)' }],
+      { duration: 520, delay: i * Math.min(45, 700 / data.length), easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'backwards' });
     r.style.transformOrigin = `0 ${H - padB}px`;
     const t = s('title'); t.textContent = d.title || `${d.label}: ${fmt(d.value || 0)}`; r.append(t);
     svg.append(r);

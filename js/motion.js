@@ -311,3 +311,23 @@ document.addEventListener('click', e => {
     fold(body, false, { onDone: () => { d.open = false; d.classList.remove('closing'); body.hidden = false; } });
   } else { d.classList.remove('closing'); d.open = true; fold(body, true); }
 });
+
+// A number that flips like a station departure board when it changes. The last value
+// shown is kept under key, so the flip plays once, the first time the new number is seen
+// (e.g. the race countdown going from 143 to 142 days).
+export function flipNumber(n, key) {
+  const now = String(n), was = localStorage.getItem(key);
+  const el = h('span', { class: 'flip', 'aria-label': now });
+  const old = was && was !== now ? was.padStart(now.length, ' ') : null;
+  [...now].forEach((ch, i) => {
+    const d = h('span', { class: 'flip-d', 'aria-hidden': 'true' }, ch);
+    if (old && old[i] !== ch && !reduceMotion()) {
+      d.dataset.old = old[i].trim();
+      d.animate([{ transform: 'rotateX(90deg)', opacity: 0.2 }, { transform: 'rotateX(-12deg)', opacity: 1, offset: 0.75 }, { transform: 'rotateX(0)' }],
+        { duration: 520, delay: 250 + i * 110, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'backwards' });
+    }
+    el.append(d);
+  });
+  localStorage.setItem(key, now);
+  return el;
+}

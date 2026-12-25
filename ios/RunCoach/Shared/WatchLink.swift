@@ -22,21 +22,42 @@ final class WatchLink: NSObject, WCSessionDelegate {
         guard s.isPaired, s.isWatchAppInstalled else { return }
         try? s.updateApplicationContext(["snapshot": data])
     }
+    /// The last summary the phone saved, sent again (the Watch app may have been
+    /// installed or reinstalled since, and the phone only sends when the plan changes).
+    func resend() {
+        if let data = pending ?? Snapshot.storedData() { pending = nil; send(data) }
+    }
+    func sessionWatchStateDidChange(_ session: WCSession) { resend() }
     func sessionDidBecomeInactive(_ session: WCSession) {}
     func sessionDidDeactivate(_ session: WCSession) { WCSession.default.activate() }
+    /// The Watch app asks for the plan when it opens.
+    func session(_ session: WCSession, didReceiveMessage message: [String: Any], replyHandler: @escaping ([String: Any]) -> Void) {
+        if message["want"] as? String == "snapshot", let data = Snapshot.storedData() { replyHandler(["snapshot": data]) }
+        else { replyHandler([:]) }
+    }
     #endif
 
     func session(_ session: WCSession, activationDidCompleteWith state: WCSessionActivationState, error: Error?) {
         #if os(iOS)
-        if state == .activated, let data = pending { pending = nil; send(data) }
+        if state == .activated { resend() }
         #else
         if let data = session.receivedApplicationContext["snapshot"] as? Data { receive(data) }
+        if state == .activated { ask() }
         #endif
     }
 
     #if os(watchOS)
     func session(_ session: WCSession, didReceiveApplicationContext context: [String: Any]) {
         if let data = context["snapshot"] as? Data { receive(data) }
+    }
+    func sessionReachabilityDidChange(_ session: WCSession) { if Snapshot.load() == nil { ask() } }
+    /// Ask the phone for the latest plan (works while the phone is nearby).
+    func ask() {
+        let s = WCSession.default
+        guard s.activationState == .activated, s.isReachable else { return }
+        s.sendMessage(["want": "snapshot"], replyHandler: { [weak self] reply in
+            if let data = reply["snapshot"] as? Data { self?.receive(data) }
+        }, errorHandler: nil)
     }
     private func receive(_ data: Data) {
         guard (try? JSONDecoder().decode(Snapshot.self, from: data)) != nil else { return }

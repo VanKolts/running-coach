@@ -60,10 +60,23 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         webView.isInspectable = true
         #endif
 
-        // Pull down to read new runs from Apple Health.
+        // Pull down to read new runs from Apple Health, with a runner instead of the spinner.
         let refresh = UIRefreshControl()
+        refresh.tintColor = .clear
         refresh.addTarget(self, action: #selector(pullToRefresh(_:)), for: .valueChanged)
+        runnerView.translatesAutoresizingMaskIntoConstraints = false
+        refresh.addSubview(runnerView)
+        NSLayoutConstraint.activate([
+            runnerView.leadingAnchor.constraint(equalTo: refresh.leadingAnchor),
+            runnerView.trailingAnchor.constraint(equalTo: refresh.trailingAnchor),
+            runnerView.topAnchor.constraint(equalTo: refresh.topAnchor),
+            runnerView.bottomAnchor.constraint(equalTo: refresh.bottomAnchor),
+        ])
         webView.scrollView.refreshControl = refresh
+        pullObserver = webView.scrollView.observe(\.contentOffset, options: [.new]) { [weak self] sv, _ in
+            guard let self, !self.runnerView.running else { return }
+            self.runnerView.setPull(max(0, -sv.contentOffset.y - sv.adjustedContentInset.top) / 110)
+        }
 
         let container = UIView()
         container.backgroundColor = Self.background
@@ -158,9 +171,20 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         load()
     }
 
+    private let runnerView = RunnerRefreshView()
+    private var pullObserver: NSKeyValueObservation?
+
     @objc private func pullToRefresh(_ sender: UIRefreshControl) {
-        webView.callAsyncJavaScript("if (window.rcSync) await window.rcSync(); return true;", arguments: [:], in: nil, in: .page) { _ in
-            sender.endRefreshing()
+        runnerView.start()
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        let started = Date()
+        webView.callAsyncJavaScript("if (window.rcSync) await window.rcSync(); return true;", arguments: [:], in: nil, in: .page) { [weak self] _ in
+            // Let the runner run for at least a moment, even when the sync is instant.
+            let wait = max(0, 0.9 - Date().timeIntervalSince(started))
+            DispatchQueue.main.asyncAfter(deadline: .now() + wait) {
+                guard let self else { sender.endRefreshing(); return }
+                self.runnerView.finish { sender.endRefreshing() }
+            }
         }
     }
 

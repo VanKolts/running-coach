@@ -76,6 +76,9 @@ struct Snapshot: Codable {
     private static func writeData(_ data: Data) { try? data.write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]) }
     #endif
 
+    /// The summary as last saved, for sending again.
+    static func storedData() -> Data? { readData() }
+
     /// Raw JSON as last received (keeps the workout descriptions the Watch app needs).
     static func loadRaw() -> [String: Any]? {
         guard let data = readData() else { return nil }

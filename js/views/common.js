@@ -243,7 +243,7 @@ export function openRun(id) {
       h('div', { class: 'rh-row' },
         r.distance ? h('div', {}, h('b', {}, fmtTime(r.duration)), h('span', {}, 'time')) : null,
         pace ? h('div', {}, h('b', {}, fmtPace(pace, false)), h('span', {}, 'per km')) : null,
-        r.avgHR ? h('div', {}, h('b', {}, String(r.avgHR)), h('span', {}, zn ? `bpm · zone ${zn}` : 'bpm avg')) : null),
+        r.avgHR ? h('div', {}, h('b', { class: 'hr-num' }, beatingHeart(r.avgHR), String(r.avgHR)), h('span', {}, zn ? `bpm · zone ${zn}` : 'bpm avg')) : null),
       extra.length ? h('div', { class: 'rh-extra' }, extra.join(' · ')) : null));
     const story = runStory(r, st, session, zs, z);
     if (story) kids.push(h('p', { class: 'run-story' }, story));
@@ -860,4 +860,11 @@ function hrWheel(which, v, onchange) {
 export function rpeDial(value, onpick, { dark = false, onchange } = {}) {
   const tone = n => 'r' + (n <= 3 ? 1 : n <= 5 ? 2 : n <= 7 ? 3 : 4);
   return dial({ values: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], value: value || 5, label: 'how hard it felt, 1 to 10', itemClass: tone, dark, onchange, onsettle: onpick });
+}
+
+// A small heart that beats at the run's own average heart rate (one beat every 60/bpm s).
+function beatingHeart(bpm) {
+  const el = h('span', { class: 'hr-heart', 'aria-hidden': 'true' }, icon('heart'));
+  el.style.setProperty('--beat', (60 / Math.max(40, Math.min(220, bpm))).toFixed(3) + 's');
+  return el;
 }

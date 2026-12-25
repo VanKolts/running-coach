@@ -12,6 +12,17 @@ import { pageTransition, revealBelowFold, confetti } from './motion.js';
 installErrorLog();
 applyTheme();
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyTheme);
+// Stretchy titles: pulling past the top stretches the big title a little, and it springs
+// back as the page settles, like iOS rubber-banding.
+let stretchRaf = 0;
+addEventListener('scroll', () => {
+  if (stretchRaf) return;
+  stretchRaf = requestAnimationFrame(() => {
+    stretchRaf = 0;
+    const pull = Math.max(0, -scrollY);
+    for (const t of document.querySelectorAll('.nav h1')) t.style.transform = pull && !matchMedia('(prefers-reduced-motion: reduce)').matches ? `scale(${(1 + Math.min(pull, 140) / 700).toFixed(3)})` : '';
+  });
+}, { passive: true });
 import * as today from './views/today.js';
 import * as plan from './views/plan.js';
 import * as progress from './views/progress.js';
