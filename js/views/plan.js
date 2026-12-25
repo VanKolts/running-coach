@@ -2,7 +2,7 @@ import { get, update } from '../store.js';
 import { native, call } from '../native.js';
 import { fold } from '../motion.js';
 import { h, icon, row, section, list, toast, barChart, lineChart, confirmSheet, emptyState, tile, expandable, swipeable, sheet, chartFull } from '../ui.js';
-import { GOALS, SESSION_INFO, phaseName, HARD_TYPES, allSessions } from '../plan.js';
+import { GOALS, SESSION_INFO, phaseName, HARD_TYPES, allSessions, weekNotes } from '../plan.js';
 import { paces, hrZones, PACE_NAMES, predictTime } from '../science.js';
 import { history, monthName } from '../analysis.js';
 import { illSheet, openSession, partText, typeName, isHard, markSession, loadPlanSheet, justTicked, watchTicks } from './common.js';
@@ -173,7 +173,7 @@ function weekCard(st, w, cur, today) {
   return h('button', { class: 'wk-card' + (w === cur ? ' current' : ''), type: 'button', 'aria-label': `Week ${w.n}, ${fmtMins(w.mins)}. Open the week`, onclick: () => weekSheet(w.n) },
     h('span', { class: 'wk-top' }, h('b', {}, `Week ${w.n}`), h('span', { class: 'muted' }, w === cur ? 'This week' : `${fmtDate(w.monday)} – ${fmtDate(addDays(w.monday, 6))}`), h('span', { class: 'sp' }), h('b', { class: 'wk-mins' }, fmtMins(w.mins)), icon('chev', 'chev')),
     h('span', { class: 'wk-days', 'aria-hidden': 'true' }, ...days),
-    h('span', { class: 'small muted' }, [`${runs.filter(s => !s.skipped).length} runs`, long ? `long run ${fmtMins(long.mins)}` : null, w.monday <= today ? `${done}/${runs.length} done` : null, w.recovery ? 'easier week' : null, changed ? 'changed by you' : null].filter(Boolean).join(' · ')));
+    h('span', { class: 'small muted' }, [`${runs.filter(s => !s.skipped).length} runs`, long ? `long run ${fmtMins(long.mins)}` : null, w.monday <= today ? `${done}/${runs.length} done` : null, w.recovery ? (w.sessions.some(s => s.type === 'tt') ? 'easier week + time trial' : 'easier week') : null, changed ? 'changed by you' : null].filter(Boolean).join(' · ')));
 }
 
 /** A week on its own: tap a run to move it, make it lighter, skip it or tick it off. */
@@ -225,7 +225,7 @@ export function weekSheet(n, openId = null) {
     return h('div', { class: 'week-sheet' },
       h('div', { class: 'ws-kicker' }, phaseName(w)), h('div', { class: 'ws-sub' }, `${fmtDate(w.monday)} – ${fmtDate(addDays(w.monday, 6))} · ${fmtMins(runMins)} of running`),
       h('div', { class: 'wk-days big', 'aria-hidden': 'true' }, ...days),
-      w.notes?.length ? h('details', { class: 'week-notes' }, h('summary', {}, P.custom ? 'Notes for this week' : w.recovery ? 'Why this week is lighter' : 'Why this week looks like this'), h('ul', {}, ...w.notes.map(t => h('li', {}, t)))) : null,
+      weekNotes(w).length ? h('details', { class: 'week-notes' }, h('summary', {}, P.custom ? 'Notes for this week' : w.recovery ? 'Why this week is lighter' : 'Why this week looks like this'), h('ul', {}, ...weekNotes(w).map(t => h('li', {}, t)))) : null,
       h('div', { class: 'sec-head' }, h('h2', {}, 'Runs'), h('span', { class: 'small muted' }, 'Tap a run to change it')),
       ...w.sessions.map(runCard));
   }, { tall: true });
@@ -357,7 +357,7 @@ function printPlan(st) {
   }
   for (const w of P.weeks) {
     wrap.append(h('h3', {}, `Week ${w.n} · ${fmtDate(w.monday, { year: true })} · ${phaseName(w)} · ${fmtMins(w.mins)}`));
-    if (w.notes?.length) wrap.append(h('ul', { class: 'print-notes' }, ...w.notes.map(n => h('li', {}, n))));
+    if (weekNotes(w).length) wrap.append(h('ul', { class: 'print-notes' }, ...weekNotes(w).map(n => h('li', {}, n))));
     wrap.append(h('table', {}, h('tbody', {}, ...w.sessions.map(s => h('tr', {},
       h('td', {}, s.done ? '☑' : '☐'),
       h('td', {}, `${DAY_NAMES[parseYmd(s.date).getDay()]} ${parseYmd(s.date).getDate()}`),

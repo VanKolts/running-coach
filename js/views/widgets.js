@@ -247,7 +247,7 @@ export function trendTile(t) {
   return h('div', { class: 'htile trend' },
     h('div', { class: 'ht-k' }, t.k),
     h('div', { class: 'ht-v' }, h('b', {}, t.fmt(t.a)), t.unit ? h('small', {}, t.unit) : null),
-    h('div', { class: 'ht-sub' }, h('span', { class: 'arrow ' + (better == null ? 'flat' : better ? 'up' : 'down') }, arrow), ` from ${t.fmt(t.b)}`));
+    h('div', { class: 'ht-sub' }, h('span', { class: 'arrow ' + (better == null ? 'flat' : better ? 'up' : 'down') }, arrow), ` from ${t.fmt(t.b)}${t.unit === '/km' && !flat ? (ch < 0 ? ', faster' : ', slower') : ''}`));
 }
 
 // ---- a shareable image of a run (1080 × 1350, portrait for stories and feeds) ----

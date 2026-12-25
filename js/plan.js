@@ -147,7 +147,12 @@ const niceDown = x => x < 60 ? Math.floor(x + 1e-9) : Math.floor(x / 5 + 1e-9) *
 const niceNear = x => x < 60 ? Math.round(x) : Math.round(x / 5) * 5;
 const round5 = x => Math.round(x / 5) * 5;
 const floor5 = x => Math.floor(x / 5 + 1e-9) * 5;
-export const PHASE_LABEL = { base: 'Base', build: 'Build', specific: 'Race', taper: 'Taper' };
+// An easier week that holds a time trial (added with the plan or later) explains it,
+// instead of the plain lighter-week note that says there's no hard session.
+const TT_WEEK = 'Lighter week with a 5K time trial instead of the long run. The other runs are short and easy, so you\u2019re fresh for one hard effort that shows how much fitter you are. The minutes look high because the trial includes a warm-up and cool-down.';
+export const weekNotes = w => w.recovery && w.sessions?.some(s => s.type === 'tt')
+  ? [TT_WEEK, ...(w.notes || []).filter(n => !/^Lighter week/.test(n))] : (w.notes || []);
+export const PHASE_LABEL = { base: 'Base', build: 'Build', specific: 'Race pace', taper: 'Taper' };
 export const phaseName = w => w.phaseLabel ? w.phaseLabel + (w.recovery ? ', recovery' : '') : (w.meta?.rw ? 'Run/walk' : w.meta?.hold ? 'Hold' : PHASE_LABEL[w.phase] || w.phase) + (w.recovery ? ', recovery' : '');
 
 export function generatePlan(input) {

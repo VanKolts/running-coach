@@ -138,6 +138,11 @@ export function markSession(id, patch) {
   const f0 = findSession(get().plan, id);
   if (!f0) return;
   const before = { done: !!f0.session.done, skipped: f0.session.skipped || false, partial: !!f0.session.partial };
+  // Running a day or two early is normal; ticking off runs further ahead is a slip.
+  if (patch.done && daysBetween(ymd(), f0.session.date) > 2 && !f0.session.noRun) {
+    toast(`That run is on ${fmtDate(f0.session.date)}. Tick it off once you've run it.`);
+    return;
+  }
   if (patch.done) patch = { ...patch, partial: false };
   justTicked = patch.done ? id : null;
   update(() => Object.assign(f0.session, patch));

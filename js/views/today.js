@@ -407,7 +407,7 @@ function comingUp(st, today) {
     const ss = all.filter(s => s.date === d), run = ss.find(s => !s.noRun), other = ss.find(s => s.noRun), s = run || other;
     const meta = run ? (run.done ? 'Done' : /^long/.test(run.type) ? 'Easy, longest this week' : run.parts.length === 1 && run.parts[0].pace === 'E' && hr ? `${hr.lo}–${hr.hi} bpm` : SESSION_INFO[run.type]?.rpe || `${run.mins} min`)
       : other ? other.title : holiday(d) || 'Recover';
-    const kids = [h('span', { class: 'cu-day' }, i === 1 ? 'Tomorrow' : `${DAY_NAMES[parseYmd(d).getDay()]} ${parseYmd(d).getDate()}`), h('i', { class: 'm-plan k-' + (run ? kindOf(run) : 'rest') }), h('b', {}, run ? run.title : 'Rest'), h('small', {}, meta)];
+    const kids = [h('span', { class: 'cu-day' }, i === 1 ? 'Tomorrow' : `${DAY_NAMES[parseYmd(d).getDay()]} ${parseYmd(d).getDate()}`), h('i', { class: 'm-plan k-' + (run ? kindOf(run) : 'rest') }), h('b', {}, run ? run.title : other ? other.title : 'Rest'), h('small', {}, run ? meta : other ? 'No run' : meta)];
     cells.push(s ? h('button', { class: 'cu', type: 'button', onclick: () => openSession(s.id) }, ...kids) : h('div', { class: 'cu' }, ...kids));
   }
   if (!cells.length) return null;
