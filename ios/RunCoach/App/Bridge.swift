@@ -88,6 +88,14 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
             let since = (d["since"] as? NSNumber).map { Date(timeIntervalSince1970: $0.doubleValue / 1000) }
             let limit = max(1, min(100, (d["limit"] as? NSNumber)?.intValue ?? 25))
             return try await HealthSync.shared.workouts(since: since, limit: limit)
+        case "health.strength":
+            let since = (d["since"] as? NSNumber).map { Date(timeIntervalSince1970: $0.doubleValue / 1000) } ?? Date().addingTimeInterval(-14 * 86400)
+            return ["workouts": try await HealthSync.shared.strength(since: since)]
+        case "health.saveStrength":
+            guard let s = (d["start"] as? NSNumber)?.doubleValue, let e = (d["end"] as? NSNumber)?.doubleValue else { throw BridgeError("Missing times") }
+            let r = try await HealthSync.shared.saveStrength(start: Date(timeIntervalSince1970: s / 1000), end: Date(timeIntervalSince1970: e / 1000),
+                                                             kcal: (d["kcal"] as? NSNumber)?.doubleValue, name: d["name"] as? String)
+            return ["result": r]
         case "health.profile":
             return await HealthSync.shared.profile()
         case "health.metrics":

@@ -108,7 +108,7 @@ export function startWorkout(session, { onFinish } = {}) {
     window.speechSynthesis?.cancel();
     ov.classList.add('leaving');
     setTimeout(() => { ov.remove(); if (!document.querySelector('.overlay')) document.documentElement.classList.remove('sheet-open'); }, 250);
-    if (finished) onFinish?.({ mins: Math.round((Date.now() - t0) / 60000), sets: list.reduce((a, e) => a + e.sets, 0) });
+    if (finished) onFinish?.({ mins: Math.round((Date.now() - t0) / 60000), sets: list.reduce((a, e) => a + e.sets, 0), start: t0, end: Date.now() });
   };
 
   // Leaving the app during a rest: ask the phone to say when it is over.

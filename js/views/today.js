@@ -5,7 +5,7 @@ import { sessionsOn, weekOf, allSessions, GOALS, SESSION_INFO, rebuildFrom, phas
 import { readiness, hrZones, paces } from '../science.js';
 import { zoneCheck, easyTooHard, runCountAdvice, weekStreak, highlights } from '../analysis.js';
 import { weeklyEffort } from '../effort.js';
-import { illSheet, openSession, openRun, partText, logRunSheet, checkinSheet, importSheet, isHard, downloadBackup, markSession, justTicked, watchTicks, syncHealth } from './common.js';
+import { strengthDone, illSheet, openSession, openRun, partText, logRunSheet, checkinSheet, importSheet, isHard, downloadBackup, markSession, justTicked, watchTicks, syncHealth } from './common.js';
 import { native, call, haptic } from '../native.js';
 import { startOnboarding } from './onboarding.js';
 import { weekSheet } from './plan.js';
@@ -195,7 +195,7 @@ function sessionHero(st, s, today, rd) {
 function heroActions(st, s, run, auto, today) {
   const kind = s.type === 'tt' ? 'time trial' : s.type === 'race' ? 'race' : 'run';
   const all = [
-    s.type === 'strength' && !s.done ? ['Start', 'play', () => startWorkout(s, { onFinish: r => markSession(s.id, { done: true, skipped: false, log: r }) })] : null,
+    s.type === 'strength' && !s.done ? ['Start', 'play', () => startWorkout(s, { onFinish: r => strengthDone(s, r) })] : null,
     isOn('warmup') && isHard(s) && !s.done && !s.skipped && s.date === today ? ['Warm-up drills', 'play', () => warmupSheet()] : null,
     !native && !s.done && !s.noRun ? ['Log run', 'plus', () => logRunSheet({ date: today, sessionId: s.id, kind })] : null,
     !s.done && (s.noRun || !auto) ? ['Done', 'check', () => markSession(s.id, { done: true, skipped: false })] : null,

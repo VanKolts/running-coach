@@ -1,5 +1,7 @@
-// Run Coach on the Apple Watch: today's run, the week, what's next, and a Start button
-// that opens the session (with its pace and heart-rate alerts) in the Workout app.
+// Run Coach on the Apple Watch: today's session, the week, what's next, and a Start
+// button that opens it in the Workout app: runs with their pace and heart-rate alerts,
+// strength as a timed strength workout. The Workout app records it and saves it to
+// Apple Health, so every session shows in the Fitness app.
 // It gets the plan summary from the iPhone app; it holds no health data.
 
 import SwiftUI
@@ -128,15 +130,19 @@ struct StartButton: View {
     var body: some View {
         Button {
             Task {
-                guard let spec = Snapshot.workoutSpec(for: run.id), let w = WatchPlans.customWorkout(spec) else {
+                guard let spec = Snapshot.workoutSpec(for: run.id) else {
                     error = "This session has no steps to send."
                     return
                 }
-                do { try await WorkoutPlan(.custom(w)).openInWorkoutApp() }
+                let plan: WorkoutPlan
+                if let s = WatchPlans.strengthWorkout(spec) { plan = WorkoutPlan(.goal(s)) }
+                else if let w = WatchPlans.customWorkout(spec) { plan = WorkoutPlan(.custom(w)) }
+                else { error = "This session has no steps to send."; return }
+                do { try await plan.openInWorkoutApp() }
                 catch { self.error = "Couldn't open the Workout app." }
             }
         } label: {
-            Label("Start", systemImage: "figure.run")
+            Label("Start", systemImage: run.kind == "strength" ? "dumbbell.fill" : "figure.run")
                 .font(.headline).frame(maxWidth: .infinity)
         }
         .tint(accent)

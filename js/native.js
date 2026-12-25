@@ -131,8 +131,11 @@ export function sendSnapshot(st) {
   snapTimer = setTimeout(() => {
     const today = ymd();
     const sessions = st.plan ? allSessions(st.plan) : [];
-    const runOf = s => s && { id: s.id, date: s.date, day: DAY_NAMES[parseYmd(s.date).getDay()], title: s.title, mins: s.mins || null, kind: kindOf(s), done: !!s.done, skipped: !!s.skipped, parts: (s.parts || []).map(p => p.reps ? `${p.reps} × ${p.work}` : p.mins ? `${p.mins}′ ${p.label.toLowerCase()}` : p.dist ? `${p.dist >= 1000 ? p.dist / 1000 + ' km' : p.dist + ' m'} ${p.label.toLowerCase()}` : p.label), workout: workoutSpec(s, st) };
-    const todays = sessions.filter(s => s.date === today && !s.noRun);
+    const runOf = s => s && { id: s.id, date: s.date, day: DAY_NAMES[parseYmd(s.date).getDay()], title: s.title, mins: s.mins || null, kind: kindOf(s), done: !!s.done, skipped: !!s.skipped, parts: (s.parts || []).map(p => p.reps ? `${p.reps} × ${p.work}` : p.mins ? `${p.mins}′ ${p.label.toLowerCase()}` : p.dist ? `${p.dist >= 1000 ? p.dist / 1000 + ' km' : p.dist + ' m'} ${p.label.toLowerCase()}` : p.label), workout: s.type === 'strength' ? { strength: true, minutes: s.mins || 20, name: s.title } : workoutSpec(s, st) };
+    // Strength days go to the Watch too (a timed strength workout in the Workout app),
+    // so they're no longer shown there as rest days.
+    const shown = s => !s.noRun || s.type === 'strength';
+    const todays = sessions.filter(s => s.date === today && shown(s)).sort((a, b) => (a.noRun ? 1 : 0) - (b.noRun ? 1 : 0));
     const week = st.plan?.weeks.find(w => w.sessions.some(s => s.date === today)) || null;
     const runs = week ? week.sessions.filter(s => !s.noRun) : [];
     const snap = {
@@ -141,7 +144,7 @@ export function sendSnapshot(st) {
       restDay: !!st.plan && !todays.length,
       week: week ? { n: week.n, of: st.plan.weeks.length, done: runs.filter(s => s.done).length, runs: runs.length,
         doneMins: runs.filter(s => s.done).reduce((a, s) => a + (s.mins || 0), 0), mins: runs.reduce((a, s) => a + (s.mins || 0), 0) } : null,
-      next: sessions.filter(s => s.date > today && !s.noRun).slice(0, 4).map(runOf),
+      next: sessions.filter(s => s.date > today && shown(s)).slice(0, 4).map(runOf),
       goal: st.goal?.date ? { label: st.goal.label || null, date: st.goal.date } : null,
     };
     const key = JSON.stringify({ ...snap, generated: 0 });
@@ -151,6 +154,7 @@ export function sendSnapshot(st) {
   }, 800);
 }
 function kindOf(s) {
+  if (s.type === 'strength') return 'strength';
   if (s.type === 'long') return 'long';
   if (s.type === 'tt' || s.type === 'race') return 'test';
   if (['fartlek', 'interval', 'threshold', 'reps', 'long_rp'].includes(s.type)) return 'quality';

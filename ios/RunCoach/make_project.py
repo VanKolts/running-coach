@@ -47,7 +47,7 @@ TARGETS = [
             'ASSETCATALOG_COMPILER_APPICON_NAME': 'AppIcon', 'ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME': 'AccentColor',
             'INFOPLIST_KEY_CFBundleDisplayName': '"Run Coach"',
             'INFOPLIST_KEY_NSHealthShareUsageDescription': '"Run Coach reads your runs, heart rate, routes and daily health values to fill in your training log. It never changes anything in Health."',
-            'INFOPLIST_KEY_NSHealthUpdateUsageDescription': '"Run Coach does not write to Health. It sends your planned runs to the Workout app on your Apple Watch."',
+            'INFOPLIST_KEY_NSHealthUpdateUsageDescription': '"Run Coach saves strength sessions you do with its strength player as workouts, so they show in the Fitness app. It never changes anything else."',
             'INFOPLIST_KEY_UISupportedInterfaceOrientations': 'UIInterfaceOrientationPortrait',
             'INFOPLIST_KEY_UIApplicationSceneManifest_Generation': 'YES',
             'LD_RUNPATH_SEARCH_PATHS': '("$(inherited)", "@executable_path/Frameworks")',

@@ -1,7 +1,10 @@
-// Reads runs and daily health values from Apple Health.
+// Reads runs and daily health values from Apple Health, and saves strength sessions
+// done with the app's strength player, so they show in the Fitness app.
 //
-// Read-only: the app asks for no write access, so it cannot change or delete anything
-// in Health. What it reads goes only to the app's own data on this phone.
+// The only thing it writes is those strength workouts (time and, if your weight is
+// known, an estimate of active energy). It never changes or deletes anything else,
+// and it asks for write access only the first time one is saved. What it reads goes
+// only to the app's own data on this phone.
 
 import Foundation
 import HealthKit
@@ -29,8 +32,10 @@ final class HealthSync {
     // MARK: Runs
 
     /// Running workouts that started at or after `since`, oldest first, `limit` at a time.
+    /// Workouts this app saved itself are left out (they're already in its log).
     func workouts(since: Date?, limit: Int) async throws -> [String: Any] {
-        var preds = [HKQuery.predicateForWorkouts(with: .running)]
+        var preds = [HKQuery.predicateForWorkouts(with: .running),
+                     NSCompoundPredicate(notPredicateWithSubpredicate: HKQuery.predicateForObjects(from: HKSource.default()))]
         if let since { preds.append(HKQuery.predicateForSamples(withStart: since, end: nil, options: .strictStartDate)) }
         let pred = NSCompoundPredicate(andPredicateWithSubpredicates: preds)
         let all = try await HKSampleQueryDescriptor(predicates: [.workout(pred)],
@@ -99,6 +104,56 @@ final class HealthSync {
                                             options: [.cumulativeSum, .separateBySource])
         guard let stats = try? await q.result(for: store), let sources = stats.sources else { return nil }
         return sources.compactMap { stats.sumQuantity(for: $0)?.doubleValue(for: .count()) }.max()
+    }
+
+    // MARK: Strength sessions
+
+    private static let strengthTypes: [HKWorkoutActivityType] = [.traditionalStrengthTraining, .functionalStrengthTraining, .coreTraining]
+    private func strengthPredicate() -> NSPredicate {
+        NSCompoundPredicate(orPredicateWithSubpredicates: Self.strengthTypes.map { HKQuery.predicateForWorkouts(with: $0) })
+    }
+
+    /// Strength workouts since a date (from any app, e.g. the Watch's Workout app),
+    /// so a session recorded on the Watch can tick off the day's strength session.
+    func strength(since: Date) async throws -> [[String: Any]] {
+        let pred = NSCompoundPredicate(andPredicateWithSubpredicates: [strengthPredicate(),
+                   HKQuery.predicateForSamples(withStart: since, end: nil, options: .strictStartDate)])
+        let ws = try await HKSampleQueryDescriptor(predicates: [.workout(pred)], sortDescriptors: [SortDescriptor(\.startDate)], limit: 200).result(for: store)
+        return ws.map { ["uuid": $0.uuid.uuidString, "start": ms($0.startDate), "end": ms($0.endDate), "duration": $0.duration,
+                         "mine": $0.sourceRevision.source == HKSource.default()] }
+    }
+
+    /// Saves a strength session as a workout in Apple Health (it then shows in the
+    /// Fitness app). Skipped when a strength workout already covers that time, such as
+    /// one recorded on the Watch at the same moment. Returns "saved" or "exists".
+    func saveStrength(start: Date, end: Date, kcal: Double?, name: String?) async throws -> String {
+        guard HKHealthStore.isHealthDataAvailable() else { throw BridgeError("Apple Health isn't available on this device") }
+        guard end > start, end.timeIntervalSince(start) < 4 * 3600 else { throw BridgeError("That session's times don't add up") }
+        let energy = HKQuantityType(.activeEnergyBurned)
+        try await store.requestAuthorization(toShare: [HKObjectType.workoutType(), energy], read: readTypes)
+        guard store.authorizationStatus(for: HKObjectType.workoutType()) == .sharingAuthorized else {
+            throw BridgeError("Run Coach isn't allowed to save workouts. Turn it on in Settings → Health → Data Access → Run Coach.")
+        }
+        let overlap = NSCompoundPredicate(andPredicateWithSubpredicates: [strengthPredicate(),
+                      HKQuery.predicateForSamples(withStart: start.addingTimeInterval(-300), end: end.addingTimeInterval(300), options: [])])
+        if let found = try? await HKSampleQueryDescriptor(predicates: [.workout(overlap)], sortDescriptors: [], limit: 1).result(for: store), !found.isEmpty {
+            return "exists"
+        }
+        let config = HKWorkoutConfiguration()
+        config.activityType = .traditionalStrengthTraining
+        config.locationType = .indoor
+        let builder = HKWorkoutBuilder(healthStore: store, configuration: config, device: .local())
+        try await builder.beginCollection(at: start)
+        if let kcal, kcal > 0, kcal < 2000, store.authorizationStatus(for: energy) == .sharingAuthorized {
+            let sample = HKQuantitySample(type: energy, quantity: HKQuantity(unit: .kilocalorie(), doubleValue: kcal), start: start, end: end)
+            try await builder.addSamples([sample])
+        }
+        var meta: [String: Any] = [HKMetadataKeyIndoorWorkout: true]
+        if let name, !name.isEmpty { meta[HKMetadataKeyWorkoutBrandName] = String(name.prefix(40)) }
+        try await builder.addMetadata(meta)
+        try await builder.endCollection(at: end)
+        _ = try await builder.finishWorkout()
+        return "saved"
     }
 
     // MARK: About you (set once in the Health app)

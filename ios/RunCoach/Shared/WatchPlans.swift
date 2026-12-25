@@ -43,6 +43,15 @@ enum WatchPlans {
         return (WorkoutPlan(.custom(workout), id: id), when)
     }
 
+    /// A strength session: a timed strength workout in the Workout app, which records
+    /// heart rate and saves it to Apple Health (so it shows in Fitness).
+    static func strengthWorkout(_ spec: [String: Any]) -> SingleGoalWorkout? {
+        guard spec["strength"] as? Bool == true else { return nil }
+        let mins = max(5, min(90, num(spec["minutes"]) ?? 20))
+        guard SingleGoalWorkout.supportsActivity(.traditionalStrengthTraining) else { return nil }
+        return SingleGoalWorkout(activity: .traditionalStrengthTraining, location: .indoor, goal: .time(mins, .minutes))
+    }
+
     static func customWorkout(_ spec: [String: Any]) -> CustomWorkout? {
         let blocks = (spec["blocks"] as? [[String: Any]] ?? []).compactMap(block)
         guard !blocks.isEmpty else { return nil }

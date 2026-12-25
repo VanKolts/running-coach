@@ -89,10 +89,44 @@ function strengthBlock(session, st, closeSheet) {
       body);
   });
   return h('div', {},
-    !session.done ? h('button', { class: 'btn block', type: 'button', style: { margin: '4px 0 14px' }, onclick: () => { closeSheet?.(); startWorkout(session, { onFinish: r => markSession(session.id, { done: true, skipped: false, log: r }) }); } }, icon('play'), 'Start workout') : null,
+    !session.done ? h('button', { class: 'btn block', type: 'button', style: { margin: '4px 0 14px' }, onclick: () => { closeSheet?.(); startWorkout(session, { onFinish: r => strengthDone(session, r) }); } }, icon('play'), 'Start workout') : null,
     section(/core only/i.test(session.title) ? 'Core · about 5 min' : `${stage.name} · about 20 min`, h('div', { class: 'list ex-list' }, ...rows)),
     h('p', { class: 'foot small muted' }, 'Tap an exercise for how to do it. ' + (dropped ? 'Hops are left out: no soft ground. ' : '') + 'Rest 60–90 s between sets; finish each set with 2–3 reps to spare.'),
     null);
+}
+
+// ---------- strength in Apple Health ----------
+// A finished strength session is ticked off and, in the iPhone app, saved to Apple
+// Health as a strength workout, so it shows in the Fitness app. Energy: resistance
+// training with several exercises is about 3.5 METs (2024 Adult Compendium of Physical
+// Activities); active energy leaves out the resting 1 MET.
+export function strengthDone(session, r) {
+  markSession(session.id, { done: true, skipped: false, log: { mins: r.mins, sets: r.sets } });
+  const st = get();
+  if (!native || st.prefs?.healthWrite === false || !r.start || !r.end || r.end - r.start < 60000) return;
+  const kg = latestMetric('weight')?.value || st.profile?.weight || null;
+  const kcal = kg ? Math.round((3.5 - 1) * kg * (r.end - r.start) / 3600000) : null;
+  call('health.saveStrength', { start: r.start, end: r.end, kcal, name: 'Run Coach' })
+    .then(res => { if (res?.result === 'saved') toast('Saved to Apple Health and Fitness'); })
+    .catch(e => toast('Apple Health: ' + e.message));
+}
+
+// A strength workout recorded on the Watch (in the Workout app) ticks off that day's
+// strength session. Only sessions not already done, and only within the last 2 weeks.
+export async function tickStrengthFromHealth() {
+  if (!native || !get().plan) return 0;
+  const res = await call('health.strength', { since: Date.now() - 14 * 864e5 }).catch(() => null);
+  const ws = (res?.workouts || []).filter(w => !w.mine && w.duration >= 5 * 60);
+  let n = 0;
+  if (!ws.length) return 0;
+  update(x => {
+    for (const w of ws) {
+      const day = ymd(new Date(w.start));
+      for (const wk of x.plan.weeks) for (const se of wk.sessions)
+        if (se.type === 'strength' && se.date === day && !se.done && !se.skipped) { se.done = true; se.log = { mins: Math.round(w.duration / 60), from: 'watch' }; n++; }
+    }
+  });
+  return n;
 }
 
 // ---------- ticking sessions, with undo ----------
@@ -511,12 +545,14 @@ export function maybePB(msg, date) {
   const m = /^Paces updated: VDOT ([\d.]+) → ([\d.]+)/.exec(msg || '');
   if (!m || +m[2] <= +m[1]) return false;
   const st = get(), p = paces(+m[2]), old = paces(+m[1]);
-  const from = st.profile?.vdotFrom || '';
+  // The race or time trial that moved it (fitness now comes from the whole log).
+  const r = st.runs.find(x => x.date === date && (x.kind === 'race' || x.kind === 'time trial'));
+  const from = r ? `${fmtKm(r.distance)} in ${fmtTime(r.duration)}` : 'New best';
   sheet('New best', s => {
     const card = h('div', { class: 'pb-card' },
       h('div', { class: 'pb-trophy' }, icon('trophy')),
-      h('div', { class: 'pb-title' }, from.replace(/ on .*$/, '')),
-      h('div', { class: 'pb-sub' }, `${fmtDate(date, { day: true })} · your fastest yet`),
+      h('div', { class: 'pb-title' }, from),
+      h('div', { class: 'pb-sub' }, `${fmtDate(date, { day: true })} · your fitness went up`),
       h('div', { class: 'pb-vdot' }, h('span', {}, 'Fitness'), h('b', {}, `${(+m[1]).toFixed(1)} → `), roll(h('b', { class: 'pb-new' }), (+m[2]).toFixed(1))));
     // The trophy spins in, a burst from it, then confetti falls over the whole screen.
     setTimeout(() => burst(card.querySelector('.pb-trophy'), { n: 22, spread: 110, size: 8 }), 700);
@@ -537,8 +573,8 @@ export function afterNewRun(x, run) {
     const old = x.profile.vdot;
     refreshFitness(x);
     const v = x.profile.vdot;
-    if (old && v && Math.abs(v - old) >= 0.1) return `Paces updated from all your runs: fitness ${old.toFixed(1)} → ${v.toFixed(1)}`;
-    if (!old && v) return `Paces set from your runs: fitness ${v.toFixed(1)}`;
+    if (old && v && Math.abs(v - old) >= 0.1) return `Paces updated: VDOT ${old.toFixed(1)} → ${v.toFixed(1)}`;
+    if (!old && v) return `Paces set from your runs: VDOT ${v.toFixed(1)}`;
   } else if (x.profile) refreshFitness(x);
   const sp = spikeFor(run, x.runs);
   const lab = spikeLabel(sp?.ratio);
@@ -566,6 +602,7 @@ export function syncHealth({ quiet = false, onProgress, background = false } = {
     try {
       const res = await healthSync({ since, metricsSince: lastMetric ? addDays(lastMetric, -3) : null, onProgress });
       const about = await call('health.profile').catch(() => ({}));
+      const strengthTicked = await tickStrengthFromHealth();
       const runs = res.workouts.map(runFromHealthKit);
       let added = [], m = 0, linked = 0, pb = null;
       update(x => {
@@ -590,6 +627,7 @@ export function syncHealth({ quiet = false, onProgress, background = false } = {
         if (isOn('postrun') && newest && daysBetween(newest.date, ymd()) <= 1) setTimeout(() => import('./postrun.js').then(m => m.reviewSheet(newest.id)), 500);
         else toast(`${added.length} new run${added.length === 1 ? '' : 's'} from Apple Health${linked ? `, ${linked} ticked off` : ''}`);
       }
+      else if (strengthTicked) toast(`Strength from your Watch ticked off`);
       else if (!quiet) toast(m ? `Up to date · ${m} new health values` : 'Up to date');
       return { added: added.length, metrics: m, linked };
     } catch (e) {
