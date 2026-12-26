@@ -61,14 +61,37 @@ export function fmtDate(s, opts = {}) {
   return opts.year ? `${withDay} ${d.getFullYear()}` : withDay;
 }
 
-// Which night a piece of sleep belongs to: the morning you woke up. Counted noon to
-// noon, so a night isn't split at midnight. Sleep wholly between 11:00 and 19:00 is
-// a nap and doesn't count. Takes ms timestamps; returns 'YYYY-MM-DD' or null.
-export function sleepNight(startMs, endMs) {
-  const s = new Date(startMs), e = new Date(endMs);
-  const hs = s.getHours() + s.getMinutes() / 60, he = e.getHours() + e.getMinutes() / 60;
-  if (ymd(s) === ymd(e) && hs >= 11 && he <= 19) return null;
-  return ymd(new Date(endMs + 12 * 3600 * 1000));
+// Sleep per night from Apple Health's sleep pieces (the Watch writes one per sleep
+// stage, a few minutes each). Pieces from one source are joined into sleeps: a gap of
+// over an hour starts a new one, and overlapping pieces are counted once. A sleep is
+// dated by the morning you woke up (one that ends after 18:00 counts for the next day),
+// so a lie-in stays whole. A sleep wholly between 11:00 and 19:00 is a nap and doesn't
+// count. If the phone and the Watch both recorded a night, the source with more wins.
+// Takes [{ a, b, src }] in ms; returns Map 'YYYY-MM-DD' -> seconds asleep.
+export function sleepByNight(pieces) {
+  const bySrc = new Map();
+  for (const p of pieces) { if (!(p.b > p.a)) continue; if (!bySrc.has(p.src)) bySrc.set(p.src, []); bySrc.get(p.src).push(p); }
+  const out = new Map();
+  for (const list of bySrc.values()) {
+    list.sort((x, y) => x.a - y.a);
+    const sleeps = [];
+    let cur = null, reach = 0; // reach: the furthest end so far, so overlaps count once
+    for (const { a, b } of list) {
+      if (!cur || a - reach > 3600e3) { cur = { a, b, sec: 0 }; sleeps.push(cur); reach = a; }
+      const from = Math.max(a, reach);
+      if (b > from) cur.sec += (b - from) / 1000;
+      reach = Math.max(reach, b); cur.b = reach;
+    }
+    const nights = new Map();
+    for (const z of sleeps) {
+      const s = new Date(z.a), e = new Date(z.b);
+      if (ymd(s) === ymd(e) && s.getHours() >= 11 && e.getHours() + e.getMinutes() / 60 <= 19) continue; // a nap
+      const night = ymd(new Date(z.b + 6 * 3600e3));
+      nights.set(night, (nights.get(night) || 0) + z.sec);
+    }
+    for (const [d, sec] of nights) out.set(d, Math.max(out.get(d) || 0, sec));
+  }
+  return out;
 }
 
 export function uuid() {

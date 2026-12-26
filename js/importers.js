@@ -2,7 +2,7 @@
 // (export.zip, or the export.xml inside it). Everything is read in the browser;
 // nothing is uploaded anywhere.
 
-import { ymd, uuid, mean, sleepNight } from './util.js';
+import { ymd, uuid, mean, sleepByNight } from './util.js';
 
 // ---------- GPX ----------
 
@@ -326,7 +326,7 @@ export async function importAppleHealth(file, opts = {}) {
 
   // Pass 1: workouts and daily metrics.
   const workouts = [], daily = new Map(); // kind|date -> [values]
-  const sleep = new Map(); // wake date -> seconds asleep
+  const sleepPieces = []; // { a, b, src } ms, joined into nights after the read
   let seen = 0, block = null;
   for await (const line of lines(await getXml(), n => { seen += n; })) {
     if (block) {
@@ -356,12 +356,8 @@ export async function importAppleHealth(file, opts = {}) {
       const val = attr(line, 'value') || '';
       if (!/Asleep/.test(val)) continue;
       const a = appleDate(attr(line, 'startDate')), b = appleDate(attr(line, 'endDate'));
-      const date = sleepNight(a, b);
-      if (!date || date < since) continue;
-      // Per source, so a night the Watch and the phone both recorded isn't counted twice.
-      const src = attr(line, 'sourceName') || '?';
-      if (!sleep.has(date)) sleep.set(date, new Map());
-      sleep.get(date).set(src, (sleep.get(date).get(src) || 0) + (b - a) / 1000);
+      if (a == null || b == null || ymd(new Date(b + 864e5)) < since) continue;
+      sleepPieces.push({ a, b, src: attr(line, 'sourceName') || '?' });
     }
     if (tick()) progress(Math.min(0.99, seen / xmlSize) * (opts.detail ? 0.5 : 1), 'Reading workouts and health data…');
   }
@@ -374,7 +370,7 @@ export async function importAppleHealth(file, opts = {}) {
     v = kind === 'vo2' || kind === 'weight' ? Math.round(v * 10) / 10 : Math.round(v);
     metrics.push({ date, kind, value: v });
   }
-  for (const [date, bySrc] of sleep) { const sec = Math.max(...bySrc.values()); if (sec > 3600) metrics.push({ date, kind: 'sleep', value: Math.round(sec / 360) / 10 }); } // hours, 1 dp
+  for (const [date, sec] of sleepByNight(sleepPieces)) if (sec > 3600 && date >= since) metrics.push({ date, kind: 'sleep', value: Math.round(sec / 360) / 10 }); // hours, 1 dp
 
   // Pass 2 (optional): heart-rate samples during each run.
   if (opts.detail && workouts.length) {

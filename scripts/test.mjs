@@ -563,13 +563,22 @@ test('loading a plan: same-day runs claim their day before moved runs', () => {
   eq(runs[0].sessionId, undefined); // Tuesday is already done and the tempo has its run
 });
 
-test('sleep: a night is one night, not split at midnight; naps skipped', async () => {
+test('sleep: whole nights from stage pieces; lie-ins kept, naps skipped, overlaps once', async () => {
   const U = await import('../js/util.js');
   const t = s => new Date(s).getTime();
-  eq(U.sleepNight(t('2026-12-20T23:10'), t('2026-12-20T23:55')), '2026-12-21'); // before midnight
-  eq(U.sleepNight(t('2026-12-21T03:00'), t('2026-12-21T06:40')), '2026-12-21'); // after midnight
-  eq(U.sleepNight(t('2026-12-21T14:00'), t('2026-12-21T14:40')), null);          // a nap
-  eq(U.sleepNight(t('2026-12-21T09:30'), t('2026-12-21T11:50')), '2026-12-21'); // a lie-in
+  const P = (a, b, src = 'watch') => ({ a: t(a), b: t(b), src });
+  const hrs = (m, d) => Math.round((m.get(d) || 0) / 360) / 10;
+  // Stage pieces across midnight, with a 20-min wake, then a lie-in to 12:30.
+  const m = U.sleepByNight([P('2026-12-25T23:40', '2026-12-26T03:00'), P('2026-12-26T03:20', '2026-12-26T10:50'),
+    P('2026-12-26T10:50', '2026-12-26T11:30'), P('2026-12-26T11:30', '2026-12-26T12:30'),
+    P('2026-12-26T15:00', '2026-12-26T15:40'),                              // an afternoon nap
+    P('2026-12-26T23:30', '2026-12-27T07:00'), P('2026-12-27T01:00', '2026-12-27T02:00')]); // a duplicate piece
+  eq(hrs(m, '2026-12-26'), 12.5); eq(hrs(m, '2026-12-27'), 7.5); eq(m.size, 2);
+  // Phone and Watch both recorded: the one with more wins, not the sum.
+  const two = U.sleepByNight([P('2026-12-21T23:00', '2026-12-22T06:00', 'phone'), P('2026-12-21T23:30', '2026-12-22T07:00', 'watch')]);
+  eq(hrs(two, '2026-12-22'), 7.5);
+  // Up for two hours in the night: still one night.
+  eq(hrs(U.sleepByNight([P('2026-12-21T22:00', '2026-12-22T01:00'), P('2026-12-22T03:00', '2026-12-22T07:00')]), '2026-12-22'), 7);
 });
 test('trends compare only weeks since you started running', async () => {
   const W = await import('../js/analysis.js');

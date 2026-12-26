@@ -600,8 +600,8 @@ export function syncHealth({ quiet = false, onProgress, background = false } = {
   const latest = appleRuns.length ? appleRuns.reduce((a, r) => r.start > a ? r.start : a, '') : null;
   // Re-read two days back, so a run that finished syncing late is still picked up (duplicates are skipped).
   const since = st.sync?.health && latest ? new Date(Date.parse(latest) - 2 * 864e5).getTime() : null;
-  // v0.12 fixed how nights are dated: read the health values once more from the start.
-  const refetch = st.sync?.health && !st.sync?.sleepV2;
+  // Sleep is now added up as whole nights (lie-ins kept): read the health values once more from the start.
+  const refetch = st.sync?.health && !st.sync?.sleepV3;
   const lastMetric = st.metrics.length && !refetch ? st.metrics[st.metrics.length - 1].date : null;
   syncing = (async () => {
     try {
@@ -611,8 +611,8 @@ export function syncHealth({ quiet = false, onProgress, background = false } = {
       const runs = res.workouts.map(runFromHealthKit);
       let added = [], m = 0, linked = 0, pb = null;
       update(x => {
-        if (refetch) { x.metrics = x.metrics.filter(q => q.kind !== 'sleep'); x.sync.sleepV2 = true; }
-        else if (!x.sync?.sleepV2) x.sync = { ...(x.sync || {}), sleepV2: true };
+        if (refetch) { x.metrics = x.metrics.filter(q => q.kind !== 'sleep'); x.sync.sleepV3 = true; }
+        else if (!x.sync?.sleepV3) x.sync = { ...(x.sync || {}), sleepV3: true };
         added = addRuns(runs); m = addMetrics(res.metrics);
         for (const r of added) { if (!r.sessionId && autoLink(x.plan, r)) linked++; const m = afterNewRun(x, r); if (/^Paces updated/.test(m || '')) pb = { m, date: r.date }; }
         x.health = { ...(x.health || {}), ...about };
@@ -822,7 +822,7 @@ export function checkinSheet() {
   sheet('How do you feel today?', s => h('div', {},
     isOn('voicelog') ? section('Say how it went', h('div', { class: 'list' }, h('div', { class: 'row stack' }, h('textarea', { rows: 2, 'aria-label': 'how you feel, in words', placeholder: 'e.g. legs heavy, left calf tight, slept badly. Tap the mic on the keyboard to dictate.', onchange: e => { const p = parseFeel(e.target.value); if (!Object.keys(p).length) return; Object.assign(f, p); if (!f.note) f.note = e.target.value.slice(0, 300); s.refresh(); toast('Filled in from what you wrote: check it below'); } }))), h('div', { class: 'foot' }, 'Read on the phone by simple word matching. Nothing is sent anywhere.')) : null,
     slept ? section('Sleep last night', h('div', { class: 'list' }, h('div', { class: 'row' }, h('div', { class: 'main' },
-      h('div', { class: 'title' }, `${slept.value} hours`), h('div', { class: 'meta' }, 'Measured by your Apple Watch'))))) :
+      h('div', { class: 'title' }, `${Math.floor(Math.round(slept.value * 60) / 60)} h ${String(Math.round(slept.value * 60) % 60).padStart(2, '0')} min`), h('div', { class: 'meta' }, 'Measured by your Apple Watch'))))) :
     section('Sleep last night', chips([[1, '1 awful'], [2, '2'], [3, '3'], [4, '4'], [5, '5 great']], f.sleep ? [f.sleep] : [], v => { f.sleep = v; }, { multi: false })),
     section('Legs', chips([[1, '1 fresh'], [2, '2'], [3, '3'], [4, '4'], [5, '5 very sore']], f.legs ? [f.legs] : [], v => { f.legs = v; }, { multi: false })),
     section('Stress', chips([[1, '1 calm'], [2, '2'], [3, '3'], [4, '4'], [5, '5 high']], f.stress ? [f.stress] : [], v => { f.stress = v; }, { multi: false })),

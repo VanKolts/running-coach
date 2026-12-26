@@ -278,24 +278,41 @@ final class HealthSync {
         await daily(.vo2Max, "vo2", .mostRecent, HKUnit(from: "ml/kg*min"), dp: 1)
         await daily(.bodyMass, "weight", .mostRecent, .gramUnit(with: .kilo), dp: 1)
 
-        // Sleep: hours asleep per night, dated by the morning you woke up. A night runs
-        // noon to noon, so it isn't split at midnight (same rule as sleepNight in
-        // util.js); sleep wholly between 11:00 and 19:00 is a nap and doesn't count.
+        // Sleep: hours asleep per night (same rule as sleepByNight in util.js). The Watch
+        // writes one piece per sleep stage; pieces from one source are joined into sleeps,
+        // a gap of over an hour starting a new one, and overlapping pieces count once. A
+        // sleep is dated by the morning you woke up (ending after 18:00 counts for the next
+        // day), so a lie-in stays whole. A sleep wholly between 11:00 and 19:00 is a nap.
         // If both the phone and the Watch recorded the night, use whichever recorded more.
         let sleepPred = HKQuery.predicateForSamples(withStart: anchor.addingTimeInterval(-2 * 86_400), end: nil)
-        if let nights = try? await HKSampleQueryDescriptor(predicates: [.categorySample(type: HKCategoryType(.sleepAnalysis), predicate: sleepPred)],
-                                                           sortDescriptors: [], limit: nil).result(for: store) {
+        if let pieces = try? await HKSampleQueryDescriptor(predicates: [.categorySample(type: HKCategoryType(.sleepAnalysis), predicate: sleepPred)],
+                                                           sortDescriptors: [SortDescriptor(\.startDate)], limit: nil).result(for: store) {
             let asleep: Set<Int> = [HKCategoryValueSleepAnalysis.asleepUnspecified.rawValue, HKCategoryValueSleepAnalysis.asleepCore.rawValue,
                                     HKCategoryValueSleepAnalysis.asleepDeep.rawValue, HKCategoryValueSleepAnalysis.asleepREM.rawValue]
-            var bySourceNight: [String: [String: Double]] = [:]
-            for s in nights where asleep.contains(s.value) {
-                let hs = cal.component(.hour, from: s.startDate), he = cal.component(.hour, from: s.endDate) + (cal.component(.minute, from: s.endDate) > 0 ? 1 : 0)
-                if cal.isDate(s.startDate, inSameDayAs: s.endDate), hs >= 11, he <= 19 { continue } // a nap
-                let night = Self.day.string(from: s.endDate.addingTimeInterval(12 * 3600))
-                bySourceNight[night, default: [:]][s.sourceRevision.source.bundleIdentifier, default: 0] += s.endDate.timeIntervalSince(s.startDate)
+            var bySource: [String: [(Date, Date)]] = [:]
+            for s in pieces where asleep.contains(s.value) && s.endDate > s.startDate {
+                bySource[s.sourceRevision.source.bundleIdentifier, default: []].append((s.startDate, s.endDate))
             }
-            for (night, bySource) in bySourceNight {
-                guard let sec = bySource.values.max(), sec > 3600, night >= Self.day.string(from: anchor) else { continue }
+            var best: [String: Double] = [:]
+            for list in bySource.values {
+                var sleeps: [(start: Date, end: Date, sec: Double)] = []
+                var reach = Date.distantPast // the furthest end so far, so overlaps count once
+                for (a, b) in list.sorted(by: { $0.0 < $1.0 }) {
+                    if sleeps.isEmpty || a.timeIntervalSince(reach) > 3600 { sleeps.append((a, b, 0)); reach = a }
+                    let from = max(a, reach)
+                    if b > from { sleeps[sleeps.count - 1].sec += b.timeIntervalSince(from) }
+                    reach = max(reach, b); sleeps[sleeps.count - 1].end = reach
+                }
+                var nights: [String: Double] = [:]
+                for z in sleeps {
+                    let hs = cal.component(.hour, from: z.start)
+                    let he = Double(cal.component(.hour, from: z.end)) + Double(cal.component(.minute, from: z.end)) / 60
+                    if cal.isDate(z.start, inSameDayAs: z.end), hs >= 11, he <= 19 { continue } // a nap
+                    nights[Self.day.string(from: z.end.addingTimeInterval(6 * 3600)), default: 0] += z.sec
+                }
+                for (night, sec) in nights { best[night] = max(best[night] ?? 0, sec) }
+            }
+            for (night, sec) in best where sec > 3600 && night >= Self.day.string(from: anchor) {
                 out.append(["date": night, "kind": "sleep", "value": (sec / 360).rounded() / 10])
             }
         }
