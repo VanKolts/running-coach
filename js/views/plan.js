@@ -62,7 +62,7 @@ export function render(root) {
       cur ? h('div', { class: 'pt-done' }, h('b', {}, `${curRuns.filter(s => s.done).length} / ${curRuns.length}`), h('span', {}, 'runs this week')) : null),
     h('div', { class: 'pt-bars' + (barsGrown ? '' : ' grow'), 'aria-hidden': 'true' }, ...P.weeks.map(w => h('i', { class: 'ph-' + phaseKey(w) + (w.n < curN ? ' past' : w.n === curN ? ' now' : ''), style: { height: Math.round(8 + 40 * w.mins / maxM) + 'px' } }))),
     h('div', { class: 'pt-legend' }, ...[...new Set(P.weeks.map(phaseKey))].map(k => h('span', {}, h('i', { class: 'ph-' + k }), PHASE_WORD[k]))),
-    h('div', { class: 'pt-foot' }, h('span', {}, h('b', {}, fmtMins(B ? B.longStart : P.weeks[0].meta?.long || 0)), ' → ', h('b', {}, fmtMins(P.peakLong)), ' long run'), h('span', { class: 'pt-more' }, B ? 'How it builds ›' : 'Weekly time ›'))));
+    h('div', { class: 'pt-foot' }, h('span', {}, h('b', {}, fmtMins(P.weeks.find(w => w.meta?.long)?.meta.long || B?.longStart || 0)), ' → ', h('b', {}, fmtMins(P.peakLong)), ' long run'), h('span', { class: 'pt-more' }, B ? 'How it builds ›' : 'Weekly time ›'))));
 
   barsGrown = true;
 

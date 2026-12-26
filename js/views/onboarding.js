@@ -103,7 +103,9 @@ export function startOnboarding({ planOnly = false } = {}) {
         if (msg) { err.textContent = msg; err.style.display = ''; return; }
         if (step < STEPS.length - 1) go(s, 1); else finish(s);
       } }, nextLabel));
-    const dots = h('p', { class: 'small muted', style: { margin: '0 0 10px' } }, `Step ${step + 1} of ${STEPS.length}`);
+    // The Health page has no count: skipping Health adds the heart-rate step, so the
+    // total is only known once it's answered.
+    const dots = cur === 'health' ? null : h('p', { class: 'small muted', style: { margin: '0 0 10px' } }, `Step ${step + 1} of ${STEPS.length}`);
     // A value read from Health: shown as a fact, with a way to change it.
     const fact = (label, value, hint) => h('div', { class: 'row' }, h('div', { class: 'main' }, h('div', { class: 'title' }, label), hint ? h('div', { class: 'meta' }, hint) : null), h('div', { class: 'value' }, value));
 
@@ -115,7 +117,7 @@ export function startOnboarding({ planOnly = false } = {}) {
           h('li', {}, 'Your runs: distance, time, heart rate, route and form'),
           h('li', {}, 'Resting heart rate, HRV, VO₂ max, sleep and weight'),
           h('li', {}, 'Age and height, if they are in the Health app')),
-        h('div', { class: 'infobox' }, 'Read-only: Run Coach never changes or deletes anything in Health, and your data stays on this iPhone.'),
+        h('div', { class: 'infobox' }, 'Run Coach only reads your Health data. The one thing it adds is strength sessions done in its strength player and how hard each run felt, and both can be turned off. It never deletes anything, and your data stays on this iPhone.'),
         status,
         h('div', { class: 'btn-row', style: { marginTop: '18px' } },
           h('button', { class: 'btn', type: 'button', style: { flex: 1 }, onclick: async e => {
@@ -274,7 +276,11 @@ export function startOnboarding({ planOnly = false } = {}) {
         x.profile.vdot = vdot; x.profile.vdotDate = f.raceDate;
         x.profile.vdotFrom = `${RACE_DIST.find(r => r[0] === f.raceDist)[1]} in ${fmtTime(raceSec)} on ${fmtDate(f.raceDate, { year: true })}`;
         // Keep the effort in the log so projections have a starting point.
-        addRuns([{ id: uuid(), source: 'manual', kind: 'time trial', date: f.raceDate, start: `${f.raceDate}T12:00:00`, distance: Math.round(+f.raceDist), duration: raceSec, avgHR: null, maxHR: null, samples: [], splits: [], notes: 'Entered when setting up' }]);
+        // A run dated today ended just now, not at noon (noon may still be ahead), and it
+        // was typed in by you, so there's nothing to review.
+        const pad = n => String(n).padStart(2, '0'), t = new Date(Date.now() - raceSec * 1000);
+        const start = f.raceDate === ymd() ? `${f.raceDate}T${pad(t.getHours())}:${pad(t.getMinutes())}:00` : `${f.raceDate}T12:00:00`;
+        addRuns([{ id: uuid(), source: 'manual', kind: 'time trial', date: f.raceDate, start, distance: Math.round(+f.raceDist), duration: raceSec, avgHR: null, maxHR: null, samples: [], splits: [], notes: 'Entered when setting up', reviewLater: true }]);
       }
       if (eff) {
         x.profile.vdot = eff.vdot; x.profile.vdotDate = eff.run.date;

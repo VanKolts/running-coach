@@ -100,9 +100,9 @@ export function reminderSettingsSheet() {
     const draw = () => {
       const p = remindPrefs(get());
       const time = p.time || '17:30';
-      box.replaceChildren(
+      box.replaceChildren(...[
         seg([['time', 'Usual time'], ['pick', 'Pick each day'], ['off', 'Off']], p.mode, async v => {
-          if (v !== 'off' && !(await allowed())) return;
+          if (v !== 'off' && !(await allowed())) { draw(); return; }  // put the switch back
           update(x => { x.prefs = { ...(x.prefs || {}), remind: { ...remindPrefs(x), mode: v, time: remindPrefs(x).time || time } }; });
           draw();
         }, 'reminder kind'),
@@ -113,7 +113,7 @@ export function reminderSettingsSheet() {
           p.mode === 'time' ? 'Each run day has its own time. To change just one date, tap the bell on Today.'
           : p.mode === 'pick' ? 'No set time. On Today, tap the bell on your run and choose when to be reminded.'
           : 'No run reminders.',
-          p.mode !== 'off' ? ` A time less than ${SOON_MIN} minutes away gets no reminder. Done or skipped runs don't either.` : ''));
+          p.mode !== 'off' ? ` A time less than ${SOON_MIN} minutes away gets no reminder. Done or skipped runs don't either.` : '')].filter(Boolean));
     };
     draw();
     return box;

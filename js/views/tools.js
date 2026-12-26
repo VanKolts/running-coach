@@ -58,12 +58,12 @@ export function paceSheet() {
         return;
       }
       const kmh = 3600 / pace;
-      out.replaceChildren(
+      out.replaceChildren(...[
         h('div', { class: 'calc-big' },
           h('div', {}, h('span', {}, f.knows === 'time' ? 'Pace' : 'Finish time'), h('b', {}, f.knows === 'time' ? paceText(pace) : fmtTime(time)), h('small', {}, f.knows === 'time' ? 'per km' : kmText(m))),
           h('div', {}, h('span', {}, 'Per mile'), h('b', {}, paceText(pace * 1.609344)), h('small', {}, `${kmh.toFixed(1)} km/h`))),
         m >= 3000 ? section('Even splits', list(...splitPoints(m).map(d => row({ title: d === m ? 'Finish' : kmText(d), val: fmtTime(pace * d / 1000) })))) : null,
-        m >= 3000 ? h('p', { class: 'small muted' }, 'Even pace is the most reliable way to race a distance. If anything, start a few seconds per km slower for the first kilometre, not faster.') : null);
+        m >= 3000 ? h('p', { class: 'small muted' }, 'Even pace is the most reliable way to race a distance. If anything, start a few seconds per km slower for the first kilometre, not faster.') : null].filter(Boolean));
     };
     const input = f.knows === 'time'
       ? h('input', { type: 'text', inputmode: 'numeric', autocomplete: 'off', 'aria-label': 'Finish time', placeholder: 'h:mm:ss', value: f.time, oninput: e => { f.time = e.target.value; draw(); } })

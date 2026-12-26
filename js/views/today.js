@@ -485,7 +485,9 @@ function needsYou(st, today) {
       toast(ok ? 'Notifications on' : 'Off for now. Turn them on in the iPhone Settings app, under Notifications.');
     } });
   if (ttDone && Date.now() - ttDone.at < 5 * 60e3 && st.prefs?.ttEvery === ttDone.n) return ttDoneCard(ttDone);
-  if (st.plan && st.prefs?.ttEvery == null && !(st.ui?.ttLater > today) && st.plan.weeks.length >= 8) return ttCard(today);
+  // Only ask when the plan has no time trials of its own coming up (most put one in each lighter week).
+  if (st.plan && st.prefs?.ttEvery == null && !(st.ui?.ttLater > today) && st.plan.weeks.length >= 8
+    && !allSessions(st.plan).some(q => q.type === 'tt' && !q.autoTT && q.date >= today)) return ttCard(today);
   const ur = unrated(st, today);
   const heroRun = sessionsOn(st.plan, today).find(s => s.runId)?.runId;
   if (ur && ur.id !== heroRun && toReview(st)?.id !== ur.id) return row({ left: tile('gauge', 'orange'), title: `How did ${ur.date === today ? 'today' : ur.date === addDays(today, -1) ? 'yesterday' : fmtDate(ur.date, { day: true })}’s run feel?`,

@@ -108,7 +108,9 @@ export function recoveryTimer(st, now = new Date()) {
   else if (hard.kind === 'race' || hard.kind === 'time trial') h = 48;
   const slept = st.metrics.find(m => m.kind === 'sleep' && m.date === today);
   if (slept && slept.value < 7) h += 12;
-  const end = new Date(hard.start || hard.date + 'T12:00').getTime() + (hard.duration || 0) * 1000 + h * 3600e3;
+  // A run with no real time (typed in for today) can't have finished later than now.
+  const done = Math.min(new Date(hard.start || hard.date + 'T12:00').getTime() + (hard.duration || 0) * 1000, now.getTime());
+  const end = done + h * 3600e3;
   const left = Math.round((end - now.getTime()) / 3600e3);
   return left > 0 ? { run: hard, hours: h, left, at: new Date(end) } : null;
 }
