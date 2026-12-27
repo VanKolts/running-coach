@@ -13,7 +13,7 @@ import { get, update, addRuns, addMetrics, latestMetric, importJSON, exportJSON 
 import { h, icon, row, section, list, sheet, toast, seg, chips, inputRow, zoneBar, lineChart, confirmSheet, countUp, md, burst, expandable, tile } from '../ui.js';
 import { stageBar, shareRun } from './widgets.js';
 import { paces, hrZones, zoneOf, zoneSeconds, vdotFromRace, predictTime, spikeFor, spikeLabel, efficiencyFactor, decoupling, PACE_NAMES } from '../science.js';
-import { SESSION_INFO, GOALS, findSession, sessionsOn, autoLink, completes, HARD_TYPES, phaseName } from '../plan.js';
+import { SESSION_INFO, GOALS, findSession, allSessions, sessionsOn, autoLink, completes, HARD_TYPES, phaseName } from '../plan.js';
 import { pacingAnalysis, compareRuns, bestComparable, projection } from '../analysis.js';
 import { importAppleHealth, importGpxFile, runFromHealthKit } from '../importers.js';
 import { native, call, healthSync, haptic, shareFile } from '../native.js';
@@ -377,6 +377,34 @@ export function illSheet(from = ymd()) {
       h('p', { style: { margin: 0 } }, h('b', {}, 'Below the neck'), ' (fever, chest, aching muscles, an upset stomach): no running until a day after the fever has gone.')),
     section('Pause my runs', list(...[[1, 'Today'], [3, '3 days'], [7, 'A week']].map(([d, t]) => row({ title: t, meta: d === 1 ? 'Back tomorrow' : `Until ${fmtDate(addDays(from, d - 1), { day: true })}`, onclick: () => { s.close(); pause(d); } })))),
     h('p', { class: 'small muted' }, 'After a week or more off, start with a few easy runs before the hard sessions.')));
+}
+
+// ---------- injured ----------
+// Rest a niggle for a few days. Skipped as 'injured' and linked to the niggle, so the
+// streak is frozen and the coach knows why. With no niggle open, the check-in opens
+// afterwards to log where it hurts. Undo puts them all back.
+export function injuredSheet(from = ymd()) {
+  const open = [...get().niggles].filter(n => !n.resolved).sort((a, b) => b.date.localeCompare(a.date))[0];
+  const inDays = (st, d) => allSessions(st.plan).filter(se => !se.done && (!se.skipped || se.skipped === true) && se.date >= from && se.date <= addDays(from, d - 1));
+  const rest = d => {
+    const ids = [];
+    update(x => {
+      for (const se of inDays(x, d)) { se.skipped = 'injured'; se.skipReason = 'injured'; if (open) se.niggleId = open.id; ids.push(se.id); }
+      if (ids.length) logChange(x, `Resting ${open ? open.where : 'an injury'}: ${ids.length} session${ids.length === 1 ? '' : 's'} skipped from ${fmtDate(from)}`);
+    });
+    haptic('light');
+    toast(ids.length ? `${ids.length} session${ids.length === 1 ? '' : 's'} skipped to rest it. Your streak is safe.` : 'Nothing planned in those days',
+      ids.length ? { action: 'Undo', onAction: () => update(x => { for (const se of allSessions(x.plan)) if (ids.includes(se.id)) { se.skipped = false; delete se.skipReason; delete se.niggleId; } }) } : {});
+    if (!open) setTimeout(() => checkinSheet(), 350);
+  };
+  sheet('Rest it', s => h('div', {},
+    h('p', { class: 'small' }, open ? `Linked to your niggle: ${open.where}, pain ${open.pain}/10.` : 'After this, the check-in opens so you can say where it hurts. Then readiness and the coach know about it.'),
+    h('p', { class: 'small muted' }, 'Runs and strength sessions in those days are skipped. Pain in one spot needs rest, not running through. Walking is fine if it doesn\u2019t hurt.'),
+    section('How long', list(...[[1, 'Just this day'], [2, '2 days'], [3, '3 days'], [7, 'A week']].map(([d, t]) => {
+      const n = inDays(get(), d).length;
+      return row({ title: t, meta: `${d === 1 ? fmtDate(from, { day: true }) : `Until ${fmtDate(addDays(from, d - 1), { day: true })}`} · ${n} session${n === 1 ? '' : 's'}`, onclick: () => { s.close(); rest(d); } });
+    }))),
+    h('p', { class: 'small muted' }, 'Back after it: start with an easy run and stop if it hurts. Pain that lasts over 10 days, or gets worse, needs a check-up.')));
 }
 
 // ---------- saved routes ----------

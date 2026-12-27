@@ -145,11 +145,11 @@ export function rpeMismatch(run, profile) {
 export function restSqueeze(st, today = ymd()) {
   const ss = allSessions(st.plan);
   const recent = st.runs.filter(r => within(r, today, 0, 28));
-  const illRuns = recent.filter(r => ss.some(s => s.date === r.date && s.skipped === 'ill'));
+  const illRuns = recent.filter(r => ss.some(s => s.date === r.date && (s.skipped === 'ill' || s.skipped === 'injured')));
   const runDays = new Set(ss.filter(s => !s.noRun).map(s => s.date));
   const restRuns = st.plan ? recent.filter(r => !runDays.has(r.date) && r.date >= st.plan.start && !r.cross) : [];
   const restDays = new Set(restRuns.map(r => r.date)).size;
-  if (illRuns.length) return { kind: 'ill', n: illRuns.length, text: `You ran on ${illRuns.length === 1 ? 'a day' : illRuns.length + ' days'} you had paused for illness. Rest is what gets you back fastest.` };
+  if (illRuns.length) return { kind: 'ill', n: illRuns.length, text: `You ran on ${illRuns.length === 1 ? 'a day' : illRuns.length + ' days'} you had set aside to rest, for illness or an injury. Rest is what gets you back fastest.` };
   if (restDays >= 3) return { kind: 'rest', n: restDays, text: `You\u2019ve trained through ${restDays} planned rest days in 4 weeks. Rest is when the fitness actually arrives. Want to protect the next one?` };
   return null;
 }

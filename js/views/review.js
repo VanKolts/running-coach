@@ -14,7 +14,7 @@ import { allSessions, findSession, weekOf, HARD_TYPES } from '../plan.js';
 import { hrZones, zoneSeconds } from '../science.js';
 import { weeklyEffort, rpeWeight } from '../effort.js';
 import { logChange } from './safety.js';
-import { illSheet, markSession, rpeDial } from './common.js';
+import { illSheet, injuredSheet, markSession, rpeDial } from './common.js';
 import { wheel } from '../motion.js';
 import { ymd, fmtDate, addDays, mondayOf, daysBetween, DAY_NAMES, uuid, parseYmd } from '../util.js';
 
@@ -80,6 +80,14 @@ export function proposals(st, mon) {
     const q = wk.sessions.find(s => (HARD_TYPES.has(s.type) || HARD_TYPES.has(s.orig?.type)) && s.type !== 'tt' && s.type !== 'race');
     if (q) out.push({ id: 'q-easy', text: `${q.orig?.title || q.title} → an easy run of the same length`, why: 'Two hard-feeling weeks in a row: one easier week now saves a forced break later.', apply: x => { const s = findSession(x.plan, q.id)?.session; if (!s) return; s.orig = s.orig || { mins: s.mins, title: s.title, parts: JSON.parse(JSON.stringify(s.parts)), hardMins: s.hardMins, type: s.type }; s.type = 'easy'; s.title = `Easy ${Math.round(s.mins)} min`; s.parts = [{ label: 'Easy', mins: Math.round(s.mins), pace: 'E' }]; s.hardMins = 0; } });
   }
+  // A week back after resting an injury: the quality session becomes easy, the long run shorter.
+  const rested = allSessions(st.plan).some(s => s.date >= addDays(mon, -7) && s.date < mon && s.skipped === 'injured');
+  if (rested && !out.length) {
+    const q = wk.sessions.find(s => (HARD_TYPES.has(s.type) || HARD_TYPES.has(s.orig?.type)) && s.type !== 'tt' && s.type !== 'race');
+    if (q) out.push({ id: 'q-easy', text: `${q.orig?.title || q.title} → an easy run of the same length`, why: 'You rested an injury last week. Easy runs first; hard sessions once it stays quiet.', apply: x => { const s = findSession(x.plan, q.id)?.session; if (!s) return; s.orig = s.orig || { mins: s.mins, title: s.title, parts: JSON.parse(JSON.stringify(s.parts)), hardMins: s.hardMins, type: s.type }; s.type = 'easy'; s.title = `Easy ${Math.round(s.mins)} min`; s.parts = [{ label: 'Easy', mins: Math.round(s.mins), pace: 'E' }]; s.hardMins = 0; } });
+    const lo = long?.orig || long;
+    if (long) out.push({ id: 'long-down', text: `${lo.title} → about ${Math.max(10, Math.round(lo.mins * 0.8 / 5) * 5)} min`, why: 'First week back after resting an injury: build back up over a week or two.', apply: x => { const s = findSession(x.plan, long.id)?.session; if (s) { restoreSession(s); scaleSession(s, 0.8); } } });
+  }
   if (last[0] === 'easy' && last[1] === 'easy' && !st.niggles.some(n => !n.resolved)) out.push({ id: 'easy-note', text: 'Keep the plan as it is', why: 'Two weeks felt easy: that\u2019s the plan working. The long run already grows each week; adding more on top is how injuries start.', apply: null });
   const ew = weeklyEffort(st, 2, addDays(mon, -1))[1];
   if (ew?.planned && ew.pts > ew.planned * 1.3 && long && !out.some(o => o.id === 'long-down')) out.push({ id: 'long-hold', text: `${long.title}: keep it, but no extra runs`, why: `Last week was ${Math.round((ew.pts / ew.planned - 1) * 100)}% over the plan in effort points.`, apply: null });
@@ -125,6 +133,7 @@ export function skipSheet(id) {
     list(
       row({ left: tile('plan', 'blue'), title: 'Busy', meta: 'The plan carries on as normal.', onclick: () => { s.close(); markSession(id, { skipped: true, skipReason: 'busy' }); } }),
       row({ left: tile('moon', 'indigo'), title: 'Tired or sore', meta: 'Monday\u2019s review will suggest an easier week if it keeps happening.', onclick: () => { s.close(); markSession(id, { skipped: true, skipReason: 'tired' }); } }),
+      row({ left: tile('x', 'orange'), title: 'Injured or in pain', meta: 'Rest it for a day or more, linked to your niggle. Keeps your streak.', onclick: () => { s.close(); injuredSheet(f.session.date); } }),
       row({ left: tile('heart', 'red'), title: 'Ill', meta: 'Pauses the next few days and keeps your streak.', onclick: () => { s.close(); illSheet(f.session.date); } }),
       row({ left: tile('minus', 'gray'), title: 'Didn\u2019t feel like it', meta: 'That\u2019s allowed. Don\u2019t double up tomorrow to make up for it.', onclick: () => { s.close(); markSession(id, { skipped: true, skipReason: 'meh' }); } }))));
 }

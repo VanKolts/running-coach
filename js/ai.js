@@ -88,7 +88,7 @@ export function buildContext(state = get(), today = ymd()) {
   const wk = weekOf(state.plan, today);
   if (wk) {
     L.push(`This week (plan week ${wk.n}, ${wk.phase}${wk.recovery ? ', recovery week' : ''}):`);
-    for (const s of wk.sessions) L.push(`- ${fmtDate(s.date, { day: true })}: ${s.title}${s.done ? ' [done]' : s.partial ? ' [partly done: run well short of the planned time]' : s.skipped === 'ill' ? ' [paused: ill]' : s.skipped ? ' [skipped]' : s.date < today ? ' [missed]' : ''}`);
+    for (const s of wk.sessions) L.push(`- ${fmtDate(s.date, { day: true })}: ${s.title}${s.done ? ' [done]' : s.partial ? ' [partly done: run well short of the planned time]' : s.skipped === 'ill' ? ' [paused: ill]' : s.skipped === 'injured' ? ' [skipped: resting an injury]' : s.skipped ? ' [skipped]' : s.date < today ? ' [missed]' : ''}`);
     const next = state.plan.weeks.find(w => w.n === wk.n + 1);
     if (next) L.push(`Next week: ${next.sessions.filter(s => !s.noRun).map(s => s.title).join('; ')}.`);
   }

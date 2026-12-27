@@ -147,7 +147,7 @@ let selDay = null, pacesOpen = false;
 const PHASE_WORD = { base: 'Base', build: 'Build', race: 'Race pace', taper: 'Taper' };
 function phaseKey(w) { const n = phaseName(w); return /taper/i.test(n) ? 'taper' : /race|specific|sharpen/i.test(n) ? 'race' : /build/i.test(n) ? 'build' : 'base'; }
 const dayLabel = d => `${DAY_NAMES[parseYmd(d).getDay()]} ${parseYmd(d).getDate()}`;
-const stateOf = (s, today) => s.done ? 'done' : s.partial ? 'partly done' : s.skipped === 'ill' ? 'ill' : s.skipped ? 'skipped' : s.date < today && !s.noRun ? 'missed' : '';
+const stateOf = (s, today) => s.done ? 'done' : s.partial ? 'partly done' : s.skipped === 'ill' ? 'ill' : s.skipped === 'injured' ? 'resting: injured' : s.skipped ? 'skipped' : s.date < today && !s.noRun ? 'missed' : '';
 
 // The selected day under the strip.
 function dayCard(st, w, date, today) {

@@ -154,7 +154,7 @@ export function timelineSheet(st) {
     const ev = [];
     for (const r of st.runs) if (r.kind === 'race' || r.kind === 'time trial' || r.duration >= 80 * 60) ev.push({ date: r.date, ic: r.kind === 'race' ? 'trophy' : r.kind === 'time trial' ? 'bolt' : 'run', text: `${r.kind === 'race' ? 'Race' : r.kind === 'time trial' ? 'Time trial' : 'Long run'}: ${(r.distance / 1000).toFixed(1)} km in ${fmtTime(r.duration)}`, run: r.id });
     for (const n of st.niggles) ev.push({ date: n.date, ic: 'x', text: `Niggle: ${n.where}${n.resolved ? `, better ${fmtDate(n.resolved)}` : ''}` });
-    for (const w of st.plan?.weeks || []) if (w.sessions.some(s => s.skipped === 'ill')) ev.push({ date: w.monday, ic: 'heart', text: `Week ${w.n}: ill` });
+    for (const w of st.plan?.weeks || []) { if (w.sessions.some(s => s.skipped === 'ill')) ev.push({ date: w.monday, ic: 'heart', text: `Week ${w.n}: ill` }); if (w.sessions.some(s => s.skipped === 'injured')) ev.push({ date: w.monday, ic: 'x', text: `Week ${w.n}: rested an injury` }); }
     for (const c of st.plan?.changes || []) ev.push({ date: c.date, ic: 'sync', text: c.text });
     if (st.plan) ev.push({ date: st.plan.start, ic: 'plan', text: 'Plan started' });
     if (st.goal?.date) ev.push({ date: st.goal.date, ic: 'trophy', text: 'Race day' });
