@@ -6,7 +6,7 @@ Plain HTML, CSS and JavaScript modules: no build step, no server, no account. Ev
 
 ## What it does
 
-Three tabs: **Today** (the day's run, this week, and the coach), **Plan** (every week and why), and **Progress** (Runs, Training, Race, Health). The coach, Learn and Settings open from the buttons at the top of Today.
+Four tabs: **Today** (the day's run and this week), **Plan** (every week and why), **Progress** (Runs, Effort, Fitness, Health, Journey) and **Coach** (Ask and Learn). **You**, the button at the top right, holds the goal, settings and a switch for each newer feature.
 
 **Today:** the session for today with your paces and heart-rate zones filled in, a readiness traffic light (resting heart rate, sleep, soreness, pain in one spot), the week at a glance, and things your data says (zones too low, easy runs too hard, a missed-runs rebuild, ready for one more run a week, backup reminder).
 
@@ -22,6 +22,8 @@ Three tabs: **Today** (the day's run, this week, and the coach), **Plan** (every
 - uses run/walk for new runners; Couch to 5K uses only gentle fartleks
 - can include two short strength sessions a week, with starting dumbbell weights from your body weight and your dumbbell steps, and no hops if you have no soft ground
 
+**After an injury, illness or a long gap** the plan allows easy running only for a while: hard runs, sprints and strides turn easy, long runs are shorter and time trials wait or move (`js/comeback.js`). The number of days is the app's own rule, built on NHS return-to-running leaflets; it isn't medical advice.
+
 Every week says what changes in it and why, and every run says why it is that long.
 
 Tick sessions off, move them within the week, rebuild from this week after missed runs, or print the plan (with your running history on top) to PDF.
@@ -30,7 +32,7 @@ Tick sessions off, move them within the week, rebuild from this week after misse
 
 **Run page:** the distance big, time, pace and heart rate under it, the route drawn in with start and finish, splits coloured by pace, and a **Share** button that makes a portrait image of the run (route, or a running track if there's no GPS) for messages and stories.
 
-**Everywhere:** dark mode that follows the phone (or set Light or Dark in Settings), Undo instead of "are you sure?" for ticking, skipping and deleting, sheets you can drag down to close, and it works offline once opened (the app is cached; new versions still load first whenever there's signal).
+**Everywhere:** dark mode that follows the phone (or set Light or Dark under You), Undo instead of "are you sure?" for ticking, skipping and deleting, sheets you can drag down to close, and it works offline once opened (the app is cached; new versions still load first whenever there's signal).
 
 **Log:** every run with splits, time in each zone, heart-rate and pace graphs, the route, and what the numbers say:
 
@@ -49,24 +51,28 @@ Tick sessions off, move them within the week, rebuild from this week after misse
 
 **Coach:** Gemini with your plan, runs, zones, health data and the app's own analyses in every request, plus the rulebook in [js/rulebook.js](js/rulebook.js): safety and red flags, intensity, zones, paces, load, readiness, session types, racing, fuelling, strength, young athletes, data interpretation and what the coach must not do. It must quote your numbers and mark anything beyond the rules as an estimate. No key? Copy the same prompt into any chat assistant.
 
-**Learn:** a 31-article handbook (how the plan works, session types, zones, the 10% rule, pacing a 5K, tapering, soreness vs pain, sleep, fuelling, cold air, shoes and more), with sources.
+**Learn:** a handbook of short articles (how the plan works, session types, zones, the 10% rule, pacing a 5K, tapering, soreness vs pain, sleep, fuelling, cold air, shoes and more), with sources.
+
+## iPhone and Apple Watch apps
+
+`ios/RunCoach` holds an iPhone app (these same web files in a web view, plus Apple Health sync and reminders) and a Watch app that sends sessions to Apple's Workout app, records runs itself, and plays strength sessions.
 
 ## Getting your Apple Watch data in
 
-On your iPhone: **Health** app → your picture (top right) → **Export All Health Data** → **Save to Files**. In the app: **Progress → Import (the arrow button) → Choose export file** and pick `export.zip`. It is read on the device; nothing is uploaded. Tick "Heart rate, routes and form" to get time in zones, splits, routes, cadence, ground contact time and vertical oscillation.
+On your iPhone: **Health** app → your picture (top right) → **Export All Health Data** → **Save to Files**. In the app: **Progress → + → Import → Choose export file** and pick `export.zip`. It is read on the device; nothing is uploaded. Tick "Heart rate, routes and form" to get time in zones, splits, routes, cadence, ground contact time and vertical oscillation.
 
 Single runs can also come in as GPX files (Strava, Garmin, exporter apps), or be typed in by hand.
 
 ## The AI coach
 
 1. Get a free API key at [aistudio.google.com/apikey](https://aistudio.google.com/apikey).
-2. Paste it in **Settings → AI coach** and press **Connect**. The app picks a Flash model (free tier).
+2. Paste it in **You → AI coach** and press **Connect**. The app picks a Flash model (free tier).
 
 The key is kept in this browser only, sent only to Google in a request header, and left out of backup files.
 
 ## Your data
 
-Everything lives in `localStorage` on the device you use. **Settings → Export backup** saves a JSON file; load it on another device with **Progress → Import (the arrow button) → Backup file**. The `private/` folder is ignored by git: keep personal backups there.
+Everything lives in `localStorage` on the device you use. **You → Export backup** saves a JSON file; load it on another device with **Progress → + → Import → Backup file**. The `private/` folder is ignored by git: keep personal backups there.
 
 ## Running it
 
