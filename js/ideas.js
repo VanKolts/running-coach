@@ -303,6 +303,38 @@ export function checkpointGaps(run, ghosts, cps, routeM) {
   }).filter(c => c.t != null);
 }
 
+/** An easy session on a saved route with checkpoints, as legs for the Watch: the Workout
+ *  app buzzes at the end of each leg, and its step timer counts the leg, so each name
+ *  carries how long that leg usually takes you (your typical easy run here, never your
+ *  best: easy days aren't races). Null for intervals, mixed paces, or no checkpoints.
+ *  `easyRuns` are earlier easy runs on the route; ones without times along the way
+ *  (logged by hand) are skipped. */
+export function checkpointLegs(se, rt, easyRuns, { easyPace = 390 } = {}) {
+  if (!se || se.noRun || !se.mins || !rt?.m || !rt.cps?.length) return null;
+  const parts = se.parts || [];
+  if (!parts.length || parts.some(p => p.reps) || new Set(parts.map(p => p.pace)).size > 1 || parts[0].pace !== 'E') return null;
+  const cps = rt.cps.filter(c => c.m > 50 && c.m < rt.m - 50).sort((a, b) => a.m - b.m);
+  if (!cps.length) return null;
+  const timed = easyRuns.filter(r => r.duration && r.distance && timeAt(r, r.distance / 2) != null).sort((a, b) => a.duration - b.duration);
+  const ref = timed.length ? timed[Math.floor(timed.length / 2)] : null;
+  const lapSec = ref ? ref.duration * rt.m / ref.distance : rt.m / 1000 * easyPace;
+  const total = se.mins * 60;
+  if (total < lapSec * 0.75) return null; // shorter than the route: you'd turn round first
+  const laps = Math.max(1, Math.min(4, Math.round(total / lapSec)));
+  const stops = [...cps, { name: laps > 1 ? 'Lap done' : 'Finish', m: rt.m }];
+  const at = m => (ref ? timeAt(ref, m / rt.m * ref.distance) : m / rt.m * lapSec);
+  const fit = (name, t) => { const tail = t != null ? ` · usually ${fmtTime(t)}` : ''; return name.slice(0, 40 - tail.length).trim() + tail; };
+  let prevM = 0, prevT = 0;
+  const legs = stops.map(c => {
+    const t = c.m >= rt.m && ref ? ref.duration : at(c.m);
+    const leg = { m: Math.round(c.m - prevM), name: fit(c.name, t != null ? Math.round(t - prevT) : null) };
+    prevM = c.m; if (t != null) prevT = t;
+    return leg;
+  });
+  const extra = Math.round(total - laps * lapSec);
+  return { legs, laps, extra: extra >= 180 ? extra : 0, ref: ref ? ref.date : null };
+}
+
 // ---------------------------------------------------------------- a route for a session
 /** Saved routes ranked by how well their usual easy time fits `mins`. Routes you have
  *  never timed use your easy pace. A route far too short or long becomes an out-and-back

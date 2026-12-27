@@ -36,6 +36,10 @@ struct Snapshot: Codable {
         let rows: [Row]
     }
     var paces: Paces? = nil
+    /// Safe home, after the leaving text: when you said you'd be back, and the two texts
+    /// the Watch offers then. You send them yourself; nothing goes automatically.
+    struct Safe: Codable, Hashable { let left: String; let back: String; let home: String; let late: String }
+    var safe: Safe? = nil
 
     // Where the summary is kept. On the iPhone: a Keychain item in a group shared only
     // with the widget (a free Apple ID can't use App Groups). On the Watch: a file.

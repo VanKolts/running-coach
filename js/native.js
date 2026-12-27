@@ -6,7 +6,10 @@
 // are strength sessions and each run's effort score (see syncEfforts).
 
 import { hrZones, paces, predictTime } from './science.js';
-import { allSessions, GOALS } from './plan.js';
+import { allSessions, GOALS, HARD_TYPES, findSession } from './plan.js';
+import { runsOn } from './routes.js';
+import { checkpointLegs, safeTexts } from './ideas.js';
+import { isOn } from './features.js';
 import { ymd, addDays, parseYmd, DAY_NAMES, fmtPace, fmtTime } from './util.js';
 import { usualHour } from './fromhealth.js';
 import { workoutSteps, REST_DEFAULT } from './views/workout.js';
@@ -87,6 +90,8 @@ function alertFor(code, st) {
 
 export function workoutSpec(s, st) {
   if (s.noRun) return null;
+  const cp = checkpointSpec(s, st);
+  if (cp) return cp;
   const steps = [];
   for (const part of s.parts || []) {
     const alert = alertFor(part.pace, st);
@@ -107,6 +112,24 @@ export function workoutSpec(s, st) {
   if (hasBlock && steps.at(-1)?.kind === 'step') cooldown = steps.pop();
   const blocks = steps.map(x => x.kind === 'block' ? x : { kind: 'block', iterations: 1, steps: [{ ...x, purpose: 'work' }] });
   return { id: s.id, date: s.date, name: s.title, warmup, blocks, cooldown };
+}
+
+// An easy run on a saved route with checkpoints: one step per leg, so the Workout app
+// buzzes at each checkpoint, with the session's own easy alert. Intervals keep their steps.
+function checkpointSpec(s, st) {
+  if (!s.routeId || !isOn('checkpoints', st)) return null;
+  const rt = st.routes?.find(r => r.id === s.routeId);
+  if (!rt) return null;
+  const hardRun = r => r.kind === 'race' || r.kind === 'time trial' || HARD_TYPES.has(findSession(st.plan, r.sessionId)?.session?.type);
+  const easyRuns = runsOn(st, rt).filter(r => r.date < s.date && !hardRun(r));
+  const p = st.profile?.vdot ? paces(st.profile.vdot) : null;
+  const L = checkpointLegs(s, rt, easyRuns, p ? { easyPace: (p.E[0] + p.E[1]) / 2 } : {});
+  if (!L) return null;
+  const alert = alertFor('E', st);
+  const blocks = [{ kind: 'block', iterations: L.laps, steps: L.legs.map(l => ({ purpose: 'work', meters: l.m, alert, name: l.name })) }];
+  if (L.extra) blocks.push({ kind: 'block', iterations: 1, steps: [{ purpose: 'work', seconds: L.extra, alert, name: 'Easy to finish' }] });
+  return { id: s.id, date: s.date, name: `${s.title} · ${rt.name}`.slice(0, 60), warmup: null, blocks, cooldown: null,
+    checkpoints: rt.cps.map(c => c.name), laps: L.laps };
 }
 
 let schedTimer = null, lastSent = '';
@@ -134,6 +157,7 @@ export function sendSnapshot(st) {
     const today = ymd();
     const sessions = st.plan ? allSessions(st.plan) : [];
     const runOf = s => s && { id: s.id, date: s.date, day: DAY_NAMES[parseYmd(s.date).getDay()], title: s.title, mins: s.mins || null, kind: kindOf(s), done: !!s.done, skipped: !!s.skipped, parts: (s.parts || []).map(p => p.reps ? `${p.reps} × ${p.work}` : p.mins ? `${p.mins}′ ${p.label.toLowerCase()}` : p.dist ? `${p.dist >= 1000 ? p.dist / 1000 + ' km' : p.dist + ' m'} ${p.label.toLowerCase()}` : p.label), workout: s.type === 'strength' ? strengthSpec(s, st) : workoutSpec(s, st) };
+    const withCps = r => { if (r?.workout?.checkpoints) r.parts = [...r.parts, `Buzzes at ${r.workout.checkpoints.join(', ')}${r.workout.laps > 1 ? `, ${r.workout.laps} laps` : ''}`]; return r; };
     // Strength days go to the Watch too (a timed strength workout in the Workout app),
     // so they're no longer shown there as rest days.
     const shown = s => !s.noRun || s.type === 'strength';
@@ -142,13 +166,14 @@ export function sendSnapshot(st) {
     const runs = week ? week.sessions.filter(s => !s.noRun) : [];
     const snap = {
       generated: new Date().toISOString(),
-      today: runOf(todays[0]) || null,
+      today: withCps(runOf(todays[0])) || null,
       restDay: !!st.plan && !todays.length,
       week: week ? { n: week.n, of: st.plan.weeks.length, done: runs.filter(s => s.done).length, runs: runs.length,
         doneMins: runs.filter(s => s.done).reduce((a, s) => a + (s.mins || 0), 0), mins: runs.reduce((a, s) => a + (s.mins || 0), 0) } : null,
-      next: sessions.filter(s => s.date > today && shown(s)).slice(0, 4).map(runOf),
+      next: sessions.filter(s => s.date > today && shown(s)).slice(0, 4).map(s => withCps(runOf(s))),
       goal: st.goal?.date ? { label: st.goal.label || null, date: st.goal.date } : null,
       paces: watchPaces(st),
+      safe: safeForWatch(st, today),
     };
     const key = JSON.stringify({ ...snap, generated: 0 });
     if (key === lastSnap) return;
@@ -164,6 +189,17 @@ function strengthSpec(s, st) {
     exercises = workoutSteps(s, st).map(e => ({ name: e.name, sets: e.sets, reps: String(e.reps || ''), hold: e.hold || 0, kg: e.kg || 0, perHand: !!e.perHand }));
   } catch (e) { console.warn('Strength steps failed', e); }
   return { strength: true, minutes: s.mins || 20, name: s.title, rest: REST_DEFAULT, exercises };
+}
+
+// Safe home: after the leaving text, the back-by time and the two texts, so the Watch
+// can ask "Back yet?" then. Ivan sends them himself; nothing is sent automatically, and
+// no place or health data goes with them.
+function safeForWatch(st, today) {
+  const sf = st.prefs?.safe;
+  if (!sf || sf.date !== today || sf.home || !isOn('safehome', st)) return null;
+  const se = st.plan ? findSession(st.plan, sf.sessionId)?.session : null;
+  const T = safeTexts(se, new Date(sf.left));
+  return { left: sf.left, back: sf.back, home: T.home, late: T.late };
 }
 
 // Training paces for the Watch's Paces card: worked out from the fitness score, no

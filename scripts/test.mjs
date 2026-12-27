@@ -980,6 +980,20 @@ test('ideas: checkpoints, home bubble, patch and replay', () => {
   const P2 = ID.patch({ runs: [{ date: '2026-12-01', route: pts }] }, { bubble: home, today: '2026-12-27' });
   assert(P2.cells.size < P.cells.size, 'the bubble is left blank');
 });
+test('ideas: checkpoint legs for the Watch', () => {
+  const rt = { id: 'a', m: 5000, cps: [{ name: 'The bridge', m: 1600 }, { name: 'Park gate', m: 3500 }] };
+  const easy = { mins: 35, parts: [{ label: 'Easy', mins: 35, pace: 'E' }] };
+  const ref = { date: '2026-12-20', distance: 5000, duration: 1800, samples: [{ t: 0, d: 0 }, { t: 900, d: 2500 }, { t: 1800, d: 5000 }] };
+  const L = ID.checkpointLegs(easy, rt, [ref]);
+  eq(L.legs.map(l => l.m), [1600, 1900, 1500]);
+  eq(L.legs[0].name, 'The bridge · usually 9:36'); eq(L.legs[2].name, 'Finish · usually 9:00');
+  eq(L.laps, 1); eq(L.extra, 300, '35 min session, 30 min route: 5 min at the end');
+  eq(ID.checkpointLegs({ mins: 70, parts: easy.parts }, rt, [ref]).laps, 2, 'two laps for a 70 min run');
+  eq(ID.checkpointLegs({ mins: 15, parts: easy.parts }, rt, [ref]), null, 'shorter than the route');
+  eq(ID.checkpointLegs({ mins: 40, parts: [{ reps: 5, work: '2 min', pace: 'I' }] }, rt, [ref]), null, 'never intervals');
+  const hand = { date: '2026-12-21', distance: 5000, duration: 1500, samples: [] };
+  eq(ID.checkpointLegs(easy, rt, [hand]).legs[0].name, 'The bridge · usually 10:24', 'hand-logged runs have no times along the way: easy pace');
+});
 test('ideas: tune-up races avoid the taper and replace a hard session', () => {
   const wk = (monday, phase, extra = {}) => ({ monday, phase, ...extra, sessions: [{ id: monday + 'i', date: U.addDays(monday, 2), type: 'interval', title: 'Intervals', mins: 40 }, { id: monday + 'l', date: U.addDays(monday, 6), type: 'long', title: 'Long run 60 min', mins: 60 }] });
   const weeks = [wk('2027-01-04', 'base'), wk('2027-01-11', 'build'), wk('2027-01-18', 'build', { recovery: true }), wk('2027-01-25', 'build'), wk('2027-02-01', 'taper')];

@@ -7,12 +7,79 @@
 
 import SwiftUI
 import WorkoutKit
+import UserNotifications
+import WatchKit
 
 @main
 struct RunCoachWatchApp: App {
+    @WKApplicationDelegateAdaptor private var delegate: WatchDelegate
     init() { WatchLink.shared.activate() }
     var body: some Scene {
         WindowGroup { HomeView() }
+    }
+}
+
+/// Lets the system wake the app in the background to hand over a new plan summary.
+final class WatchDelegate: NSObject, WKApplicationDelegate {
+    func handle(_ tasks: Set<WKRefreshBackgroundTask>) {
+        for task in tasks {
+            if let t = task as? WKWatchConnectivityRefreshBackgroundTask { WatchLink.shared.hold(t) }
+            else { task.setTaskCompletedWithSnapshot(false) }
+        }
+    }
+}
+
+/// Safe home on the Watch: at the back-by time the phone was given, a "Back yet?"
+/// reminder. Opening it shows the home-safe and running-late texts, ready to send with
+/// Messages; Ivan picks who and presses send. Nothing is sent automatically.
+enum SafeHome {
+    static let id = "runcoach.safehome"
+    static func date(_ iso: String) -> Date? {
+        let f = ISO8601DateFormatter(); f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return f.date(from: iso) ?? ISO8601DateFormatter().date(from: iso)
+    }
+    static func clock(_ d: Date) -> String { d.formatted(date: .omitted, time: .shortened) }
+    /// Dismissed on the Watch (keyed by when you left, so the next run asks again).
+    static func dismissed(_ safe: Snapshot.Safe) -> Bool { UserDefaults.standard.string(forKey: "safehome.done") == safe.left }
+    static func dismiss(_ safe: Snapshot.Safe) {
+        UserDefaults.standard.set(safe.left, forKey: "safehome.done")
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [id])
+    }
+
+    static func schedule(_ safe: Snapshot.Safe?) {
+        let center = UNUserNotificationCenter.current()
+        center.removePendingNotificationRequests(withIdentifiers: [id])
+        guard let safe, !dismissed(safe), let back = date(safe.back), back > Date() else { return }
+        center.requestAuthorization(options: [.alert, .sound]) { ok, _ in
+            guard ok else { return }
+            let c = UNMutableNotificationContent()
+            c.title = "Back yet?"
+            c.body = "You said back by \(clock(back)). Tap to send the home-safe or running-late text."
+            c.sound = .default
+            let trigger = UNTimeIntervalNotificationTrigger(timeInterval: max(1, back.timeIntervalSinceNow), repeats: false)
+            center.add(UNNotificationRequest(identifier: id, content: c, trigger: trigger))
+        }
+    }
+}
+
+struct SafeHomeCard: View {
+    let safe: Snapshot.Safe
+    @State private var hidden = false
+    var body: some View {
+        if !hidden, let back = SafeHome.date(safe.back) {
+            let late = Date() > back
+            VStack(alignment: .leading, spacing: 6) {
+                Text(late ? "Back yet?" : "Out for a run").font(.headline)
+                Text("You said back by \(SafeHome.clock(back)).").font(.footnote).foregroundStyle(.secondary)
+                ShareLink(item: safe.home) { Label("Home safe", systemImage: "house.fill").frame(maxWidth: .infinity) }
+                    .tint(accent).buttonStyle(.borderedProminent)
+                ShareLink(item: safe.late) { Label("Running late", systemImage: "clock").frame(maxWidth: .infinity) }
+                    .buttonStyle(.bordered)
+                Button("Done") { SafeHome.dismiss(safe); hidden = true }.font(.footnote).buttonStyle(.plain).foregroundStyle(soft)
+            }
+            .padding(8)
+            .background(RoundedRectangle(cornerRadius: 12).fill(.white.opacity(0.1)))
+        }
     }
 }
 
@@ -37,6 +104,7 @@ struct HomeView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
                     if let snap = model.snap {
+                        if let safe = snap.safe, !SafeHome.dismissed(safe) { SafeHomeCard(safe: safe) }
                         today(snap)
                         if let w = snap.week { weekRow(w) }
                         if let p = snap.paces { pacesCard(p) }

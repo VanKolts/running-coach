@@ -3,6 +3,9 @@
 
 import Foundation
 import WatchConnectivity
+#if os(watchOS)
+import WatchKit
+#endif
 
 final class WatchLink: NSObject, WCSessionDelegate {
     static let shared = WatchLink()
@@ -60,9 +63,29 @@ final class WatchLink: NSObject, WCSessionDelegate {
         }, errorHandler: nil)
     }
     private func receive(_ data: Data) {
-        guard (try? JSONDecoder().decode(Snapshot.self, from: data)) != nil else { return }
+        guard let snap = try? JSONDecoder().decode(Snapshot.self, from: data) else { return }
         Snapshot.save(data)
+        SafeHome.schedule(snap.safe)
         DispatchQueue.main.async { NotificationCenter.default.post(name: .snapshotChanged, object: nil) }
+        finishBackgroundTasks()
+    }
+
+    // The system can wake the Watch app in the background to deliver a new summary
+    // (so the "Back yet?" reminder is set even if the app isn't opened after the phone
+    // sends it). Each wake-up is marked done once nothing more is waiting.
+    private var held: [WKWatchConnectivityRefreshBackgroundTask] = []
+    func hold(_ task: WKWatchConnectivityRefreshBackgroundTask) {
+        DispatchQueue.main.async {
+            self.held.append(task)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 8) { self.finishBackgroundTasks(force: true) }
+        }
+    }
+    private func finishBackgroundTasks(force: Bool = false) {
+        DispatchQueue.main.async {
+            guard force || !WCSession.default.hasContentPending else { return }
+            self.held.forEach { $0.setTaskCompletedWithSnapshot(false) }
+            self.held.removeAll()
+        }
     }
     #endif
 }
