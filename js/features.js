@@ -9,6 +9,7 @@ export const FEATURES = [
   ['bone', 'Safety', 'Bone-pain rule', 'The pain log separates muscle soreness from pain in one spot on a bone. Bone pain that lasts 3 days says stop and see a GP or physio.'],
   ['neck', 'Safety', 'Neck check when ill', 'Three questions when you pause for illness decide between easy running and rest, and when you can come back.'],
   ['ladder', 'Safety', 'Return ladder', 'After time away, the app says how to come back: carry on, repeat a week, step back or rebuild.'],
+  ['comeback', 'Safety', 'Easing back in', 'After an injury, illness or a long gap, hard runs, sprints and strides come out of the plan for a while, long runs are shorter and time trials move later. They come back by themselves.'],
   ['split', 'Safety', 'Two-part readiness', 'Readiness answers two questions: OK to run? OK to go hard? It says "calibrating" until it has 14 nights of data.'],
   ['recovery', 'Safety', 'Recovery timer', 'After a hard run, Today shows roughly when you are ready for hard again.'],
   ['badnight', 'Safety', 'Bad-night swap', 'After a short night with a raised resting heart rate, offers to swap a hard session for the next easy one.'],

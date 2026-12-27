@@ -7,6 +7,7 @@ import { h, row, list, section, sheet, toast, tile, chips, seg, icon } from '../
 import { isOn } from '../features.js';
 import { loadGuard, boneFlags, neckCheck, returnLadder, readinessSplit, recoveryTimer, badNight, restSqueeze, ENERGY_QS, energyResult, energyDue, vitDSeason, doubleDay } from '../guards.js';
 import { findSession } from '../plan.js';
+import { comebackCard } from './comeback.js';
 import { ymd, fmtDate, addDays, daysBetween, mondayOf, DAY_NAMES, uuid } from '../util.js';
 
 const card = (tone, ic, title, meta, onclick) => list(row({ left: tile(ic, tone), title, meta, onclick }));
@@ -15,7 +16,9 @@ const card = (tone, ic, title, meta, onclick) => list(row({ left: tile(ic, tone)
 export function safetyCards(st, today = ymd(), { all = false } = {}) {
   const out = [];
   if (isOn('bone')) for (const n of boneFlags(st, today)) out.push({ p: 100, el: card('red', 'x', `Stop running: ${n.where}`, `Bone pain in one spot for ${daysBetween(n.date, today)} days${n.worse ? ', worse when running' : ''}. See a GP or physio before your next run.`, () => boneSheet(n.id)) });
-  if (isOn('ladder')) { const l = returnLadder(st, today); if (l && st.plan) out.push({ p: 60, el: card('blue', 'sync', `${l.away} days away: ${l.title.toLowerCase()}`, `${l.text}${l.weekKm ? ` Aim for no more than ${l.cap.toFixed(0)} km in your first week back (three quarters of the ${l.weekKm.toFixed(0)} km you did before).` : ''}`) }); }
+  const back = comebackCard(st, today);
+  if (back) out.push({ p: 60, el: back });
+  if (isOn('ladder') && !back) { const l = returnLadder(st, today); if (l && st.plan) out.push({ p: 60, el: card('blue', 'sync', `${l.away} days away: ${l.title.toLowerCase()}`, `${l.text}${l.weekKm ? ` Aim for no more than ${l.cap.toFixed(0)} km in your first week back (three quarters of the ${l.weekKm.toFixed(0)} km you did before).` : ''}`) }); }
   if (isOn('badnight')) {
     const b = badNight(st, today);
     if (b) out.push({ p: 55, el: card('indigo', 'moon', 'Short night: swap today\u2019s hard session?', `${Math.floor(b.sleep)} h ${String(Math.round(b.sleep % 1 * 60)).padStart(2, '0')} asleep and resting HR ${b.up} above your usual. Do ${b.easy.title.toLowerCase()} today and ${b.hard.title.toLowerCase()} on ${DAY_NAMES[new Date(b.easy.date + 'T12:00').getDay()]}.`, () => swapSessions(b.hard.id, b.easy.id)) });

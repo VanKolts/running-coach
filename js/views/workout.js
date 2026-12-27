@@ -9,6 +9,8 @@ import { get, latestMetric } from '../store.js';
 import { h, icon, toast } from '../ui.js';
 import { native, call, haptic } from '../native.js';
 import { STRENGTH } from '../learn.js';
+import { noHops } from '../comeback.js';
+import { ymd } from '../util.js';
 import { EXERCISES } from '../exercises.js';
 
 export const REST_DEFAULT = 75;
@@ -51,8 +53,9 @@ export function workoutSteps(session, st = get()) {
   const mass = latestMetric('weight')?.value || p.weight || null;
   const step = p.dumbbellStep || 2;
   const noWeights = p.equipment === 'none';
+  const hopsOut = p.softGround === false || noHops(st, session.date || ymd());
   return stage.exercises
-    .filter(e => p.softGround !== false || !/hop|jump|bound|plyo/i.test(e.name))
+    .filter(e => !hopsOut || !/hop|jump|bound|plyo/i.test(e.name))
     .filter(e => !core || /plank/i.test(e.name))
     .map(e => {
       const g = EXERCISES[e.name] || {};

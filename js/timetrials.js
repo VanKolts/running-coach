@@ -9,6 +9,7 @@
 
 import { mondayOf, daysBetween } from './util.js';
 import { HARD_TYPES } from './plan.js';
+import { unease } from './comeback.js';
 
 export const TT_CHOICES = [[4, 'Every 4 weeks'], [6, 'Every 6 weeks'], [8, 'Every 8 weeks'], [0, 'Only the ones in my plan']];
 
@@ -36,8 +37,9 @@ function convert(w, s) {
 /** Returns how many tests were placed. `every` = weeks between tests (0 = none added). */
 export function scheduleTimeTrials(plan, every, today) {
   if (!plan) return 0;
+  unease(plan, today); // from the plan as written; it eases back in again afterwards
   // Undo the tests added before (unless already run).
-  for (const w of plan.weeks) for (const s of w.sessions) if (s.autoTT && !s.done) restore(w, s);
+  for (const w of plan.weeks) for (const s of w.sessions) if (s.autoTT && !s.keepTT && !s.done) restore(w, s);
   if (!every) return 0;
   const thisMon = mondayOf(today);
   const raceIdx = plan.weeks.findIndex(w => w.sessions.some(s => s.type === 'race'));
@@ -55,13 +57,14 @@ export function scheduleTimeTrials(plan, every, today) {
 }
 
 // near: this week's sessions plus the weeks either side, so a Monday sees the Sunday before.
-function pick(w, near = w.sessions) {
+// from: no earlier than this date.
+export function pick(w, near = w.sessions, from = '') {
   const runsOn = d => w.sessions.filter(x => !x.noRun && daysBetween(x.date, d) === 0);
   const dayBefore = d => near.filter(x => !x.noRun && daysBetween(x.date, d) === 1);
   const dayAfter = d => near.filter(x => !x.noRun && daysBetween(d, x.date) === 1);
   let best = null, bestScore = Infinity;
   for (const s of w.sessions) {
-    if (s.noRun || s.done || s.skipped || s.runId || s.type === 'race' || s.type === 'long' || s.type === 'long_rp') continue;
+    if (s.noRun || s.done || s.skipped || s.runId || s.type === 'race' || s.type === 'long' || s.type === 'long_rp' || s.type === 'tt' || s.date < from) continue;
     if (runsOn(s.date).length > 1) continue;
     let score = HARD_TYPES.has(s.type) ? 0 : 2;
     const prev = dayBefore(s.date), next = dayAfter(s.date);

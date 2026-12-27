@@ -23,6 +23,7 @@
 import { runEffort, plannedEffort, effortVerdict } from './effort.js';
 import { paces, vdotFromRace, predictTime, hrZones, zoneOf } from './science.js';
 import { HARD_TYPES } from './plan.js';
+import { comeback } from './comeback.js';
 import { ymd, addDays, daysBetween, mondayOf, median, fmtTime, fmtPace, fmtDate, DAY_NAMES, parseYmd } from './util.js';
 
 const R = 6371000, rad = Math.PI / 180;
@@ -465,10 +466,11 @@ export function tuneUps(st, dist, today = ymd()) {
   const gap = dist > 12000 ? 35 : 21;
   const vdot = st.profile?.vdot;
   const out = [];
+  const cb = comeback(st, today); // no race until you are properly back
   weeks.forEach((w, i) => {
     if (w.monday < mondayOf(addDays(today, 7)) || w.phase === 'taper' || w.recovery) return;
     const sat = addDays(w.monday, 5);
-    if (daysBetween(sat, raceDate) < gap) return;
+    if (daysBetween(sat, raceDate) < gap || (cb && sat < cb.testFrom)) return;
     const hard = w.sessions.find(s => HARD_TYPES.has(s.type) && s.type !== 'race' && s.type !== 'tt' && !s.done);
     if (!hard) return;
     if (dist > 12000 && w.phase === 'base') return; // 10 miles is too long a race this early

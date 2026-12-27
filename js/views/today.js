@@ -30,6 +30,7 @@ import { toneLine, whyBtn, sharePlan } from './extras.js';
 import { routeForSheet, safeHomeSheet, safeHomeCard, promiseCard } from './ideas.js';
 import { lighterSheet, lightWord } from './lighter.js';
 import { readinessSplit } from '../guards.js';
+import { runChoices, easedText } from './comeback.js';
 import { roll, fold, flipNumber } from '../motion.js';
 import { reviewCard, toReview } from './postrun.js';
 // Each run's numbers roll in once, the first time they show, not on every redraw.
@@ -179,6 +180,7 @@ function sessionHero(st, s, today, rd) {
     h('div', { class: 'kicker' }, s.light ? (s.done ? 'Done · lighter run' : s.partial ? 'Partly done · lighter run' : `Lighter run · ${lightWord(s.light.why)}`) : s.done ? 'Done' : s.partial ? 'Partly done' : s.skipped === 'ill' ? 'Paused: ill' : s.skipped === 'injured' ? 'Resting: injured' : s.skipped ? 'Skipped' : (isHard(s) ? 'Today · quality session' : 'Today')),
     h('h3', {}, s.title),
     purposeLine(st, s, today),
+    easedText(s) && !s.done ? h('div', { class: 'why small-why' }, easedText(s)) : null,
     s.noRun ? h('div', { class: 'why' }, s.parts[0]?.label) : null,
     run ? h('div', { class: 'hero-result' },
       ...[[run.distance ? (run.distance / 1000).toFixed(2) : null, 'km'], [fmtTime(run.duration), 'time'], [run.avgHR ? Math.round(run.avgHR) : null, 'bpm']]
@@ -212,6 +214,7 @@ function heroActions(st, s, run, auto, today) {
     isOn('share') && !s.noRun && !s.done && s.type !== 'strength' && s.date === today ? (isOn('safehome') ? ['Safe home: text a parent', 'send', () => safeHomeSheet(s)] : ['Share', 'share', () => sharePlan(s, st)]) : null,
     native && !s.done && !s.noRun ? ['Add a run by hand', 'plus', () => logRunSheet({ date: today, sessionId: s.id, kind })] : null,
     s.skipped ? [s.skipped === 'ill' ? 'Not ill after all' : 'Put it back', 'sync', () => markSession(s.id, { skipped: false })] : null,
+    ...runChoices(s),
     ['Details', 'info', () => openSession(s.id)],
   ].filter(Boolean);
   // Skip sits on the card itself: strength just skips, a run asks why (busy, tired, ill, pain).
@@ -415,9 +418,9 @@ function comingUp(st, today) {
     const d = addDays(today, i);
     if (d > last) break;
     const ss = all.filter(s => s.date === d), run = ss.find(s => !s.noRun), other = ss.find(s => s.noRun), s = run || other;
-    const meta = run ? (run.done ? 'Done' : /^long/.test(run.type) ? 'Easy, longest this week' : run.parts.length === 1 && run.parts[0].pace === 'E' && hr ? `${hr.lo}–${hr.hi} bpm` : SESSION_INFO[run.type]?.rpe || `${run.mins} min`)
-      : other ? other.title : holiday(d) || 'Recover';
-    const kids = [h('span', { class: 'cu-day' }, i === 1 ? 'Tomorrow' : `${DAY_NAMES[parseYmd(d).getDay()]} ${parseYmd(d).getDate()}`), h('i', { class: 'm-plan k-' + (run ? kindOf(run) : 'rest') }), h('b', {}, run ? run.title : other ? other.title : 'Rest'), h('small', {}, run ? meta : other ? 'No run' : meta)];
+    const meta = run ? (run.done ? 'Done' : run.skipped ? (run.skipped === 'ill' ? 'Resting: ill' : run.skipped === 'injured' ? 'Resting: injured' : 'Skipped') : /^long/.test(run.type) ? 'Easy, longest this week' : run.parts.length === 1 && run.parts[0].pace === 'E' && hr ? `${hr.lo}–${hr.hi} bpm` : SESSION_INFO[run.type]?.rpe || `${run.mins} min`)
+      : other ? (['ill', 'injured'].includes(other.skipped) ? 'Resting' : 'No run') : holiday(d) || 'Recover';
+    const kids = [h('span', { class: 'cu-day' }, i === 1 ? 'Tomorrow' : `${DAY_NAMES[parseYmd(d).getDay()]} ${parseYmd(d).getDate()}`), h('i', { class: 'm-plan k-' + (run ? kindOf(run) : 'rest') }), h('b', { class: s?.skipped ? 'struck' : '' }, run ? run.title : other ? other.title : 'Rest'), h('small', {}, meta)];
     cells.push(s ? h('button', { class: 'cu', type: 'button', onclick: () => openSession(s.id) }, ...kids) : h('div', { class: 'cu' }, ...kids));
   }
   if (!cells.length) return null;

@@ -1,6 +1,6 @@
 // Router and tab bar. Each view module exports render(root, params).
 
-import { get, update, onChange } from './store.js';
+import { get, update, onChange, onEachChange, refollow } from './store.js';
 import { h, icon, enter, closeAllSheets, burst } from './ui.js';
 import { applyTheme } from './theme.js';
 import { native, call, syncWatch, sendSnapshot, syncEfforts } from './native.js';
@@ -9,6 +9,8 @@ import { syncHealth, maybePB } from './views/common.js';
 import { installErrorLog } from './labcore.js';
 import { refreshFitness } from './fitness.js';
 import { ymd } from './util.js';
+import { followPlan, unease } from './comeback.js';
+import { isOn } from './features.js';
 import { pageTransition, revealBelowFold, confetti } from './motion.js';
 installErrorLog();
 applyTheme();
@@ -146,6 +148,12 @@ onChange(() => {
 
 // Fitness follows the whole log; once a day it is worked out again (older runs fade).
 if (get().profile && (!get().profile.vdotAuto || get().profile.vdotDate !== ymd())) update(x => { refreshFitness(x); });
+
+// The plan follows injuries, illness, gaps and tired weeks: after every change, when the
+// app opens, and when it comes back on a new day.
+onEachChange(st => (isOn('comeback', st) ? followPlan(st, ymd()) : unease(st.plan, ymd())));
+refollow();
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refollow(); });
 
 render({ animate: true });
 

@@ -15,6 +15,7 @@ import { hrZones, zoneSeconds } from '../science.js';
 import { weeklyEffort, rpeWeight } from '../effort.js';
 import { logChange } from './safety.js';
 import { illSheet, markSession, rpeDial } from './common.js';
+import { unease } from '../comeback.js';
 import { painSheet } from './pain.js';
 import { wheel } from '../motion.js';
 import { ymd, fmtDate, addDays, mondayOf, daysBetween, DAY_NAMES, uuid, parseYmd } from '../util.js';
@@ -81,14 +82,7 @@ export function proposals(st, mon) {
     const q = wk.sessions.find(s => (HARD_TYPES.has(s.type) || HARD_TYPES.has(s.orig?.type)) && s.type !== 'tt' && s.type !== 'race');
     if (q) out.push({ id: 'q-easy', text: `${q.orig?.title || q.title} → an easy run of the same length`, why: 'Two hard-feeling weeks in a row: one easier week now saves a forced break later.', apply: x => { const s = findSession(x.plan, q.id)?.session; if (!s) return; s.orig = s.orig || { mins: s.mins, title: s.title, parts: JSON.parse(JSON.stringify(s.parts)), hardMins: s.hardMins, type: s.type }; s.type = 'easy'; s.title = `Easy ${Math.round(s.mins)} min`; s.parts = [{ label: 'Easy', mins: Math.round(s.mins), pace: 'E' }]; s.hardMins = 0; } });
   }
-  // A week back after resting an injury: the quality session becomes easy, the long run shorter.
-  const rested = allSessions(st.plan).some(s => s.date >= addDays(mon, -7) && s.date < mon && s.skipped === 'injured');
-  if (rested && !out.length) {
-    const q = wk.sessions.find(s => (HARD_TYPES.has(s.type) || HARD_TYPES.has(s.orig?.type)) && s.type !== 'tt' && s.type !== 'race');
-    if (q) out.push({ id: 'q-easy', text: `${q.orig?.title || q.title} → an easy run of the same length`, why: 'You rested an injury last week. Easy runs first; hard sessions once it stays quiet.', apply: x => { const s = findSession(x.plan, q.id)?.session; if (!s) return; s.orig = s.orig || { mins: s.mins, title: s.title, parts: JSON.parse(JSON.stringify(s.parts)), hardMins: s.hardMins, type: s.type }; s.type = 'easy'; s.title = `Easy ${Math.round(s.mins)} min`; s.parts = [{ label: 'Easy', mins: Math.round(s.mins), pace: 'E' }]; s.hardMins = 0; } });
-    const lo = long?.orig || long;
-    if (long) out.push({ id: 'long-down', text: `${lo.title} → about ${Math.max(10, Math.round(lo.mins * 0.8 / 5) * 5)} min`, why: 'First week back after resting an injury: build back up over a week or two.', apply: x => { const s = findSession(x.plan, long.id)?.session; if (s) { restoreSession(s); scaleSession(s, 0.8); } } });
-  }
+  // The week back after an injury or illness is handled by comeback.js, without asking.
   if (last[0] === 'easy' && last[1] === 'easy' && !st.niggles.some(n => !n.resolved)) out.push({ id: 'easy-note', text: 'Keep the plan as it is', why: 'Two weeks felt easy: that\u2019s the plan working. The long run already grows each week; adding more on top is how injuries start.', apply: null });
   const ew = weeklyEffort(st, 2, addDays(mon, -1))[1];
   if (ew?.planned && ew.pts > ew.planned * 1.3 && long && !out.some(o => o.id === 'long-down')) out.push({ id: 'long-hold', text: `${long.title}: keep it, but no extra runs`, why: `Last week was ${Math.round((ew.pts / ew.planned - 1) * 100)}% over the plan in effort points.`, apply: null });
@@ -154,6 +148,7 @@ export function busyWeek(n, on = true) {
     const w = x.plan.weeks.find(q => q.n === n);
     if (!w) return;
     const today = ymd();
+    unease(x.plan, today);
     for (const s of w.sessions) if (s.date >= today && !s.done) { if (on) { if (!s.noRun && s.type !== 'tt' && s.type !== 'race') scaleSession(s, 0.65); } else restoreSession(s); }
     w.busy = on || undefined;
     logChange(x, on ? `Week ${n}: busy week, runs shortened to about two thirds` : `Week ${n}: back to the full plan`);
@@ -165,6 +160,7 @@ export function travelWeek(n, on = true) {
     const w = x.plan.weeks.find(q => q.n === n);
     if (!w) return;
     const today = ymd();
+    unease(x.plan, today);
     let kept = 0;
     for (const s of w.sessions) {
       if (s.date < today || s.done || s.noRun) continue;

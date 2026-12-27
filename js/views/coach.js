@@ -137,7 +137,7 @@ export function nowQuestions(st, today = ymd()) {
     add({ label: `How should ${n === 0 ? 'today\u2019s' : n === 1 ? 'tomorrow\u2019s' : day + '\u2019s'} long run feel?`, why: `${long.title}, ${n === 0 ? 'today' : 'in ' + n + ' day' + (n === 1 ? '' : 's')}`, icon: 'timer', tone: 'indigo',
       text: `Explain my long run ${n <= 1 ? day : 'on ' + day}: how to pace it with my zones, what to eat and drink, and how it should feel.` });
   }
-  const missed = sessions.filter(s => s.date < today && daysBetween(s.date, today) <= 7 && !s.done && !s.runId).length;
+  const missed = sessions.filter(s => s.date < today && daysBetween(s.date, today) <= 7 && !s.done && !s.runId && !['ill', 'injured'].includes(s.skipped)).length;
   if (missed) add({ label: 'I missed some runs', why: `${missed} missed in the last 7 days`, icon: 'minus', tone: 'orange', text: quick('I missed some runs').text });
   const dow = parseYmd(today).getDay(), wk = st.plan && weekOf(st.plan, today);
   if (wk && (dow === 0 || dow === 1 || dow === 6)) add({ label: 'Review my week', why: dow === 1 ? 'Last week just finished' : `Week ${wk.n} ends on Sunday`, icon: 'check', tone: 'green', text: quick('Review my week').text });

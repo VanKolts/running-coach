@@ -53,6 +53,8 @@ button.row:active { background: var(--fill); }
 .row .title { font-weight: 500; }
 .row .meta { color: var(--muted); font-size: 15px; }
 .row .val { color: var(--muted); text-align: right; white-space: nowrap; }
+/* An icon on the right of a row (the tick on a chosen option); it had no size of its own. */
+.row > svg:not(.chev), .row > .sf:not(.chev) { flex: none; width: 20px; height: 20px; color: var(--tint); }
 .row .chev { color: var(--muted); flex: none; width: 10px; height: 16px; }
 .row input[type=text], .row input[type=number], .row input[type=date], .row input[type=password], .row select {
   border: 0; background: transparent; text-align: right; color: var(--tint); min-width: 0; width: 55%; padding: 6px 0; min-height: 36px;

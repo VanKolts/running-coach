@@ -13,6 +13,7 @@ import { startOnboarding } from './onboarding.js';
 import { rebuildSheet } from './today.js';
 import { TT_CHOICES, scheduleTimeTrials } from '../timetrials.js';
 import { paceSheet } from './tools.js';
+import { runChoices, easedText, testSheet } from './comeback.js';
 import { ymd, fmtDate, fmtTime, fmtPace, fmtMins, fmtKm, DAY_NAMES, parseYmd, addDays, daysBetween } from '../util.js';
 
 const open = new Set(); // expanded weeks, kept across re-renders
@@ -212,7 +213,9 @@ export function weekSheet(n, openId = null) {
           });
           body.append(h('div', { class: 'wr-label' }, 'Move to'), h('div', { class: 'mv-row' }, ...chips));
         }
+        if (easedText(x) && !x.done) body.append(h('p', { class: 'small muted' }, easedText(x)));
         body.append(h('div', { class: 'btn-row wr-actions' },
+          ...runChoices(x, () => s.close()).map(([label, ic, fn]) => h('button', { class: 'btn secondary small', type: 'button', onclick: fn }, icon(ic), label)),
           !x.done && !x.skipped && !x.noRun && isOn('lighter') && x.type !== 'strength' && (x.date >= today || x.partial) ? h('button', { class: 'btn secondary small', type: 'button', onclick: () => { s.close(); lighterSheet(x.id); } }, icon('moon'), x.light ? 'Lighter run' : x.partial ? 'Count as lighter' : 'Make lighter') : null,
           !x.done ? h('button', { class: 'btn secondary small', type: 'button', onclick: () => { if (x.skipped) markSession(x.id, { skipped: false }); else if (isOn('reasons') && !x.noRun) { s.close(); skipSheet(x.id); return; } else markSession(x.id, { skipped: true }); s.refresh(); } }, x.skipped ? 'Put it back' : 'Skip it') : null,
           (!auto || x.noRun) && !x.skipped ? h('button', { class: 'btn secondary small', type: 'button', onclick: () => { markSession(x.id, x.done ? { done: false } : { done: true, skipped: false }); s.refresh(); } }, icon(x.done ? 'x' : 'check'), x.done ? 'Not done' : 'Done') : null,
@@ -220,7 +223,7 @@ export function weekSheet(n, openId = null) {
       }
       const head = h('button', { class: 'wr-head', type: 'button', 'aria-expanded': String(isOpen), onclick: () => { openRun = isOpen ? null : x.id; s.refresh(); } },
         h('i', { class: 'wr-bar k-' + kindOf(x) }),
-        h('span', { class: 'wr-text' }, h('b', { class: x.skipped ? 'struck' : '' }, x.title), h('small', {}, [dayLabel(x.date), x.light ? 'lighter' : null, stt || null].filter(Boolean).join(' · '))),
+        h('span', { class: 'wr-text' }, h('b', { class: x.skipped ? 'struck' : '' }, x.title), h('small', {}, [dayLabel(x.date), x.light ? (x.light.why === 'swap' ? 'swapped for easy' : 'lighter') : x.eased ? (x.eased.kind === 'test' ? 'moved here' : 'easing back') : null, stt || null].filter(Boolean).join(' · '))),
         x.done ? h('span', { class: 'tick on', 'aria-hidden': 'true' }, icon('check')) : null, icon('chev', 'chev'));
       return h('div', { class: 'wr' + (isOpen ? ' open' : '') + (x.skipped ? ' skipped' : '') }, head, body);
     };
@@ -258,7 +261,7 @@ function ttMeta(st) {
 
 // How often to test; the app finds the best day for each.
 export function ttSheet() {
-  const st = get();
+  const st = get(), tests = allSessions(st.plan).filter(q => q.type === 'tt' && !q.tuneUp && !q.done && !q.skipped && q.date >= ymd()).slice(0, 6);
   sheet('Time trials', s => h('div', {},
     h('p', {}, 'A 5K time trial shows your progress and resets your paces. How often do you want one?'),
     list(...TT_CHOICES.map(([n, label]) => row({ title: label, right: (st.prefs?.ttEvery ?? null) === n ? icon('check') : null, onclick: () => {
@@ -267,6 +270,7 @@ export function ttSheet() {
       s.close();
       toast(n ? `${placed} time trial${placed === 1 ? '' : 's'} added on the best days` : 'Only the tests in your plan');
     } }))),
+    tests.length ? section('Coming up', list(...tests.map(t => row({ title: fmtDate(t.date, { day: true }), meta: easedText(t) || 'Tap to move it later', onclick: () => { s.close(); testSheet(t.id); } })))) : null,
     h('p', { class: 'small muted' }, 'Each one goes in a normal week, never a recovery week, the taper or the two weeks before a race. It takes the place of that week\u2019s hard session, or an easy run after a rest day. Tests you already have count.')));
 }
 

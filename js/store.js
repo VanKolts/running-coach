@@ -147,7 +147,15 @@ export function save() {
   for (const fn of listeners) fn(state);
 }
 
-export function update(fn) { fn(state); save(); }
+// The plan follows what happened (comeback.js): app.js hands the rule over, and it runs
+// after every change. It must never stop a save.
+let follow = null;
+export function onEachChange(fn) { follow = fn; }
+function followed() { try { return follow?.(state) || null; } catch (e) { console.error('Could not adapt the plan', e); return null; } }
+
+export function update(fn) { fn(state); followed(); save(); }
+/** For a new day with nothing else changed: saves only if the plan did change. */
+export function refollow() { const line = followed(); if (line) save(); return line; }
 
 export function onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); }
 
@@ -170,6 +178,7 @@ export function importJSON(text) {
     for (const item of state[list]) if (!item.id) item.id = uuid();
   }
   if (state.profile) state.profile.lastBackup = new Date().toISOString().slice(0, 10);
+  followed();
   save();
   return state;
 }

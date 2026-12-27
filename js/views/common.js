@@ -2,6 +2,8 @@
 // the log-a-run form, imports and the daily check-in.
 
 import { scheduleTimeTrials } from '../timetrials.js';
+import { runChoices, easedText, easingLine } from './comeback.js';
+import { noHops } from '../comeback.js';
 import { exportMarkdown } from '../export.js';
 import { refreshFitness } from '../fitness.js';
 import { matchRoute, runsOn, routeNote, newRoute, routeOverlap, runsPartlyOn, overlapText } from '../routes.js';
@@ -78,7 +80,8 @@ function strengthBlock(session, st, closeSheet) {
   const stage = STRENGTH?.stages?.[strengthStage(session, st)];
   if (!stage) return h('p', {}, session.parts[0]?.label || '');
   const steps = workoutSteps(session, st);
-  const dropped = p.softGround === false && stage.exercises.some(e => /hop|jump|bound|plyo/i.test(e.name));
+  const healing = noHops(st, session.date);
+  const dropped = (p.softGround === false || healing) && stage.exercises.some(e => /hop|jump|bound|plyo/i.test(e.name));
   const rows = steps.map(e => {
     const g = e.guide || {};
     const body = h('div', { class: 'ex-guide' },
@@ -94,7 +97,7 @@ function strengthBlock(session, st, closeSheet) {
   return h('div', {},
     !session.done ? h('button', { class: 'btn block', type: 'button', style: { margin: '4px 0 14px' }, onclick: () => { closeSheet?.(); startWorkout(session, { onFinish: r => strengthDone(session, r) }); } }, icon('play'), 'Start workout') : null,
     section(/core only/i.test(session.title) ? 'Core · about 5 min' : `${stage.name} · about 20 min`, h('div', { class: 'list ex-list' }, ...rows)),
-    h('p', { class: 'foot small muted' }, 'Tap an exercise for how to do it. ' + (dropped ? 'Hops are left out: no soft ground. ' : '') + 'Rest 60–90 s between sets; finish each set with 2–3 reps to spare.'),
+    h('p', { class: 'foot small muted' }, 'Tap an exercise for how to do it. ' + (dropped ? (healing ? 'Hops are left out while your injury settles. ' : 'Hops are left out: no soft ground. ') : '') + 'Rest 60–90 s between sets; finish each set with 2–3 reps to spare.'),
     null);
 }
 
@@ -191,6 +194,7 @@ export function openSession(id) {
       se.type === 'strength' ? strengthLegSection(se, st) : null,
       isOn('warmup') && isHard(se) && !se.done && se.type !== 'race' ? list(row({ left: tile('play', 'orange'), title: 'Warm-up drills', meta: `About ${warmupMins()} min after the easy jog, spoken and timed`, onclick: () => { s.close(); warmupSheet(); } })) : null,
       se.note ? section('From your plan', h('div', { class: 'card' }, h('p', { style: { margin: 0 } }, se.note))) : null,
+      easedText(se) && !se.done ? section('Changed', h('div', { class: 'card' }, h('p', { style: { margin: 0 } }, easedText(se)))) : null,
       se.why ? section('Why this length', h('div', { class: 'card' }, h('p', { style: { margin: 0 } }, se.why))) : null,
       section('Why it is in your plan', h('div', { class: 'card' },
         h('p', { style: { margin: '0 0 8px' } }, info.why || ''),
@@ -203,6 +207,7 @@ export function openSession(id) {
         !se.done && !se.skipped ? h('button', { class: 'btn plain', type: 'button', onclick: () => { if (isOn('reasons') && !se.noRun) { s.close(); skipSheet(se.id); } else { markSession(se.id, { skipped: true }); s.refresh(); } } }, 'Skip') : null,
         isOn('lighter') && !se.done && !se.skipped && !se.noRun && se.type !== 'strength' && (se.date >= ymd() || se.partial) ? h('button', { class: 'btn plain', type: 'button', onclick: () => { s.close(); lighterSheet(se.id); } }, se.light ? 'Lighter run' : se.partial ? 'Count as a lighter run' : 'Make lighter') : null,
         !se.done && !se.skipped && !se.noRun ? h('button', { class: 'btn plain', type: 'button', onclick: () => { s.close(); illSheet(se.date); } }, 'I\u2019m ill') : null,
+        ...runChoices(se, () => s.close()).map(([label, , fn]) => h('button', { class: 'btn plain', type: 'button', onclick: fn }, label)),
         se.skipped ? h('button', { class: 'btn plain', type: 'button', onclick: () => { markSession(se.id, { skipped: false }); s.refresh(); } }, 'Unskip') : null),
       !se.done ? section('Move to another day this week', h('div', { class: 'list' }, inputRow('Date', h('input', { type: 'date', value: se.date, min: week.monday, max: addDays(week.monday, 6), onchange: e => {
         const v = e.target.value;
@@ -380,7 +385,7 @@ export function illSheet(from = ymd()) {
     const to = addDays(from, days - 1), ids = [];
     update(x => { for (const w of x.plan?.weeks || []) for (const se of w.sessions) if (!se.done && !se.skipped && se.date >= from && se.date <= to) { se.skipped = 'ill'; ids.push(se.id); } });
     haptic('light');
-    toast(ids.length ? `${ids.length} session${ids.length === 1 ? '' : 's'} paused. Your streak is safe.` : 'Nothing planned in those days', ids.length ? { action: 'Undo', onAction: () => update(x => { for (const w of x.plan.weeks) for (const se of w.sessions) if (ids.includes(se.id)) se.skipped = false; }) } : {});
+    toast(ids.length ? `${ids.length} session${ids.length === 1 ? '' : 's'} paused. ${easingLine() || 'Your streak is safe.'}` : 'Nothing planned in those days', ids.length ? { action: 'Undo', onAction: () => update(x => { for (const w of x.plan.weeks) for (const se of w.sessions) if (ids.includes(se.id)) se.skipped = false; }) } : {});
   };
   sheet('Feeling ill?', s => h('div', {},
     isOn('neck') ? neckBlock(r => { update(x => { x.illness = { date: from, level: r.level, days: r.days }; }); }) : null,
@@ -388,7 +393,8 @@ export function illSheet(from = ymd()) {
       h('p', { style: { marginTop: 0 } }, h('b', {}, 'Above the neck only'), ' (runny nose, sneezing, a mild sore throat): an easy, shorter run is fine if you feel up to it. Stop if you feel worse.'),
       h('p', { style: { margin: 0 } }, h('b', {}, 'Below the neck'), ' (fever, chest, aching muscles, an upset stomach): no running until a day after the fever has gone.')),
     section('Pause my runs', list(...[[1, 'Today'], [3, '3 days'], [7, 'A week']].map(([d, t]) => row({ title: t, meta: d === 1 ? 'Back tomorrow' : `Until ${fmtDate(addDays(from, d - 1), { day: true })}`, onclick: () => { s.close(); pause(d); } })))),
-    h('p', { class: 'small muted' }, 'After a week or more off, start with a few easy runs before the hard sessions.')));
+    section('Only a cold?', list(row({ title: 'Keep running, easy only', meta: 'Nose or throat only: hard runs and sprints come out for 3 days', onclick: () => { s.close(); update(x => { x.mild = { date: from, days: 3 }; }); toast('Easy runs only for 3 days', { action: 'Undo', onAction: () => update(x => { delete x.mild; }) }); } }))),
+    h('p', { class: 'small muted' }, 'Afterwards the plan starts you back on easy runs, longer the longer you were off, and moves any time trial later.')));
 }
 
 // ---------- saved routes ----------

@@ -12,6 +12,7 @@
 
 import { runEffort, estimateRpe } from './effort.js';
 import { allSessions, HARD_TYPES } from './plan.js';
+import { comeback } from './comeback.js';
 import { addDays, daysBetween, mean, mondayOf, ymd } from './util.js';
 
 const within = (r, today, a, b) => { const d = daysBetween(r.date, today); return d >= a && d < b; };
@@ -87,9 +88,10 @@ export function readinessSplit(st, rd, today = ymd()) {
   const n = new Set(nights.map(m => m.date)).size;
   const calibrating = n < 14 ? n : null;
   const run = rd.level !== 'red';
-  const quality = rd.level === 'green';
+  const cb = st.prefs?.off?.comeback ? null : comeback(st, today);
+  const quality = rd.level === 'green' && !(cb && cb.easyUntil >= today);
   return { run, quality, calibrating,
-    words: rd.level === 'green' ? 'Run: yes · Hard: yes' : rd.level === 'amber' ? 'Run: yes, easy · Hard: not today' : 'Run: rest or very easy · Hard: no' };
+    words: rd.level === 'green' && quality ? 'Run: yes · Hard: yes' : rd.level !== 'red' ? 'Run: yes, easy · Hard: not today' : 'Run: rest or very easy · Hard: no' };
 }
 
 // ---- recovery timer ----

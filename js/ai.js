@@ -15,6 +15,7 @@ import { zoneCheck, pacingAnalysis, projection, raceGoals, easyTooHard, history,
 import { effortVerdict } from './effort.js';
 import { spikeFor, spikeLabel } from './science.js';
 import { loadGuard, boneFlags, recoveryTimer } from './guards.js';
+import { comeback } from './comeback.js';
 
 // Parts of the summary the runner can leave out (You → What the AI sees).
 export const AI_PARTS = [['health', 'Sleep, resting HR, HRV and VO2max', /^(Resting HR|HRV|Sleep|Apple VO2max)/], ['checkins', 'Check-ins (sleep, legs, stress, notes)', /^Recent check-ins/], ['niggles', 'Niggles', /^(Open niggles|Bone pain)/], ['notes', 'Your notes', /^Runner's notes/], ['changes', 'Plan changes', /^Plan changes/]];
@@ -89,7 +90,7 @@ export function buildContext(state = get(), today = ymd()) {
   const wk = weekOf(state.plan, today);
   if (wk) {
     L.push(`This week (plan week ${wk.n}, ${wk.phase}${wk.recovery ? ', recovery week' : ''}):`);
-    for (const s of wk.sessions) L.push(`- ${fmtDate(s.date, { day: true })}: ${s.title}${s.done ? ' [done]' : s.partial ? ' [partly done: run well short of the planned time]' : s.skipped === 'ill' ? ' [paused: ill]' : s.skipped === 'injured' ? ' [skipped: resting an injury]' : s.skipped ? ' [skipped]' : s.date < today ? ' [missed]' : ''}`);
+    for (const s of wk.sessions) L.push(`- ${fmtDate(s.date, { day: true })}: ${s.title}${s.done ? ' [done]' : s.partial ? ' [partly done: run well short of the planned time]' : s.skipped === 'ill' ? ' [paused: ill]' : s.skipped === 'injured' ? ' [skipped: resting an injury]' : s.skipped ? ' [skipped]' : s.date < today ? ' [missed]' : ''}${s.eased && s.eased.kind !== 'test' ? ` [changed by the app from ${s.eased.before.title}]` : ''}`);
     const next = state.plan.weeks.find(w => w.n === wk.n + 1);
     if (next) L.push(`Next week: ${next.sessions.filter(s => !s.noRun).map(s => s.title).join('; ')}.`);
   }
@@ -130,6 +131,8 @@ export function buildContext(state = get(), today = ymd()) {
   const bf = safe(() => boneFlags(state, today));
   if (bf?.length) L.push(`Bone pain: ${bf.map(n => `${n.where} since ${n.date}${n.worse ? ', worse while running' : ''}`).join('; ')}. The app has told the runner not to run and to get it checked; do not suggest running through it.`);
   if (state.illness?.date && daysBetween(state.illness.date, today) <= 14) L.push(`Illness: neck check on ${state.illness.date} said "${state.illness.level}"${state.illness.days ? ` (${state.illness.days} days off)` : ''}.`);
+  const cb = state.prefs?.off?.comeback ? null : safe(() => comeback(state, today));
+  if (cb) L.push(`Easing back in after ${cb.label}: the app keeps running easy only until ${cb.easyUntil} (no hard sessions, sprints or strides) and no time trial or tune-up race before ${cb.testFrom}. Give the same dates and do not suggest anything harder before them.`);
   const rt = today === ymd() ? safe(() => recoveryTimer(state)) : null;
   if (rt?.at) L.push(`Recovery: ${rt.hours} h after the ${rt.run.date} run; ready for the next hard session from about ${fmtDate(ymd(rt.at), { day: true })} ${String(rt.at.getHours()).padStart(2, '0')}:${String(rt.at.getMinutes()).padStart(2, '0')}.`);
   const cx = (state.cross || []).filter(c => daysBetween(c.date, today) < 14);

@@ -151,7 +151,8 @@ const floor5 = x => Math.floor(x / 5 + 1e-9) * 5;
 // instead of the plain lighter-week note that says there's no hard session.
 const TT_WEEK = 'Lighter week with a 5K time trial instead of the long run. The other runs are short and easy, so you\u2019re fresh for one hard effort that shows how much fitter you are. It updates the paces in every session after it. The minutes look high because the trial includes a warm-up and cool-down.';
 export const weekNotes = w => w.recovery && w.sessions?.some(s => s.type === 'tt')
-  ? [TT_WEEK, ...(w.notes || []).filter(n => !/^(Lighter week|5K time trial in the lighter week)/.test(n))] : (w.notes || []);
+  ? [TT_WEEK, ...(w.notes || []).filter(n => !/^(Lighter week|5K time trial in the lighter week)/.test(n))] : w.sessions?.some(s => s.eased && s.eased.before.type === 'tt')
+  ? [`An easier week with no time trial: it is too soon after ${w.sessions.find(s => s.eased?.before.type === 'tt').eased.why}.`, ...(w.notes || []).filter(n => !/time trial/i.test(n))] : (w.notes || []);
 export const PHASE_LABEL = { base: 'Base', build: 'Build', specific: 'Race pace', taper: 'Taper' };
 export const phaseName = w => w.phaseLabel ? w.phaseLabel + (w.recovery ? ', recovery' : '') : (w.meta?.rw ? 'Run/walk' : w.meta?.hold ? 'Hold' : PHASE_LABEL[w.phase] || w.phase) + (w.recovery ? ', recovery' : '');
 

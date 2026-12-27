@@ -10,6 +10,7 @@ import { allSessions, planSessions } from '../plan.js';
 import { ymd, fmtDate, addDays, uuid, daysBetween } from '../util.js';
 import { FRONT, BACK, ELSEWHERE, PARTS, KINDS, WHENS, SIGNS, spotLabel, spotView, placeName, placeFromText, painAdvice, recordPain, restSessions, SPOT_HELP, likelyInjuries, injuriesAt } from '../pain.js';
 import { logChange } from './safety.js';
+import { easingLine, easing } from './comeback.js';
 
 export const SC = 0.851; // the leg drawing: 200 × 470 shown at 170 × 400
 export const LEG_FRONT = '<path d="M58 34 C90 6 150 4 174 18 C184 64 174 142 152 204 C147 222 148 238 146 252 C152 292 141 340 127 380 C125 398 130 412 141 428 C152 444 147 462 121 464 L82 464 C60 462 58 446 72 430 C80 414 82 400 79 382 C71 340 61 292 63 254 C61 240 61 224 65 208 C70 150 66 76 58 34 Z" class="leg"/><ellipse cx="106" cy="226" rx="20" ry="22" class="line"/><path d="M104 262 C102 300 100 340 102 378" class="line"/>';
@@ -142,7 +143,7 @@ export function painSheet(opts = {}) {
         f.spot && f.spot !== 'other' ? section('What it might be', mightBe(f, 2, true), h('p', { class: 'small muted' }, 'From where it hurts and how it behaves. Not a diagnosis.')) : null,
         section('Rest it', seg(opts2, f.rest, v => { f.rest = v; s.refresh(); }, 'rest days')),
         list(...week),
-        h('p', { class: 'small muted' }, 'Rest days keep your streak and show as Resting: injured. Not medical advice: pain that lasts over 10 days, or gets worse, needs a physio or GP.'),
+        h('p', { class: 'small muted' }, 'Rest days keep your streak and show as Resting: injured. Hard runs, sprints and time trials come out of the plan until you have built back up. Not medical advice: pain that lasts over 10 days, or gets worse, needs a physio or GP.'),
         nav(backBtn(2), h('button', { class: 'btn block', type: 'button', onclick: () => {
           let n = null, ids = [];
           update(x => {
@@ -150,7 +151,7 @@ export function painSheet(opts = {}) {
             if (f.rest) ids = restForNiggle(x, from, f.rest, n);
           });
           savedId = n.id; haptic('success');
-          toast(ids.length ? `Saved. ${ids.length} session${ids.length === 1 ? '' : 's'} set to rest.` : 'Saved to your niggles',
+          toast((ids.length ? `Saved. ${ids.length} session${ids.length === 1 ? '' : 's'} set to rest. ` : 'Saved. ') + (easingLine() || ''),
             ids.length ? { action: 'Undo rest', onAction: () => update(x => { for (const se of planSessions(x.plan)) if (ids.includes(se.id)) { se.skipped = false; delete se.skipReason; delete se.niggleId; } }) } : {});
           opts.onSaved?.(n);
           s.setTitle(cap(n.where)); go(s, 4);
@@ -187,6 +188,7 @@ function nigglePageBody(id, s) {
       n.whens?.length ? row({ title: 'Hurts', val: n.whens.map(k => label(WHENS, k).toLowerCase()).join(', ') }) : null,
       row({ title: 'Resting', val: resting.length ? `${resting.length} session${resting.length === 1 ? '' : 's'}, to ${fmtDate(resting[resting.length - 1].date)}` : 'No' }),
       daysBetween(n.date, today) > 10 ? row({ title: 'Over 10 days', meta: 'Get it looked at by a physio or GP.' }) : null),
+    easing(st, today)?.list.some(o => o.niggleId === n.id && o.testFrom > today) ? h('p', { class: 'small' }, h('b', {}, 'In your plan: '), easingLine(st, today) || `Hard runs are back. Time trials wait until ${fmtDate(easing(st, today).testFrom)}.`) : null,
     n.spot && n.spot !== 'other' ? section('What it might be', mightBe(n, 2, true), h('p', { class: 'small muted' }, 'Not a diagnosis. Worth naming to a physio or GP.')) : null,
     n.resolved ? h('p', { class: 'small', style: { color: 'var(--good)' } }, `Marked as better on ${fmtDate(n.resolved)}.`) :
       h('div', { class: 'btn-row equal' },
@@ -198,6 +200,6 @@ function nigglePageBody(id, s) {
             // Rest days still to come go back into the plan.
             for (const se of planSessions(x.plan)) if (se.niggleId === n.id && se.skipped === 'injured' && se.date > today) { se.skipped = false; delete se.skipReason; back++; }
           });
-          haptic('success'); toast(`Marked as better.${back ? ` ${back} rested session${back === 1 ? ' is' : 's are'} back in the plan.` : ''} Start back with an easy run.`); s.refresh();
+          haptic('success'); toast(`Marked as better.${back ? ` ${back} rested session${back === 1 ? ' is' : 's are'} back in the plan.` : ''} ${easingLine() || 'Start back with an easy run.'}`); s.refresh();
         } }, icon('check'), 'It\u2019s gone')));
 }

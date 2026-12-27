@@ -682,6 +682,123 @@ test('time trials: placed every n weeks on a sensible day, undone on change', as
   eq(w1.sessions[1].type, 'threshold'); eq(w1.mins, 30 + 40 + 30 + 60);
 });
 
+// ---- easing back in (comeback.js) ----
+const B = await import('../js/comeback.js');
+const T0 = '2027-02-01'; // a Monday, in the build phase
+const backState = (o = {}) => ({ profile: {}, prefs: {}, runs: [], metrics: [], checkins: [], niggles: [], goal: { type: 'half', date: '2027-05-16' },
+  plan: P.generatePlan({ goal: { type: 'half', date: '2027-05-16', targetSec: 6646 }, start: '2026-12-21', level: 'returning', runDays: [2, 4, 6, 0], longDay: 0, qualityDay: 2, strengthDays: [1, 5], currentLongest: 28, typicalRun: 25, runsNow: 3 }), ...o });
+const live = st => P.planSessions(st.plan);
+const rest = (st, from, days, id) => { for (const s of live(st)) if (s.date >= from && s.date < U.addDays(from, days)) { s.skipped = id ? 'injured' : 'ill'; if (id) s.niggleId = id; } };
+const sore = (o = {}) => ({ id: 'n1', date: T0, where: 'left Achilles', spot: 'achilles', side: 'left', pain: 3, kinds: [], whens: ['morning'], signs: [], type: 'muscle', resolved: false, log: [{ date: T0, pain: 3 }], ...o });
+const sorted = v => Array.isArray(v) ? v.map(sorted) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map(k => [k, sorted(v[k])])) : v;
+const shape = st => JSON.stringify(sorted(st.plan.weeks));
+const fast = s => P.HARD_TYPES.has(s.type) || s.type === 'easy_strides';
+
+test('comeback: easy days grow with the time off', () => {
+  eq([2, 5, 10, 20, 40].map(d => B.easyDays('injured', d)), [7, 10, 14, 21, 28]);
+  eq(B.easyDays('injured', 2, { speedSpot: true }), 14); eq(B.easyDays('injured', 2, { bone: true }), 28);
+  eq([2, 5, 10, 20, 40].map(d => B.easyDays('ill', d)), [3, 7, 14, 21, 28]); eq(B.easyDays('ill', 2, { chest: true }), 7);
+  eq([5, 9, 12, 20, 40].map(d => B.easyDays('away', d)), [0, 3, 7, 14, 28]);
+});
+
+test('comeback: no hard run, sprint or time trial after an injury, and all of it comes back', () => {
+  const st = backState({ niggles: [sore()] }), written = shape(st);
+  eq(live(st).find(s => s.type === 'tt').date, '2027-02-13');
+  rest(st, T0, 2, 'n1'); const rested = shape(st);
+  const res = B.adaptPlan(st, T0), c = B.comeback(st, T0);
+  eq(c.easyUntil, '2027-02-16'); eq(c.testFrom, '2027-02-24');            // 14 days for an Achilles, a week more for a test
+  eq(live(st).filter(s => s.date >= T0 && s.date <= c.easyUntil && !s.skipped && fast(s)).length, 0);
+  eq(live(st).filter(s => s.type === 'tt')[0].date, '2027-03-13');         // the next one is close enough: this one is dropped
+  eq(res.moved.map(m => [m.from, m.to]), [['2027-02-13', null]]); eq(live(st).find(s => s.date === '2027-02-13').eased.next, '2027-03-13');
+  const knee = backState({ niggles: [sore({ spot: 'knee' })] }); rest(knee, T0, 2, 'n1');
+  const mv = B.adaptPlan(knee, T0).moved[0]; assert(mv.from === '2027-02-13' && mv.to >= B.comeback(knee, T0).testFrom && mv.to < '2027-02-22', 'moved about a week');
+  eq(B.noHops(st, '2027-02-05'), true); eq(B.noHops(st, '2027-02-18'), false);
+  const once = shape(st);
+  const again = B.adaptPlan(st, T0); eq(shape(st), once); eq(B.changeLine(again), null);  // running it twice changes nothing
+  for (const w of st.plan.weeks) assert(w.mins >= 0, 'week minutes');
+  B.unease(st.plan, T0); eq(JSON.parse(shape(st)), JSON.parse(rested));
+  for (const s of live(st)) if (s.niggleId) { s.skipped = false; delete s.niggleId; }
+  st.niggles = []; B.adaptPlan(st, T0); eq(JSON.parse(shape(st)), JSON.parse(written));    // "Undo rest": the plan as it was
+});
+
+test('comeback: an open injury keeps moving the dates, a stale one does not', () => {
+  const st = backState({ niggles: [sore({ log: [{ date: '2027-02-05', pain: 2 }] })] });
+  eq(B.comeback(st, '2027-02-06').easyUntil, '2027-02-20');
+  eq(B.comeback(st, '2027-02-17').easyUntil, '2027-02-19');               // 12 days with nothing logged: counted from the last entry
+  st.niggles[0].resolved = '2027-02-06';
+  eq(B.comeback(st, '2027-02-08').easyUntil, '2027-02-20');
+  eq(B.comeback(st, '2027-04-01'), null);
+});
+
+test('comeback: illness, a cold, a gap and tired days', () => {
+  let st = backState(); rest(st, T0, 2);
+  eq(B.comeback(st, T0).easyUntil, '2027-02-05');
+  st.illness = { date: T0, level: 'rest', days: 3 }; eq(B.comeback(st, T0).easyUntil, '2027-02-09');
+  st = backState({ mild: { date: T0, days: 3 } }); eq(B.comeback(st, T0).easyUntil, '2027-02-03');
+  B.adaptPlan(st, T0); eq(live(st).find(s => s.date === '2027-02-02').type, 'easy');       // the fartlek
+  eq(live(st).find(s => s.date === '2027-02-16').type, 'interval');
+  st = backState({ runs: [{ id: 'a', date: '2027-01-20', duration: 1800, distance: 5000 }] });
+  eq(B.comeback(st, T0).kind, 'away'); eq(B.comeback(st, T0).easyUntil, '2027-02-08');
+  st = backState(); for (const d of ['2027-01-28', '2027-01-30']) Object.assign(live(st).find(s => s.date === d), { skipped: true, skipReason: 'tired' });
+  eq(B.comeback(st, T0).kind, 'tired');
+});
+
+test('comeback: your own changes to a moved time trial stick', () => {
+  const make = () => { const st = backState({ niggles: [sore({ spot: 'knee' })] }); rest(st, T0, 2, 'n1'); B.adaptPlan(st, T0); return st; };
+  const tests = st => live(st).filter(s => s.type === 'tt').length, moved = st => live(st).find(s => s.eased?.kind === 'test');
+  const n = tests(make());
+  let st = make(), t = moved(st); t.skipped = true; B.adaptPlan(st, T0); eq(tests(st), n); eq(t.type, 'tt'); eq(t.skipped, true);
+  st = make(); t = moved(st); t.date = U.addDays(t.date, 1); const d = t.date; B.adaptPlan(st, T0); eq(t.type, 'tt'); eq(t.date, d); eq(tests(st), n);
+  st = make(); t = moved(st); B.swapForEasy(t); B.adaptPlan(st, T0); eq(t.type, 'easy'); eq(tests(st), n - 1); eq(t.orig.type, 'tt');
+  st = make(); t = moved(st); B.adaptPlan(st, '2027-02-15'); eq(tests(st), n);              // its old day has gone: it stays, once
+  B.adaptPlan(st, '2027-02-16'); eq(tests(st), n);
+  st = make(); t = moved(st);
+  const from = B.testWeeks(st.plan, '2027-02-24', { except: t.id, gap: 0 }).filter(o => o.date > t.date).at(-1);
+  const to = B.moveTest(st.plan, t.id, from.week.monday, T0); eq(to, from.date); B.adaptPlan(st, T0); eq(tests(st), n); eq(live(st).find(s => s.date === to && !s.noRun).type, 'tt');
+});
+
+test('comeback: runs already done and the race are never touched; "keep" is yours except when injured', () => {
+  const st = backState({ mild: { date: T0, days: 14 } });
+  const done = live(st).find(s => s.date === '2027-02-02'); done.done = true;
+  const later = live(st).find(s => s.date === '2027-02-13'); later.keep = true;
+  B.adaptPlan(st, T0); eq(done.type, 'fartlek'); eq(later.type, 'tt');
+  st.niggles = [sore()]; B.adaptPlan(st, T0); eq(later.type, 'easy');
+  const end = backState({ niggles: [sore({ date: '2027-05-10', log: [{ date: '2027-05-10', pain: 4 }] })] });
+  B.adaptPlan(end, '2027-05-10'); assert(live(end).some(s => s.type === 'race'), 'race stays');
+});
+
+test('comeback: a run done on an eased day stays the easy run it was', () => {
+  const st = backState({ mild: { date: T0, days: 3 } }); B.adaptPlan(st, T0);
+  const s = live(st).find(q => q.date === '2027-02-02'); eq(s.type, 'easy'); s.done = true; delete st.mild;
+  B.adaptPlan(st, '2027-02-03'); eq(s.type, 'easy');
+});
+
+test('comeback: the next long run stays within 10% of the longest in 30 days', () => {
+  const st = backState({ runs: ['2027-01-24', '2027-01-26', '2027-01-28', '2027-01-30'].map((date, i) => ({ id: 'r' + i, date, duration: 30 * 60, distance: 5000 })) });
+  B.adaptPlan(st, T0); eq(live(st).find(s => s.date === '2027-02-07').mins, 33);
+  eq(live(st).find(s => s.date === '2027-02-21').mins, live(backState()).find(s => s.date === '2027-02-21').mins);
+});
+
+test('comeback: any mix of events leaves the plan reversible and free of early hard runs', () => {
+  let seed = 7; const rnd = n => (seed = (seed * 16807) % 2147483647) % n;
+  for (let k = 0; k < 150; k++) {
+    const st = backState(), today = U.addDays('2026-12-28', rnd(110)), from = U.addDays(today, -rnd(12)), days = 1 + rnd(9);
+    if (rnd(2)) { st.niggles = [sore({ spot: ['achilles', 'knee', 'shin'][rnd(3)], date: from, pain: rnd(9), log: [{ date: from, pain: rnd(9) }], resolved: rnd(2) ? U.addDays(from, rnd(8)) : false })]; rest(st, from, days, 'n1'); } else rest(st, from, days);
+    if (rnd(3) === 0) st.mild = { date: today, days: 3 };
+    const tt = live(st).filter(s => s.type === 'tt').length, was = JSON.parse(shape(st));
+    B.adaptPlan(st, today); const one = shape(st); B.adaptPlan(st, today); eq(shape(st), one);
+    const c = B.comeback(st, today);
+    if (c) for (const s of live(st)) if (s.date >= today && !s.skipped && !s.done && s.type !== 'race') {
+      const w = st.plan.weeks.find(q => q.sessions.includes(s)); if (w.sessions.some(q => q.type === 'race')) continue;
+      assert(!(s.date <= c.easyUntil && P.HARD_TYPES.has(s.type)), `hard on ${s.date}, easy until ${c.easyUntil}`);
+      assert(!(s.type === 'tt' && s.date < c.testFrom), `test on ${s.date}, not before ${c.testFrom}`);
+    }
+    assert(live(st).filter(s => s.type === 'tt').length <= tt, 'no extra time trials');
+    for (const t of live(st).filter(s => s.eased?.kind === 'test')) assert(!live(st).some(s => /^long/.test(s.type) && !s.skipped && Math.abs(U.daysBetween(s.date, t.date)) === 1), 'a moved test is not next to a long run');
+    B.unease(st.plan, today); eq(JSON.parse(shape(st)), was);
+  }
+});
+
 test('effort points: heart rate, rating, pace, and the weekly verdict', async () => {
   const E = await import('../js/effort.js');
   const profile = { restHR: 50, maxHR: 195, vdot: 40 };

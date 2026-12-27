@@ -12,7 +12,7 @@ import { painSheet } from './pain.js';
 import { fmtDate } from '../util.js';
 
 export const LIGHT_WHY = [['sick', 'Feeling sick'], ['stiff', 'Stiff or sore'], ['tired', 'Tired'], ['sleep', 'Short night'], ['stress', 'Stressed or busy'], ['other', 'Something else']];
-export const lightWord = id => (LIGHT_WHY.find(x => x[0] === id)?.[1] || 'lighter').toLowerCase();
+export const lightWord = id => (id === 'swap' ? 'swapped for easy' : LIGHT_WHY.find(x => x[0] === id)?.[1] || 'lighter').toLowerCase();
 
 const ADVICE = {
   sick: 'Nose or throat only: keep it easy and short, and stop if you feel worse. If it moves to your chest or you get a fever, rest instead.',
@@ -48,6 +48,7 @@ export function undoLighter(x, se) {
   if (!se.orig) return;
   Object.assign(se, { mins: se.orig.mins, title: se.orig.title, parts: se.orig.parts, hardMins: se.orig.hardMins, type: se.orig.type || se.type });
   delete se.orig; delete se.light;
+  if (x.mild?.date === se.date) delete x.mild;
   recheck(x, se);
   logChange(x, `${fmtDate(se.date, { day: true })}: back to ${se.title}`);
 }
@@ -95,7 +96,7 @@ export function lighterSheet(id) {
       why === 'stiff' ? list(row({ left: tile('x', 'orange'), title: 'Pain in one spot?', meta: 'That isn\u2019t stiffness. Show where in the pain log, and rest it if needed.', onclick: () => { s.close(); painSheet({ date: se.date, source: 'lighter' }); } })) : null,
       why && !rest && ran ? h('p', { class: 'small' }, `Your ${Math.round(ran.duration / 60)}-minute run ${completes(ran, { ...se, type: hard ? 'easy' : se.type, mins }) ? 'will count for it.' : 'is still short of this, so it stays partly done.'}`) : null,
       why && !rest ? h('div', { class: 'btn-row' }, h('button', { class: 'btn block', type: 'button', onclick: () => {
-        update(x => { const f = findSession(x.plan, id); if (f) makeLighter(x, f.session, mins, why); });
+        update(x => { const f = findSession(x.plan, id); if (f) { makeLighter(x, f.session, mins, why); if (why === 'sick') x.mild = { date: se.date, days: 3 }; } });
         s.close(); toast(ran ? 'Made lighter' : `Lighter: Easy ${mins} min. The Watch gets the new version.`);
       } }, `Make it ${mins} min`)) : null);
   });
