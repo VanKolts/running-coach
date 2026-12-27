@@ -72,6 +72,22 @@ export const FEATURES = [
   ['learnmore', 'Lab', 'Myths and physics', 'Short reads on running myths and the physics of hills and wind, with your numbers.'],
   ['recap', 'Lab', 'Year in running', 'A private recap of the season, and a poster of every run.'],
   ['aiprev', 'Lab', 'What the AI sees', 'A preview of exactly what goes to the AI, with switches to leave parts out.'],
+  // Ideas from Strava, rebuilt around Run Coach's own features (27 Dec 2026)
+  ['engine', 'Charts', 'Engine and tank', 'Effort points as fitness (your engine, points a week over about six weeks) and freshness (your tank), with the plan as a forecast to race day.'],
+  ['flat', 'Charts', 'Effort on the flat', 'Pace with the hills taken out. Effort points use it for runs without heart rate, so a hilly easy run isn\u2019t scored as slow.'],
+  ['pastroute', 'Charts', 'Past you on a route', 'Your easy runs on a saved route each month, raced against each other: "you\u2019d finish 2 min ahead of September you".'],
+  ['coachnote', 'Runs', 'Coach note', 'Three lines after every run: what happened, what it means for the plan, one thing for next time. Written on the phone, or by the AI coach if you choose.'],
+  ['checkpoints', 'Lab', 'Route checkpoints', 'Mark a bridge or a gate on a saved route; on hard runs your ghosts report there as well as each km.'],
+  ['replay', 'Lab', 'Ghost replay', 'A hard run on a saved route played back against your ghosts, one lap of a track for the whole run.'],
+  ['routefor', 'Plan', 'A route for this session', 'Picks the saved route that fits a session\u2019s minutes: whole, as laps or out and back, and ones you have run after dark.'],
+  ['patch', 'Lab', 'Your patch', 'Where you run as 200 m squares: how often, new this month, and squares nearby you have never run. No map, nothing leaves the phone.'],
+  ['bubble', 'Safety', 'Home bubble', 'Cuts the start and end of routes out of pictures you share, so they never show where you live.'],
+  ['postcards', 'Runs', 'Run postcards', 'Share a run as a card, a postcard, a race bib or one lane per km, with or without the times.'],
+  ['journal', 'Runs', 'Run journal', 'A photo on any run, kept on the phone with its location removed, and a journal of runs with notes and mood.'],
+  ['promise', 'Plan', 'Month promise', 'One small promise a month, built from your plan. It can never add runs and there is no streak to lose.'],
+  ['strengthleg', 'Plan', 'Strength on the leg', 'The pain log\u2019s leg drawing shows what a strength session works, and what that protects.'],
+  ['tuneup', 'Plan', 'Tune-up races', 'Weeks of the plan with room for a 5K, 10K or 10-mile race, what it replaces, and one tap to add it.'],
+  ['safehome', 'Safety', 'Safe home', 'Share a plan grows into three texts for a parent: leaving, home safe, running late, with a reminder on Today.'],
   ['crash', 'Lab', 'Error log', 'Errors are kept on the phone and included in Export for an AI, so they can be fixed.'],
 ];
 

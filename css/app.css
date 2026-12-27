@@ -1902,3 +1902,70 @@ button.cu { cursor: pointer; }
 .pain-bars span { font-size: 11px; color: var(--muted); white-space: nowrap; }
 .pain-nav { margin-top: 4px; }
 @media (prefers-reduced-motion: reduce) { .pain-spot[aria-pressed=true] i { animation: none; } }
+
+/* ---- Ideas from Strava, rebuilt in Run Coach's own look (27 Dec 2026) ---- */
+.idea-hero .kicker { display: flex; align-items: center; gap: 6px; }
+.idea-hero h3 { font-size: 22px; }
+/* Coach note */
+.cn-lines { margin-top: 6px; }
+.cn-line { display: flex; gap: 12px; padding: 9px 0; border-top: 1px solid rgba(255, 255, 255, .14); }
+.cn-line:first-child { border-top: 0; }
+.cn-line span { width: 64px; flex: none; font-size: 13px; font-weight: 600; color: #c9d6ea; padding-top: 2px; }
+.cn-line p, .cn-plain { margin: 0; font-size: 16px; line-height: 1.4; }
+.cn-status { font-size: 13px; color: #c9d6ea; }
+.cn-status:empty { display: none; }
+/* Effort on the flat */
+.hw-flat { display: flex; gap: 8px; align-items: flex-start; font-size: 15px; color: var(--text); }
+.hw-flat svg, .hw-flat .sf { flex: none; width: 18px; height: 18px; color: var(--tint); margin-top: 2px; }
+.flat-rows { display: grid; gap: 6px; }
+.flat-row { display: grid; grid-template-columns: 22px 1fr 46px 46px; gap: 8px; align-items: center; font-size: 15px; }
+.flat-row .n { font-family: var(--num); font-variant-numeric: tabular-nums; text-align: right; }
+.flat-bars { display: grid; gap: 3px; }
+.flat-bars i { display: block; height: 7px; border-radius: 4px; }
+.flat-bars .real { background: var(--z2); } .flat-bars .flat { background: var(--navy); }
+/* Engine and tank */
+.et-panels { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+.et-panel { background: rgba(255, 255, 255, .08); border-radius: 12px; padding: 12px; }
+.et-panel span { font-size: 13px; color: #c9d6ea; font-weight: 600; }
+.et-panel b { display: block; font-family: var(--num); font-size: 34px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.et-panel em { display: block; font-style: normal; font-size: 13px; color: #dce5f2; margin-top: 2px; }
+.et-batt { height: 8px; border-radius: 4px; background: rgba(255, 255, 255, .18); margin: 4px 0 2px; overflow: hidden; }
+.et-batt i { display: block; height: 100%; background: var(--accent); border-radius: 4px; }
+/* Checkpoints and replay */
+.cp-num { width: 30px; height: 30px; border-radius: 15px; background: var(--accent); color: #fff; font-weight: 700; display: flex; align-items: center; justify-content: center; flex: none; }
+.rp-legend { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 8px; margin-top: 10px; }
+.rp-legend div { background: var(--card); border-radius: 12px; padding: 8px 10px; display: grid; grid-template-columns: 10px 1fr; column-gap: 6px; align-items: center; }
+.rp-legend i { width: 10px; height: 10px; border-radius: 5px; }
+.rp-legend b { font-size: 13px; } .rp-legend span { grid-column: 2; font-size: 15px; }
+/* Postcards */
+.pc-frame { margin: 12px auto; max-width: 260px; border-radius: 14px; overflow: hidden; background: var(--fill); aspect-ratio: 1080 / 1350; box-shadow: 0 4px 16px rgba(11, 37, 69, .15); }
+.pc-preview { width: 100%; height: 100%; display: block; object-fit: cover; }
+/* Journal */
+.jr-photo img { width: 100%; border-radius: 14px; display: block; max-height: 360px; object-fit: cover; }
+.jr-photo:empty { display: none; }
+.journal { display: grid; gap: 8px; }
+.jr-item { display: flex; gap: 12px; align-items: flex-start; background: var(--card); border: 0; border-radius: 14px; padding: 12px; text-align: left; color: inherit; font: inherit; cursor: pointer; }
+.jr-thumb { width: 64px; height: 64px; border-radius: 10px; overflow: hidden; background: var(--fill); flex: none; }
+.jr-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.jr-text { display: grid; gap: 2px; min-width: 0; }
+/* Month promise */
+.pr-card { display: block; width: 100%; text-align: left; border: 0; font: inherit; cursor: pointer; }
+.pr-row { display: flex; gap: 12px; align-items: center; margin-top: 6px; }
+.pr-row h3 { margin: 0 0 4px; font-size: 20px; }
+.pr-ring { width: 110px; flex: none; }
+.row.blocked .title { color: var(--muted); text-decoration: line-through; }
+/* Strength on the leg */
+.sl-legs { display: flex; justify-content: center; gap: 24px; }
+.sl-legs figure { margin: 0; text-align: center; }
+.sl-legs figcaption { font-size: 13px; color: var(--muted); }
+.sl-leg { width: 110px; height: auto; }
+.sl-leg .leg { fill: var(--fill); stroke: var(--sep); stroke-width: 2; }
+.sl-leg .line { fill: none; stroke: var(--sep); stroke-width: 2; stroke-linecap: round; }
+.sl-leg .thick { stroke-width: 3; }
+/* Tune-up races */
+.tu-weeks { display: flex; gap: 6px; overflow-x: auto; padding: 10px 0; scrollbar-width: none; }
+.tu-weeks .chip { flex: none; }
+.tu-weeks .chip.best { border-color: var(--accent); }
+/* Safe home */
+.sh-msg { background: var(--card); border-radius: 14px; padding: 12px 14px; margin-bottom: 8px; }
+.sh-msg p { margin: 4px 0 8px; } .sh-msg.off { opacity: .55; } .sh-msg.off p { margin-bottom: 0; }

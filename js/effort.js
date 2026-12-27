@@ -5,7 +5,7 @@
 //   • by heart rate, from the time in each zone: zone 1 counts 1, zone 2 1.5, zone 3
 //     2.5, zone 4 4, zone 5 6 (harder minutes cost disproportionately more, as in
 //     Banister's and Edwards' training impulse);
-//   • without heart rate, by pace against your own training paces;
+//   • without heart rate, by pace against your own training paces, hills taken out;
 //   • by your rating (1–10, the Borg CR-10 scale used for session RPE), weight
 //     0.75 × 1.26^rating, which puts 3/10 at zone 2 and 7/10 at zone 4.
 // With both heart rate and a rating, the two are averaged: heart rate is objective,
@@ -16,6 +16,7 @@
 
 import { hrZones, zoneSeconds, zoneOf, paces } from './science.js';
 import { mondayOf, addDays, daysBetween, ymd, mean } from './util.js';
+import { flatPace } from './ideas.js';
 
 export const ZONE_WEIGHT = [1, 1.5, 2.5, 4, 6];
 export const rpeWeight = r => 0.75 * Math.pow(1.26, r);
@@ -37,7 +38,9 @@ function hrPoints(run, zones) {
 
 function pacePoints(run, vdot) {
   if (!vdot || !run.distance || !run.duration) return null;
-  const p = paces(vdot), pace = run.duration / (run.distance / 1000); // s/km, bigger = slower
+  // Hills taken out first ("effort on the flat"), so a hilly easy run isn't scored as
+  // easier than it was, nor a flat one as harder.
+  const p = paces(vdot), pace = flatPace(run)?.flat ?? run.duration / (run.distance / 1000); // s/km, bigger = slower
   const eSlow = Math.max(...p.E), eFast = Math.min(...p.E);
   const w = pace >= eSlow * 1.05 ? 1 : pace >= eFast ? 1.5 : pace >= p.T * 1.04 ? 2.5 : pace >= p.I * 1.02 ? 4 : 6;
   return run.duration / 60 * w;

@@ -27,6 +27,7 @@ import { painSheet } from './pain.js';
 import { painAdvice } from '../pain.js';
 import { skipSheet, kmh } from './review.js';
 import { runExtras, paceRoute } from './runextras.js';
+import { coachNoteCard, flatLine, flatSplits, photoSection, postcardSheet, pastYouCard, checkpointsSection, strengthLegSection } from './ideas.js';
 import { parseFeel } from './extras.js';
 import { lighterSheet } from './lighter.js';
 import { durationWheels, distanceWheels, wheel, dial, runAlong, confetti, roll } from '../motion.js';
@@ -187,6 +188,7 @@ export function openSession(id) {
         se.noRun ? null : h('ul', { class: 'parts' }, ...se.parts.map(p => { const [l, r] = partText(p, st); return h('li', {}, h('span', {}, l), h('span', {}, r)); })),
         info.feel ? h('div', { class: 'why' }, info.feel) : null),
       se.type === 'strength' ? strengthBlock(se, st, () => s.close()) : null,
+      se.type === 'strength' ? strengthLegSection(se, st) : null,
       isOn('warmup') && isHard(se) && !se.done && se.type !== 'race' ? list(row({ left: tile('play', 'orange'), title: 'Warm-up drills', meta: `About ${warmupMins()} min after the easy jog, spoken and timed`, onclick: () => { s.close(); warmupSheet(); } })) : null,
       se.note ? section('From your plan', h('div', { class: 'card' }, h('p', { style: { margin: 0 } }, se.note))) : null,
       se.why ? section('Why this length', h('div', { class: 'card' }, h('p', { style: { margin: 0 } }, se.why))) : null,
@@ -254,6 +256,8 @@ export function openRun(id) {
       extra.length ? h('div', { class: 'rh-extra' }, extra.join(' · ')) : null));
     const story = runStory(r, st, session, zs, z);
     if (story) kids.push(h('p', { class: 'run-story' }, story));
+    const note = coachNoteCard(r, st, session, s);
+    if (note) kids.push(note);
     if (r.notes) kids.push(h('blockquote', { class: 'run-note' }, r.notes));
 
     // How it went: against the plan, the effort it cost, and how it felt.
@@ -262,9 +266,13 @@ export function openRun(id) {
     kids.push(h('div', { class: 'card how-went' },
       planLine ? h('div', { class: 'hw-plan' + (session.partial ? ' partial' : '') }, icon(session.done ? 'check' : 'minus'), planLine) : null,
       h('div', { class: 'hw-effort' }, h('b', {}, ep.pts), h('span', {}, ' effort points'), h('em', {}, ep.from.length ? 'from ' + ep.from.join(' and ') : 'estimated from time')),
+      flatLine(r, st),
       rateRow(r.id)));
     if (r.route?.length > 5) { kids.push(routeCard(r, st)); const pr = paceRoute(r); if (pr) kids.push(pr); }
+    else if (r.routeId && matchRoute(r, st.routes)) kids.push(routeCard(r, st));
     kids.push(...runExtras(r, st, s));
+    const ph = photoSection(r, st, () => s.refresh());
+    if (ph) kids.push(ph);
 
     if (zs) {
       kids.push(section('Time in each heart-rate zone', h('div', { class: 'card' }, zoneBar(zs),
@@ -299,6 +307,8 @@ export function openRun(id) {
             h('td', { class: 'n' }, sp.hr || ''));
         }))))));
     }
+    const fs = flatSplits(r, st);
+    if (fs) kids.push(fs);
     if (pa) {
       kids.push(section('Pacing', h('div', { class: 'card' },
         pa.even ? h('p', { style: { margin: 0 } }, 'Even pacing: your km splits varied by under 1.5%. That is how best times are run.')
@@ -319,7 +329,7 @@ export function openRun(id) {
     if (cr && cr.reasons.length) kids.push(section(`Compared with ${fmtDate(cmp.date, { year: true })} (${fmtKm(cmp.distance, 2)} in ${fmtTime(cmp.duration)})`, h('div', { class: 'card' }, h('ul', { style: { margin: 0, paddingLeft: '20px' } }, ...cr.reasons.map(t => h('li', {}, t))))));
 
     kids.push(h('div', { class: 'btn-row' },
-      h('button', { class: 'btn secondary', type: 'button', onclick: async () => { const res = await shareRun(r, { zone: zn }); if (res === 'saved') toast('Image saved'); } }, icon('share'), 'Share'),
+      h('button', { class: 'btn secondary', type: 'button', onclick: async () => { if (isOn('postcards')) { postcardSheet(r, (rr, o) => shareRun(rr, { ...o, zone: zn })); return; } const res = await shareRun(r, { zone: zn }); if (res === 'saved') toast('Image saved'); } }, icon('share'), 'Share'),
       h('button', { class: 'btn secondary', type: 'button', onclick: () => logRunSheet({ edit: r.id }) }, 'Edit'),
       h('button', { class: 'btn danger', type: 'button', onclick: () => {
         // Delete at once, with Undo: kinder than a confirm step for something reversible.
@@ -443,6 +453,8 @@ export function routeSheet(id) {
     return h('div', {},
       h('div', { class: 'card', style: { padding: '8px' } }, routeSvg(rt.pts)),
       h('p', { class: 'muted small' }, `${(rt.m / 1000).toFixed(2)} km · ${runs.length} run${runs.length === 1 ? '' : 's'}${partly.length ? `, ${partly.length} on part of it` : ''}${best ? ` · best hard effort ${fmtTime(best.duration)}` : ''}`),
+      pastYouCard(rt, st),
+      checkpointsSection(rt, st, () => s.refresh()),
       runs.length ? section('Runs here', list(...runs.slice(0, 30).map(x => row({ title: fmtDate(x.date, { day: true, year: true }),
         meta: x.hard ? 'Hard effort' + (x === best ? ' · best' : '') : `${x.distance ? fmtPace(x.duration / (x.distance / 1000), false) + ' /km' : ''}${x.avgHR ? ` · ${Math.round(x.avgHR)} bpm` : ''}`,
         val: x.hard ? fmtTime(x.duration) : null, onclick: () => openRun(x.id) })))) : null,
@@ -494,6 +506,7 @@ export function logRunSheet(pre = {}) {
   const editing = pre.edit ? st0.runs.find(r => r.id === pre.edit) : null;
   const f = editing ? { date: editing.date, kind: editing.kind || 'run', km: editing.distance ? (editing.distance / 1000).toFixed(2) : '', time: fmtTime(editing.duration), avgHR: editing.avgHR || '', maxHR: editing.maxHR || '', elev: editing.elevGain ?? '', rpe: editing.rpe || null, notes: editing.notes || '', sessionId: editing.sessionId || '' }
     : { date: pre.date || ymd(), kind: pre.kind || 'run', km: '', time: '', avgHR: '', maxHR: '', elev: '', rpe: null, notes: '', sessionId: pre.sessionId || '' };
+  f.routeId = editing?.routeId || '';
   // A run measured by the Watch (or a GPS file): its numbers are facts, so only how it
   // felt, the notes and which session it counts as can be changed.
   const measured = editing && editing.source !== 'manual';
@@ -516,6 +529,9 @@ export function logRunSheet(pre = {}) {
         pickRow('Climb', wheelOf([null, ...Array.from({ length: 301 }, (_, i) => i * 5)], f.elev === '' ? null : +f.elev, v => { f.elev = v ?? ''; }, 'climb in metres', v => v == null ? '–' : v + ' m'))),
       section('What kind of run', seg([['run', 'Run'], ['time trial', 'Time trial'], ['race', 'Race']], f.kind, v => { f.kind = v; }, 'kind of run')),
       section('How hard did it feel? (1 = very easy, 10 = all out)', rpeDial(f.rpe, v => { f.rpe = v; })),
+      !measured && (st.routes || []).length ? section('Route', h('div', { class: 'list' }, inputRow('Where', h('select', { 'aria-label': 'route', onchange: e => { f.routeId = e.target.value; } },
+        h('option', { value: '' }, 'Not a saved route'), ...st.routes.map(rt => h('option', { value: rt.id, selected: rt.id === f.routeId }, rt.name))))),
+        h('div', { class: 'foot' }, 'Without the Watch there is no GPS, so say which route it was: Past you and route times then count this run.')) : null,
       opts.length ? section('Planned session', h('div', { class: 'list' }, inputRow('Counts as', h('select', { onchange: e => { f.sessionId = e.target.value; } },
         h('option', { value: '' }, 'Not a planned run'), ...opts.map(o => h('option', { value: o.id, selected: o.id === f.sessionId }, o.title)))))) : null,
       section('Notes: pain, niggles, weather, sleep', h('div', { class: 'list' }, h('div', { class: 'row stack' }, h('textarea', { 'aria-label': 'notes', placeholder: 'e.g. cold and windy, calves tight, slept 6 h', oninput: e => { f.notes = e.target.value; } }, f.notes)))),
@@ -527,7 +543,7 @@ export function logRunSheet(pre = {}) {
         if (!measured && f.km && !(km > 0)) { err.textContent = 'Distance should be a number of km, like 5 or 5.02.'; err.style.display = ''; return; }
         const n = x => { const v = parseInt(x, 10); return v > 30 && v < 250 ? v : null; };
         const data = measured ? { kind: f.kind, rpe: f.rpe, notes: f.notes.trim() }
-          : { date: f.date, kind: f.kind, distance: km > 0 ? Math.round(km * 1000) : null, duration: dur, avgHR: n(f.avgHR), maxHR: n(f.maxHR), elevGain: f.elev === '' ? null : parseInt(f.elev, 10), rpe: f.rpe, notes: f.notes.trim() };
+          : { date: f.date, kind: f.kind, distance: km > 0 ? Math.round(km * 1000) : null, duration: dur, avgHR: n(f.avgHR), maxHR: n(f.maxHR), elevGain: f.elev === '' ? null : parseInt(f.elev, 10), rpe: f.rpe, notes: f.notes.trim(), routeId: f.routeId || undefined };
         let msg;
         update(x => {
           let run = editing ? x.runs.find(r => r.id === editing.id) : null;

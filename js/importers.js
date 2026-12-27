@@ -39,7 +39,7 @@ export function runFromPoints(pts, hrSamples = null, meta = {}) {
   pts = pts.slice().sort((a, b) => a.time - b.time);
   const t0 = pts[0].time;
   let d = 0, gain = 0, eleSmooth = pts[0].ele;
-  const samples = [{ t: 0, d: 0, hr: pts[0].hr }];
+  const samples = [{ t: 0, d: 0, hr: pts[0].hr, e: eleSmooth ?? null }];
   for (let i = 1; i < pts.length; i++) {
     const step = haversine(pts[i - 1], pts[i]);
     if (step < 100) d += step; // ignore GPS jumps
@@ -48,7 +48,7 @@ export function runFromPoints(pts, hrSamples = null, meta = {}) {
       if (next > eleSmooth) gain += next - eleSmooth;
       eleSmooth = next;
     }
-    samples.push({ t: (pts[i].time - t0) / 1000, d, hr: pts[i].hr });
+    samples.push({ t: (pts[i].time - t0) / 1000, d, hr: pts[i].hr, e: eleSmooth ?? null });
   }
   // Merge separate HR samples (from Health records) by time.
   if (hrSamples?.length) {
@@ -78,21 +78,26 @@ export function runFromPoints(pts, hrSamples = null, meta = {}) {
   return run;
 }
 
-// Per-km splits: [{ km, sec, hr }]. The last split can be partial (km < 1).
+// Per-km splits: [{ km, sec, hr, up, down }]. The last split can be partial (km < 1).
+// up/down are metres climbed and descended in that km, when the samples carry
+// elevation (e); they let "effort on the flat" take the hills out km by km.
 export function splitsFrom(samples) {
   const out = [];
   if (!samples?.length || samples[samples.length - 1].d == null) return out;
-  let lastT = 0, lastD = 0, k = 1, hrAcc = [];
+  const hasE = samples.filter(s => s.e != null).length > samples.length * 0.8;
+  let lastT = 0, lastD = 0, k = 1, hrAcc = [], up = 0, down = 0, prevE = null;
+  const push = (km, sec) => out.push({ km, sec, hr: hrAcc.length ? Math.round(mean(hrAcc)) : null, ...(hasE ? { up: Math.round(up), down: Math.round(down) } : {}) });
   for (const s of samples) {
     if (s.hr) hrAcc.push(s.hr);
+    if (hasE && s.e != null) { if (prevE != null) { const dz = s.e - prevE; if (dz > 0) up += dz; else down -= dz; } prevE = s.e; }
     while (s.d >= k * 1000) {
-      out.push({ km: 1, sec: s.t - lastT, hr: hrAcc.length ? Math.round(mean(hrAcc)) : null });
-      lastT = s.t; lastD = k * 1000; k++; hrAcc = [];
+      push(1, s.t - lastT);
+      lastT = s.t; lastD = k * 1000; k++; hrAcc = []; up = 0; down = 0;
     }
   }
   const last = samples[samples.length - 1];
   const rest = last.d - lastD;
-  if (rest > 100) out.push({ km: rest / 1000, sec: last.t - lastT, hr: hrAcc.length ? Math.round(mean(hrAcc)) : null });
+  if (rest > 100) push(rest / 1000, last.t - lastT);
   return out;
 }
 

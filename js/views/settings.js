@@ -19,6 +19,7 @@ import { FEATURES, isOn, setOn } from '../features.js';
 import { energySheet } from './safety.js';
 import { ankiText } from '../deck.js';
 import { fuelSheet, errorSheet, aiPreviewSheet, TONES, errors } from './extras.js';
+import { coachNoteSettings, bubbleSheet, clearPhotos } from './ideas.js';
 import { buildContext } from '../ai.js';
 import { native as nat, shareFile } from '../native.js';
 
@@ -130,6 +131,7 @@ export function render(root) {
   root.append(section('Coach', list(
     row({ left: tile('coach', 'indigo'), title: 'AI coach', meta: st.ai.key ? `Google Gemini${st.ai.model ? ' · ' + st.ai.model.replace(/^models\//, '') : ''}` : 'Free, about 2 minutes', val: st.ai.key ? 'Connected' : 'Not connected', cls: st.ai.key ? 'val-good' : 'val-warn', onclick: coachSheet }),
     isOn('tone', st) ? row({ left: tile('coach', 'indigo'), title: 'Coach tone', val: toneName, onclick: toneSheet }) : null,
+    isOn('coachnote', st) ? row({ left: tile('doc', 'indigo'), title: 'Coach note after runs', val: st.prefs?.noteBy === 'ai' && st.ai.key ? 'AI coach' : 'On the phone', onclick: () => coachNoteSettings() }) : null,
     // What to wear: the only outside request besides the AI coach.
     h('div', { class: 'row' }, tile('cloud', 'blue'), h('div', { class: 'main' }, h('div', { class: 'title' }, 'Weather'), h('div', { class: 'meta' }, 'What to wear on Today. Asks Open-Meteo for central London only: no location or account is sent.')),
       h('input', { type: 'checkbox', role: 'switch', 'aria-label': 'Weather on Today', checked: st.prefs?.weather !== false, onchange: e => { const on = e.target.checked; update(x => { x.prefs = { ...(x.prefs || {}), weather: on }; }); if (!on) { localStorage.removeItem('rc-wx'); localStorage.removeItem('rc-aq'); } } })))));
@@ -143,6 +145,7 @@ export function render(root) {
   root.append(section('Your data', list(
     row({ left: tile('import', 'gray'), title: native ? 'Save a backup' : 'Export backup', meta: p.lastBackup ? `Last saved ${fmtDate(p.lastBackup, { year: true })}` : 'Never saved', onclick: downloadBackup }),
     row({ left: tile('import', 'gray'), title: native ? 'Load a backup or add files' : 'Import runs or a backup', onclick: importSheet }),
+    isOn('bubble', st) ? row({ left: tile('pin', 'red'), title: 'Home bubble', meta: 'Cut where you live out of shared routes', val: st.prefs?.bubble?.r && st.prefs.bubble.lat ? `${st.prefs.bubble.r} m` : 'Off', onclick: bubbleSheet }) : null,
     isOn('crash', st) && errors().length ? row({ left: tile('x', 'gray'), title: 'Error log', meta: `${errors().length} caught, kept on this ${where}. Nothing is sent anywhere.`, onclick: errorSheet }) : null,
     row({ left: tile('x', 'red'), title: native ? 'Delete everything in this app' : 'Delete everything on this device', cls: 'danger-row', onclick: deleteSheet })),
     h('div', { class: 'foot' }, `${st.runs.length} runs and ${st.metrics.length} health readings, stored only on this ${where}. Not medical advice: stop and see a doctor for chest pain, fainting or pain that changes how you run.`)));
@@ -285,7 +288,7 @@ function deleteSheet() {
     h('p', { class: 'small muted' }, 'It can\u2019t be undone. A backup lets you load it all back later.'),
     h('div', { class: 'btn-row stack' },
       h('button', { class: 'btn block', type: 'button', onclick: () => { downloadBackup(); } }, 'Save a backup first'),
-      h('button', { class: 'btn danger block', type: 'button', onclick: () => { s.close(); reset(); location.hash = '#today'; toast('All data deleted'); } }, 'Delete everything'))));
+      h('button', { class: 'btn danger block', type: 'button', onclick: () => { s.close(); reset(); clearPhotos(); location.hash = '#today'; toast('All data deleted'); } }, 'Delete everything'))));
 }
 
 function routesSheet() {

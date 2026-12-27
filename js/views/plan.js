@@ -27,6 +27,8 @@ import { swapSessions } from './safety.js';
 // The season bars rise the first time Plan shows in an app open, then stay still.
 let barsGrown = false;
 
+import { tuneUpRow, tuneUpSheet } from './ideas.js';
+
 export function render(root) {
   const st = get();
   const today = ymd();
@@ -283,6 +285,7 @@ function optionsSheet(st) {
       isOn('race') && GOALS[st.goal?.type]?.race ? row({ left: tile('trophy', 'red'), title: 'Race pack', meta: 'Taper, checklist, pacing card, family card, debrief', onclick: () => { s.close(); racePackSheet(); } }) : null,
       isOn('loop') ? row({ left: tile('star', 'blue'), title: 'Week review', meta: 'Last week\u2019s goal, how it felt, this week\u2019s goal and changes', onclick: () => { s.close(); reviewSheet(); } }) : null,
       row({ left: tile('trophy', 'orange'), title: 'Time trials', meta: ttMeta(st), onclick: () => { s.close(); ttSheet(); } }),
+      isOn('tuneup') && tuneUpRow(st) ? row({ left: tile('trophy', 'red'), title: 'Tune-up races', meta: 'Weeks with room for a 5K, 10K or 10-mile race', onclick: () => { s.close(); tuneUpSheet(); } }) : null,
       row({ left: tile('plus', 'green'), title: 'Make a new plan', meta: 'New goal, race or days. Your runs stay.', onclick: () => { s.close(); confirmSheet('Make a new plan?', 'The current plan and its ticks are replaced. Your logged runs stay.', 'Continue', () => startOnboarding({ planOnly: true })); } }),
       P.custom ? null : row({ left: tile('import', 'teal'), title: 'Load my own plan', meta: 'A plan file you already follow.', onclick: () => { s.close(); loadPlanSheet(); } })))));
 }

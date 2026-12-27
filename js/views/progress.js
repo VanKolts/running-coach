@@ -11,6 +11,8 @@ import { typeName } from './common.js';
 import { nigglePatterns, calm } from './safety.js';
 import { isOn } from '../features.js';
 import { labSection, postcardSection } from './lab.js';
+import { engineTankCard, promiseCard, journalSheet, patchSection } from './ideas.js';
+import { logLine } from './runextras.js';
 import { effortCharts, fitnessCharts, sleepCards, timelineSheet } from './charts.js';
 import { normalBand, sleepHeadline, trendHeadline } from '../insights.js';
 import { streakBadge } from './today.js';
@@ -207,6 +209,8 @@ function effortTabFull(el, st) {
   // the day-by-day chart, recent runs and the long-run limit go behind More detail.
   const detail = h('div');
   effortTab(el, st, { detail });
+  const et = engineTankCard(st);
+  if (et) el.append(et);
   effortCharts(el, st, { dailyInto: detail });
   const d = effortDetail(st);
   if (d) detail.append(d);
@@ -523,7 +527,12 @@ function journey(el, st) {
   // Moved here from Runs: milestones and your running so far, the motivation side of the numbers.
   if (st.runs.length) el.append(section('Milestones', scroller(milestones(st).map(bib), { label: 'Milestones: the closest first, swipe for more' })));
   runsView.soFar(el, st);
+  const pc = promiseCard(st);
+  if (pc) el.append(section('', pc));
+  if (isOn('journal')) el.append(section('', list(row({ left: tile('book', 'pink'), title: 'Run journal', meta: 'Every run with its photo, note and mood', onclick: () => journalSheet(openRun, logLine) }))));
   if (isOn('timeline')) el.append(section('', list(row({ left: tile('log', 'indigo'), title: 'Timeline', meta: 'Races, long runs, niggles, illness and plan changes on one line', onclick: () => timelineSheet(get()) }))));
   labSection(el, st);
+  const pt = patchSection(st);
+  if (pt) el.append(pt);
   if (el.childElementCount === before) el.append(emptyState({ title: 'Your journey shows up here', text: 'The timeline, badges, landscape and street explorer fill in as you run. Some may be switched off under You \u2192 New features.' }));
 }

@@ -251,7 +251,8 @@ export function trendTile(t) {
 }
 
 // ---- a shareable image of a run (1080 × 1350, portrait for stories and feeds) ----
-export async function runCardBlob(r, { zone } = {}) {
+export async function runCardBlob(r, { zone, style = 'card', hideTimes = false } = {}) {
+  if (style === 'postcard' || style === 'bib' || (style === 'lanes' && r.splits?.filter(x => x.km >= 0.99).length >= 2)) return styledCard(r, { style, hideTimes });
   const W = 1080, H = 1350, c = document.createElement('canvas');
   c.width = W; c.height = H;
   const g = c.getContext('2d');
@@ -305,13 +306,80 @@ export async function runCardBlob(r, { zone } = {}) {
   const y = yNums;
   g.strokeStyle = 'rgba(255,255,255,0.18)'; g.lineWidth = 2; g.beginPath(); g.moveTo(pad, y - 90); g.lineTo(W - pad, y - 90); g.stroke();
   const pace = r.distance ? r.duration / (r.distance / 1000) : null;
-  const cols = [r.distance ? [fmtTime(r.duration), 'time'] : null, pace ? [fmtTime(pace), 'per km'] : null, r.avgHR ? [String(r.avgHR), zone ? `bpm · zone ${zone}` : 'bpm'] : null].filter(Boolean);
+  const cols = [r.distance && !hideTimes ? [fmtTime(r.duration), 'time'] : null, pace && !hideTimes ? [fmtTime(pace), 'per km'] : null, r.avgHR ? [String(r.avgHR), zone ? `bpm · zone ${zone}` : 'bpm'] : null].filter(Boolean);
   cols.forEach(([v, l], i) => {
     const x = pad + i * ((W - pad * 2) / 3);
     g.fillStyle = '#ffffff'; g.font = `700 84px ${NUM}`; g.fillText(v, x, y);
     g.fillStyle = '#c9d6ea'; g.font = `500 32px ${SANS}`; g.fillText(l, x, y + 48);
   });
   g.fillStyle = 'rgba(255,255,255,0.55)'; g.font = `600 30px ${SANS}`; g.fillText('Run Coach', pad, H - pad + 30);
+  return new Promise(res => c.toBlob(res, 'image/png'));
+}
+
+// Three more looks for the shared picture: a postcard, a race bib, one lane per km.
+function styledCard(r, { style, hideTimes }) {
+  const W = 1080, H = 1350, c = document.createElement('canvas');
+  c.width = W; c.height = H;
+  const g = c.getContext('2d');
+  const NUM = '"DIN Alternate", "DIN Condensed", "Avenir Next Condensed", "Roboto Condensed", "Arial Narrow", sans-serif';
+  const SANS = '-apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif';
+  const d = parseYmd(r.date), when = `${DAY_NAMES[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
+  const km = r.distance ? (r.distance / 1000).toFixed(r.distance >= 10000 ? 1 : 2) : null;
+  const pace = r.distance ? r.duration / (r.distance / 1000) : null;
+  const facts = [km ? `${km} km` : null, hideTimes ? null : fmtTime(r.duration), pace && !hideTimes ? `${fmtTime(pace)} /km` : null].filter(Boolean).join('  ·  ');
+  const drawRoute = (x0, y0, bw, bh, col, width) => {
+    if (!(r.route?.length > 5)) return false;
+    const lats = r.route.map(p => p[0]), lons = r.route.map(p => p[1]);
+    const la0 = Math.min(...lats), la1 = Math.max(...lats), lo0 = Math.min(...lons), lo1 = Math.max(...lons);
+    const k = Math.cos((la0 + la1) / 2 * Math.PI / 180);
+    const S = Math.min(bw / ((lo1 - lo0) * k || 1e-4), bh / ((la1 - la0) || 1e-4));
+    const ox = x0 + (bw - (lo1 - lo0) * k * S) / 2, oy = y0 + (bh - (la1 - la0) * S) / 2;
+    g.lineJoin = g.lineCap = 'round'; g.strokeStyle = col; g.lineWidth = width; g.beginPath();
+    r.route.forEach((p, i) => { const x = ox + (p[1] - lo0) * k * S, y = oy + (la1 - p[0]) * S; i ? g.lineTo(x, y) : g.moveTo(x, y); });
+    g.stroke();
+    return true;
+  };
+  g.textBaseline = 'alphabetic';
+  if (style === 'postcard') {
+    g.fillStyle = '#f6efe2'; g.fillRect(0, 0, W, H);
+    g.strokeStyle = '#0b2545'; g.lineWidth = 4; g.strokeRect(48, 48, W - 96, H - 96);
+    // The postmark: the date in a double ring.
+    g.save(); g.translate(W - 230, 220); g.rotate(-0.18);
+    g.strokeStyle = '#b0400f'; g.lineWidth = 5; g.beginPath(); g.arc(0, 0, 110, 0, Math.PI * 2); g.stroke(); g.beginPath(); g.arc(0, 0, 92, 0, Math.PI * 2); g.stroke();
+    g.fillStyle = '#b0400f'; g.textAlign = 'center'; g.font = `700 30px ${SANS}`; g.fillText('RUN COACH', 0, -22); g.font = `700 54px ${NUM}`; g.fillText(`${d.getDate()} ${MONTHS[d.getMonth()].toUpperCase()}`, 0, 30); g.font = `600 26px ${SANS}`; g.fillText(String(d.getFullYear()), 0, 66);
+    g.restore(); g.textAlign = 'left';
+    g.fillStyle = '#0b2545'; g.font = `600 40px ${SANS}`; g.fillText('Greetings from', 110, 180); g.font = `700 92px ${SANS}`; g.fillText(km ? `a ${km} km run` : 'a run', 110, 280);
+    if (!drawRoute(140, 400, W - 280, 600, '#1d4e89', 14)) { g.strokeStyle = '#1d4e89'; g.lineWidth = 12; g.beginPath(); g.ellipse(W / 2, 700, 330, 190, 0, 0, Math.PI * 2); g.stroke(); }
+    g.fillStyle = '#586579'; g.font = `500 38px ${SANS}`; g.fillText(when, 110, H - 200);
+    g.fillStyle = '#0b2545'; g.font = `700 48px ${NUM}`; g.fillText(facts, 110, H - 130);
+  } else if (style === 'bib') {
+    g.fillStyle = '#e8edf5'; g.fillRect(0, 0, W, H);
+    const bx = 110, by = 250, bw = W - 220, bh = 760;
+    g.fillStyle = '#ffffff'; g.beginPath(); g.roundRect(bx, by, bw, bh, 28); g.fill();
+    g.fillStyle = '#f0612e'; g.fillRect(bx, by + 130, bw, 26);
+    g.fillStyle = '#c9d0db'; for (const [x, y] of [[bx + 50, by + 50], [bx + bw - 50, by + 50], [bx + 50, by + bh - 50], [bx + bw - 50, by + bh - 50]]) { g.beginPath(); g.arc(x, y, 18, 0, Math.PI * 2); g.fill(); }
+    g.fillStyle = '#0b2545'; g.textAlign = 'center'; g.font = `700 40px ${SANS}`; g.fillText(`RUN COACH  ·  ${d.getDate()} ${MONTHS[d.getMonth()].toUpperCase()}`, W / 2, by + 100);
+    const big = km || fmtTime(r.duration);
+    let sz = 330; g.font = `700 ${sz}px ${NUM}`; while (g.measureText(big).width > bw - 120 && sz > 120) { sz -= 10; g.font = `700 ${sz}px ${NUM}`; }
+    g.fillText(big, W / 2, by + 500);
+    g.font = `600 52px ${SANS}`; g.fillStyle = '#586579'; g.fillText(km ? 'kilometres' : 'minutes', W / 2, by + 580);
+    if (!hideTimes && km) { g.fillStyle = '#0b2545'; g.font = `700 60px ${NUM}`; g.fillText(`${fmtTime(r.duration)}${pace ? `  ·  ${fmtTime(pace)} /km` : ''}`, W / 2, by + 680); }
+    g.textAlign = 'left'; g.fillStyle = '#586579'; g.font = `500 36px ${SANS}`; g.fillText(when, bx, H - 150);
+  } else {
+    g.fillStyle = '#0b2545'; g.fillRect(0, 0, W, H);
+    const sp = r.splits.filter(x => x.km >= 0.99), secs = sp.map(x => x.sec / x.km), mn = Math.min(...secs), mx = Math.max(...secs);
+    g.fillStyle = '#c9d6ea'; g.font = `600 36px ${SANS}`; g.fillText(when, 90, 130);
+    g.fillStyle = '#ffffff'; g.font = `700 96px ${NUM}`; g.fillText(km ? `${km} km` : fmtTime(r.duration), 90, 240);
+    const top = 320, rowH = Math.min(140, (H - top - 170) / sp.length), x0 = 170, bw = W - 170 - 200;
+    sp.forEach((x, i) => {
+      const y = top + i * rowH, f = mx > mn ? (mx - secs[i]) / (mx - mn) : 0.5;
+      g.fillStyle = 'rgba(255,255,255,0.08)'; g.fillRect(90, y, W - 180, rowH - 8);
+      g.fillStyle = secs[i] === mn ? '#f0612e' : f > 0.5 ? '#6e8fc4' : '#a9bedd'; g.fillRect(x0, y + 8, bw * (0.35 + 0.65 * f), rowH - 24);
+      g.fillStyle = '#c9d6ea'; g.font = `600 ${Math.round(Math.min(56, rowH * 0.45))}px ${NUM}`; g.fillText(String(i + 1), 110, y + rowH * 0.62);
+      if (!hideTimes) { g.fillStyle = '#ffffff'; g.textAlign = 'right'; g.fillText(fmtTime(secs[i]), W - 100, y + rowH * 0.62); g.textAlign = 'left'; }
+    });
+    g.fillStyle = 'rgba(255,255,255,0.55)'; g.font = `600 30px ${SANS}`; g.fillText('One lane per km  ·  Run Coach', 90, H - 80);
+  }
   return new Promise(res => c.toBlob(res, 'image/png'));
 }
 

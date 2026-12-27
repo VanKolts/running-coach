@@ -48,6 +48,8 @@ const seen = new Map(); // run id + route id → matched?
 // route both ways (so a run that only shares half of it doesn't count). Either
 // direction round a loop counts.
 export function matchRoute(run, routes) {
+  // A run logged by hand (no Watch, no GPS) can name its route.
+  if (run?.routeId) return routes?.find(rt => rt.id === run.routeId) || null;
   if (!run?.route || run.route.length < 6 || !routes?.length) return null;
   let best = null;
   for (const rt of routes) {
@@ -72,7 +74,7 @@ export function newRoute(run, name) {
   return { id: uuid(), name: String(name).trim().slice(0, 40) || 'My route', pts, m: Math.round(pathLength(run.route)), added: run.date, from: run.id };
 }
 
-export const runsOn = (st, rt) => st.runs.filter(r => r.route?.length > 5 && matchRoute(r, [rt])).sort((a, b) => a.date.localeCompare(b.date));
+export const runsOn = (st, rt) => st.runs.filter(r => (r.routeId ? r.routeId === rt.id : r.route?.length > 5 && matchRoute(r, [rt]))).sort((a, b) => a.date.localeCompare(b.date));
 
 const pct = (xs, p) => { const s = [...xs].sort((a, b) => a - b); return s[Math.min(s.length - 1, Math.max(0, Math.round((s.length - 1) * p)))]; };
 
@@ -156,7 +158,7 @@ export function routeOverlap(run, routes) {
 
 // Runs that covered part of a route, or all of it inside a longer run: newest first.
 export const runsPartlyOn = (st, rt) => st.runs
-  .filter(r => r.route?.length > 5 && !matchRoute(r, [rt]))
+  .filter(r => !r.routeId && r.route?.length > 5 && !matchRoute(r, [rt]))
   .map(r => ({ run: r, o: overlapWith(r, rt) })).filter(x => x.o)
   .sort((a, b) => b.run.date.localeCompare(a.run.date));
 

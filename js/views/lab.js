@@ -187,7 +187,7 @@ export function labSection(el, st) {
   if (isOn('recap')) rows.push(row({ left: tile('star', 'orange'), title: 'Your season', meta: 'The whole season in numbers, and a poster of every run', onclick: seasonSheet }));
   if (rows.length) el.append(section('Lab', list(...rows)));
   if (isOn('landscape')) { const l = landscape(st, today); if (l) el.append(section('Your landscape', h('div', { class: 'card art-card' }, l, h('p', { class: 'small muted', style: { margin: '6px 0 0' } }, 'A tree for every week you ran; bigger for more kilometres, a fruit for four runs. It never shrinks. Weeks you were ill bring fog. The mountain is race day.')))); }
-  if (isOn('explorer')) { const e = explorerSvg(st, today); if (e) el.append(section('East London explored', h('div', { class: 'card' }, e.svg, h('p', { class: 'small muted', style: { margin: '6px 0 0' } }, `${e.n} squares of about 250 m (${e.month} new or revisited in the last month, in orange). A quiet goal for easy days: run somewhere new. Only the grid is kept, on this phone.`)))); }
+  if (isOn('explorer') && !isOn('patch')) { const e = explorerSvg(st, today); if (e) el.append(section('East London explored', h('div', { class: 'card' }, e.svg, h('p', { class: 'small muted', style: { margin: '6px 0 0' } }, `${e.n} squares of about 250 m (${e.month} new or revisited in the last month, in orange). A quiet goal for easy days: run somewhere new. Only the grid is kept, on this phone.`)))); }
 }
 
 function badgesSheet() {

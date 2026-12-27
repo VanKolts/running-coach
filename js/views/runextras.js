@@ -11,6 +11,7 @@ import { hrZones, zoneSeconds, zoneOf } from '../science.js';
 import { findSession, HARD_TYPES } from '../plan.js';
 import { matchRoute, runsOn, metres } from '../routes.js';
 import { cardFor } from '../deck.js';
+import { ghostExtras } from './ideas.js';
 import { fmtDate, fmtTime, fmtPace, daysBetween, mean } from '../util.js';
 
 const setRun = (id, fn) => update(x => { const r = x.runs.find(q => q.id === id); if (r) fn(r); });
@@ -58,12 +59,14 @@ export function runExtras(r, st, sheetApi) {
   if (isOn('ghosts') && hard && r.route?.length > 5) {
     const rt = matchRoute(r, st.routes);
     if (rt) {
-      const g = ghostPack(r, runsOn(st, rt));
+      // Ghosts need times along the way: runs logged by hand on this route can't race.
+      const g = ghostPack(r, runsOn(st, rt).filter(x => x.samples?.some(p => p.d != null) || x.splits?.length));
       if (g) out.push(section(`Against your ghosts on ${rt.name}`, h('div', { class: 'card' },
         h('table', { class: 't ghost-t' }, h('thead', {}, h('tr', {}, h('th', {}, 'km'), h('th', { class: 'n' }, 'You'), ...g.ghosts.map(x => h('th', { class: 'n' }, x.name)))),
           h('tbody', {}, ...g.rows.map(rw => h('tr', {}, h('td', {}, rw.km), h('td', { class: 'n' }, fmtTime(rw.t)), ...rw.gaps.map(d => h('td', { class: 'n ' + (d == null ? '' : d <= 0 ? 'ahead' : 'behind') }, d == null ? '–' : (d <= 0 ? '−' : '+') + fmtTime(Math.abs(d)))))),
             h('tr', { class: 'fin' }, h('td', {}, 'End'), h('td', { class: 'n' }, fmtTime(r.duration)), ...g.finish.map(d => h('td', { class: 'n ' + (d <= 0 ? 'ahead' : 'behind') }, (d <= 0 ? '−' : '+') + fmtTime(Math.abs(d))))))),
-        h('p', { class: 'small muted', style: { margin: '6px 0 0' } }, 'Minus: ahead of that ghost at each km. Last time, your typical run and your best here.'))));
+        h('p', { class: 'small muted', style: { margin: '6px 0 0' } }, 'Minus: ahead of that ghost at each km. Last time, your typical run and your best here.'),
+        ...ghostExtras(r, rt, g, st))));
     }
   }
 

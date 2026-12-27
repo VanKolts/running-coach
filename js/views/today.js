@@ -27,6 +27,7 @@ import { cueFor } from './runextras.js';
 import { racePackSheet } from './race.js';
 import { postcardSection, onThisDay, todaysArm } from './lab.js';
 import { toneLine, whyBtn, sharePlan } from './extras.js';
+import { routeForSheet, safeHomeSheet, safeHomeCard, promiseCard } from './ideas.js';
 import { lighterSheet, lightWord } from './lighter.js';
 import { readinessSplit } from '../guards.js';
 import { roll, fold, flipNumber } from '../motion.js';
@@ -93,6 +94,9 @@ export function render(root) {
   const shown = [...cards.filter(c => c.must), ...cards.filter(c => !c.must).slice(0, 1)];
   const extra = cards.filter(c => !shown.includes(c));
   for (const c of shown) root.append(section('', c.el));
+  const home = safeHomeCard(st);
+  if (home) root.append(section('', home));
+  if (+today.slice(8) <= 7 && !(st.promises || []).some(p => p.ym === today.slice(0, 7))) { const pc = promiseCard(st, today); if (pc) root.append(section('', pc)); }
   if (extra.length) {
     const more = h('div', { class: 'more-cards', hidden: true }, ...extra.map(c => section('', c.el)));
     const btn = h('button', { class: 'more-cards-btn', type: 'button', 'aria-expanded': 'false', onclick: () => {
@@ -204,7 +208,8 @@ function heroActions(st, s, run, auto, today) {
     !s.done && (s.noRun || !auto) ? ['Done', 'check', () => markSession(s.id, { done: true, skipped: false })] : null,
     run ? ['Run summary', 'run', () => openRun(run.id)] : null,
     isOn('lighter') && !s.noRun && !s.done && !s.skipped && s.type !== 'strength' ? [s.light ? 'Lighter run' : s.partial ? 'Count as lighter' : 'Make lighter', 'moon', () => lighterSheet(s.id)] : null,
-    isOn('share') && !s.noRun && !s.done && s.type !== 'strength' && s.date === today ? ['Share', 'share', () => sharePlan(s, st)] : null,
+    isOn('routefor') && !s.noRun && !s.done && s.type !== 'strength' && (st.routes || []).length ? ['A route for this session', 'map', () => routeForSheet(s)] : null,
+    isOn('share') && !s.noRun && !s.done && s.type !== 'strength' && s.date === today ? (isOn('safehome') ? ['Safe home: text a parent', 'send', () => safeHomeSheet(s)] : ['Share', 'share', () => sharePlan(s, st)]) : null,
     native && !s.done && !s.noRun ? ['Add a run by hand', 'plus', () => logRunSheet({ date: today, sessionId: s.id, kind })] : null,
     s.skipped ? [s.skipped === 'ill' ? 'Not ill after all' : 'Put it back', 'sync', () => markSession(s.id, { skipped: false })] : null,
     ['Details', 'info', () => openSession(s.id)],

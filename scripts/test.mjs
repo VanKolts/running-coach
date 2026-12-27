@@ -879,6 +879,112 @@ test('fitness: a time typed in before keeps counting, once, and new entries join
   assert(x.profile.vdot > 44 && x.profile.vdot < S.vdotFromRace(5000, 21 * 60), 'blended with the new time');
 });
 
+// ---------- run-extras from the Strava ideas (ideas.js) ----------
+const ID = await import('../js/ideas.js');
+const _P = await import('../js/pain.js');
+const E = await import('../js/effort.js');
+test('ideas: effort on the flat takes hills out, and only when there is a climb', () => {
+  const flat = { distance: 10000, duration: 3600 };
+  eq(ID.flatPace(flat), null, 'no climb, nothing to adjust');
+  const hilly = { distance: 10000, duration: 3600, elevGain: 100 };
+  const fp = ID.flatPace(hilly);
+  approx(fp.real, 360, 1e-9, 'real pace'); approx(fp.flat, 3600 / 10.5, 1e-9, '100 m on a loop ≈ 500 m of flat');
+  // Per-km climb, when the splits carry it: uphill km slower in reality, closer on the flat.
+  const sp = { distance: 2000, duration: 760, splits: [{ km: 1, sec: 400, up: 20, down: 0 }, { km: 1, sec: 360, up: 0, down: 20 }] };
+  const p2 = ID.flatPace(sp);
+  approx(p2.per[0].flat, 400 / 1.16, 1e-9, 'up 20 m = +160 m');
+  approx(p2.per[1].flat, 360 / 0.94, 1e-9, 'down 20 m = −60 m');
+  // A run without heart rate but with hills scores as harder than its raw pace says.
+  const prof = { vdot: 45 };
+  const raw = E.runEffort({ distance: 8000, duration: 8 * 400 }, prof).pts, adj = E.runEffort({ distance: 8000, duration: 8 * 400, elevGain: 160 }, prof).pts;
+  assert(adj >= raw, `hills count: ${adj} ≥ ${raw}`);
+});
+test('ideas: engine and tank come from effort points, and the plan forecasts them', () => {
+  const runs = [];
+  for (let i = 0; i < 60; i += 2) runs.push({ id: 'r' + i, date: U.addDays('2026-12-27', -i), distance: 6000, duration: 2400, rpe: 4 });
+  const st = { profile: { vdot: 40 }, runs, plan: { weeks: [{ monday: '2026-12-28', sessions: [{ date: '2027-01-02', type: 'easy', mins: 40, hardMins: 0 }, { date: '2027-01-10', type: 'race', mins: 0, hardMins: 0 }] }] } };
+  const et = ID.engineTank(st, '2026-12-27');
+  assert(et.engine > 0, 'an engine'); assert(et.tank >= 0 && et.tank <= 100, 'tank in range');
+  eq(et.ahead.length, 14, 'forecast to race day'); eq(et.race, '2027-01-10');
+  // Rest raises the tank.
+  const rested = ID.engineTank({ ...st, runs: runs.filter(r => r.date < '2026-12-20') }, '2026-12-27');
+  assert(rested.tank > et.tank, `a rested week fills the tank: ${rested.tank} > ${et.tank}`);
+  eq(ID.tankWords(80), 'Fresh'); eq(ID.tankWords(null), 'Not enough runs yet');
+});
+test('ideas: past you races months on a route by easy pace', () => {
+  const r = (date, pace, hr) => ({ date, distance: 5000, duration: pace * 5, avgHR: hr, hard: false });
+  const py = ID.pastYou([r('2026-09-05', 400, 150), r('2026-09-20', 404, 150), r('2026-12-03', 380, 149), r('2026-12-20', 376, 151)], 5000);
+  eq(py.now.ym, '2026-12'); eq(py.then[0].ym, '2026-09');
+  eq(py.then[0].lead, Math.round((402 - 378) * 5), 'seconds ahead over 5 km');
+  eq(py.then[0].effort, 'at the same heart rate');
+  eq(ID.pastYou([r('2026-12-03', 380)], 5000), null, 'one month is not enough');
+});
+test('ideas: coach note is three lines, with or without the Watch', () => {
+  const st = { profile: { vdot: 40 }, runs: [], plan: null };
+  const run = { id: 'x', date: '2026-12-27', distance: 6000, duration: 2400 };
+  const n = ID.coachNote(run, st, { tone: 'calm' });
+  eq(n.length, 3);
+  assert(/Rate how it felt/.test(n[2]) && /without the Watch/.test(n[2]), 'asks for a rating when there is no heart rate');
+  const d = ID.coachNote({ ...run, rpe: 3, duration: 3700 }, st, { tone: 'direct' });
+  assert(/drink/.test(d[2]), 'long run tip');
+});
+test('ideas: month promises come from the plan and never add runs', () => {
+  const ses = [{ date: '2027-01-04', type: 'easy', done: true }, { date: '2027-01-06', type: 'easy', skipped: 'ill' }, { date: '2027-01-08', type: 'strength', noRun: true }];
+  const st = { plan: { weeks: [{ sessions: ses }] }, runs: [], profile: {} };
+  const o = ID.promiseOptions(st, '2027-01');
+  eq(o.find(x => x.kind === 'runs').target, 2); assert(o.find(x => x.kind === 'more').blocked, 'more runs is blocked');
+  const pr = ID.promiseProgress(st, { ym: '2027-01', kind: 'runs' }, '2027-01-10');
+  eq([pr.done, pr.of, pr.alive], [2, 2, true], 'an illness skip keeps the promise');
+});
+test('ideas: strength exercises map onto the pain log leg', () => {
+  const s = ID.setsPerSpot([{ name: 'Calf raise', sets: '2 × 12' }, { name: 'Single-leg calf raise', sets: 3 }, { name: 'Squat', sets: '2 × 10' }]);
+  eq([s.calf, s.achilles, s.quad, s.glute], [5, 5, 2, 2]);
+  for (const sp of Object.keys(ID.PROTECTS)) assert([..._P.FRONT, ..._P.BACK].some(x => x[0] === sp), sp + ' is a pain-log spot');
+});
+test('ideas: checkpoints, home bubble, patch and replay', () => {
+  const run = { distance: 2000, duration: 600, samples: [{ t: 0, d: 0 }, { t: 300, d: 1000 }, { t: 600, d: 2000 }] };
+  eq(ID.timeAt(run, 500), 150); eq(ID.timeAt(run, 2500), null);
+  eq(ID.distAt(run, 450), 1500); eq(ID.distAt({ distance: 1000, duration: 100 }, 50), 500, 'no samples: even pace');
+  const pts = [[51.5, -0.03], [51.5, -0.02], [51.5, -0.01]];
+  assert(Math.abs(ID.along(pts, [51.5, -0.02]) - 694) < 5, 'metres along the route');
+  const home = { lat: 51.5, lon: -0.03, r: 400 };
+  eq(ID.trimRoute(pts, home).length, 2, 'the start is cut'); eq(ID.trimRoute(pts, null), pts);
+  const P = ID.patch({ runs: [{ date: '2026-12-01', route: pts }] }, { today: '2026-12-27' });
+  assert(P.cells.size >= 2 && P.isNew === P.cells.size, 'squares, all new this month');
+  const P2 = ID.patch({ runs: [{ date: '2026-12-01', route: pts }] }, { bubble: home, today: '2026-12-27' });
+  assert(P2.cells.size < P.cells.size, 'the bubble is left blank');
+});
+test('ideas: tune-up races avoid the taper and replace a hard session', () => {
+  const wk = (monday, phase, extra = {}) => ({ monday, phase, ...extra, sessions: [{ id: monday + 'i', date: U.addDays(monday, 2), type: 'interval', title: 'Intervals', mins: 40 }, { id: monday + 'l', date: U.addDays(monday, 6), type: 'long', title: 'Long run 60 min', mins: 60 }] });
+  const weeks = [wk('2027-01-04', 'base'), wk('2027-01-11', 'build'), wk('2027-01-18', 'build', { recovery: true }), wk('2027-01-25', 'build'), wk('2027-02-01', 'taper')];
+  weeks[4].sessions.push({ id: 'race', date: '2027-02-07', type: 'race', title: 'Race' });
+  const o = ID.tuneUps({ plan: { weeks }, profile: { vdot: 42 } }, 5000, '2026-12-27');
+  eq(o.map(x => x.week), [1, 2], 'not the recovery week, the taper or the last 3 weeks');
+  eq(o[0].replaces.title, 'Intervals'); assert(/Long run 60 min becomes an easy 30 min/.test(o[0].after), 'Sunday long run eased');
+  eq(ID.tuneUps({ plan: { weeks }, profile: {} }, 16093, '2026-12-27').length, 0, '10 miles needs 5 weeks and not the base phase');
+});
+test('ideas: route for a session and dark runs', () => {
+  const st = { profile: { vdot: 40 }, routes: [{ id: 'a', name: 'Short', m: 3000 }, { id: 'b', name: 'Canal', m: 7000 }] };
+  const best = ID.routesFor(st, 45, () => [], {})[0];
+  eq(best.route.id, 'b', '7 km fits 45 min easy');
+  assert(ID.isDark('2026-12-27T17:30:00'), 'half five in December is dark');
+  assert(!ID.isDark('2026-06-27T19:30:00'), 'half seven in June is light');
+});
+test('routes: a run logged by hand can name its route', async () => {
+  const RT = await import('../js/routes.js');
+  const rt = { id: 'a', name: 'Canal', m: 5000, pts: [[51.5, -0.03], [51.5, -0.02]] };
+  eq(RT.matchRoute({ routeId: 'a' }, [rt])?.name, 'Canal');
+  eq(RT.runsOn({ runs: [{ id: 'm', date: '2026-12-01', routeId: 'a' }, { id: 'n', date: '2026-12-02' }] }, rt).map(r => r.id), ['m']);
+});
+test('importers: splits carry their climb when the GPS has elevation', () => {
+  const pts = [];
+  for (let i = 0; i <= 25; i++) pts.push({ lat: 51.5 + i * 0.0008, lon: -0.03, ele: i <= 12 ? i * 2 : 24 - (i - 12) * 2, time: Date.UTC(2026, 11, 1, 8) + i * 25000 });
+  const r = I.runFromPoints(pts);
+  assert(r.splits.length >= 2 && r.splits[0].up != null, 'up and down per km');
+  assert(r.splits[0].up > r.splits[0].down, 'first km climbs');
+  assert(!('e' in r.samples[0]), 'stored samples stay small');
+});
+
 // ---------- run ----------
 let pass = 0, fail = 0;
 const failures = [];

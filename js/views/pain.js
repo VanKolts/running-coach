@@ -11,9 +11,9 @@ import { ymd, fmtDate, addDays, uuid, daysBetween } from '../util.js';
 import { FRONT, BACK, ELSEWHERE, PARTS, KINDS, WHENS, SIGNS, spotLabel, spotView, placeName, placeFromText, painAdvice, recordPain, restSessions } from '../pain.js';
 import { logChange } from './safety.js';
 
-const SC = 0.851; // the leg drawing: 200 × 470 shown at 170 × 400
-const LEG_FRONT = '<path d="M58 34 C90 6 150 4 174 18 C184 64 174 142 152 204 C147 222 148 238 146 252 C152 292 141 340 127 380 C125 398 130 412 141 428 C152 444 147 462 121 464 L82 464 C60 462 58 446 72 430 C80 414 82 400 79 382 C71 340 61 292 63 254 C61 240 61 224 65 208 C70 150 66 76 58 34 Z" class="leg"/><ellipse cx="106" cy="226" rx="20" ry="22" class="line"/><path d="M104 262 C102 300 100 340 102 378" class="line"/>';
-const LEG_BACK = '<path d="M58 30 C90 6 150 4 174 18 C186 64 176 142 154 206 C150 224 152 238 154 252 C168 280 160 330 130 372 C124 392 126 410 128 428 C130 452 118 466 102 466 C86 466 74 452 76 428 C78 410 80 392 74 372 C44 330 38 280 54 252 C58 238 60 224 62 206 C64 150 62 76 58 30 Z" class="leg"/><path d="M62 60 C90 78 140 80 170 58" class="line"/><path d="M78 226 C94 232 116 232 132 226" class="line"/><path d="M102 350 L102 430" class="line thick"/>';
+export const SC = 0.851; // the leg drawing: 200 × 470 shown at 170 × 400
+export const LEG_FRONT = '<path d="M58 34 C90 6 150 4 174 18 C184 64 174 142 152 204 C147 222 148 238 146 252 C152 292 141 340 127 380 C125 398 130 412 141 428 C152 444 147 462 121 464 L82 464 C60 462 58 446 72 430 C80 414 82 400 79 382 C71 340 61 292 63 254 C61 240 61 224 65 208 C70 150 66 76 58 34 Z" class="leg"/><ellipse cx="106" cy="226" rx="20" ry="22" class="line"/><path d="M104 262 C102 300 100 340 102 378" class="line"/>';
+export const LEG_BACK = '<path d="M58 30 C90 6 150 4 174 18 C186 64 176 142 154 206 C150 224 152 238 154 252 C168 280 160 330 130 372 C124 392 126 410 128 428 C130 452 118 466 102 466 C86 466 74 452 76 428 C78 410 80 392 74 372 C44 330 38 280 54 252 C58 238 60 224 62 206 C64 150 62 76 58 30 Z" class="leg"/><path d="M62 60 C90 78 140 80 170 58" class="line"/><path d="M78 226 C94 232 116 232 132 226" class="line"/><path d="M102 350 L102 430" class="line thick"/>';
 
 const label = (xs, k) => xs.find(x => x[0] === k)?.[1] || k;
 const cap = t => t ? t[0].toUpperCase() + t.slice(1) : t;
