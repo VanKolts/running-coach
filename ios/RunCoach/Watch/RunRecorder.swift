@@ -153,11 +153,21 @@ final class RunRecorder: NSObject, ObservableObject, HKWorkoutSessionDelegate, H
         phase = .ready; plan = nil
     }
 
+    private var starting = false
+
     func begin() {
-        guard phase == .ready, plan != nil else { return }
+        // Once only, however many times Start is tapped while Health is asking.
+        guard phase == .ready, let p = plan, !starting else { return }
         guard HKHealthStore.isHealthDataAvailable() else { note = "Health isn't available on this Watch."; return }
+        starting = true
         store.requestAuthorization(toShare: share, read: Set(share.map { $0 as HKObjectType })) { [weak self] _, _ in
-            DispatchQueue.main.async { self?.start() }
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.starting = false
+                // The permission sheet can take the run screen away for a moment; keep the plan.
+                if self.plan == nil { self.plan = p }
+                if self.phase == .ready { self.start() }
+            }
         }
     }
 
@@ -371,7 +381,14 @@ final class RunRecorder: NSObject, ObservableObject, HKWorkoutSessionDelegate, H
     func recover(_ s: HKWorkoutSession) {
         guard s.workoutConfiguration.activityType == .running,
               let data = UserDefaults.standard.data(forKey: savedKey),
-              let saved = try? JSONDecoder().decode(Saved.self, from: data) else { return }
+              let saved = try? JSONDecoder().decode(Saved.self, from: data) else {
+            // Not a run this recorder knows (a strength session, or its notes are gone):
+            // save what was recorded rather than leave it running in the background.
+            let b = s.associatedWorkoutBuilder()
+            s.end()
+            b.endCollection(withEnd: Date()) { _, _ in b.finishWorkout { _, _ in } }
+            return
+        }
         plan = saved.plan
         attach(s, s.associatedWorkoutBuilder())
         elapsed = builder?.elapsedTime ?? 0
