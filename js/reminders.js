@@ -54,7 +54,8 @@ export function syncReminders(st) {
   if (!native) return;
   clearTimeout(timer);
   timer = setTimeout(() => {
-    const list = [...reminderList(st), ...checkupReminder(st)];
+    // The phone keeps the first 14, so the monthly one goes in front.
+    const list = [...checkupReminder(st), ...reminderList(st)];
     const key = JSON.stringify(list);
     if (key === last) return;
     last = key;
