@@ -576,6 +576,8 @@ export function rebuildFrom(plan, state, today = ymd()) {
 }
 
 export function allSessions(plan) { return plan ? plan.weeks.flatMap(w => w.sessions.map(s => ({ ...s, week: w }))) : []; }
+// The sessions themselves, not copies: for changing them inside update().
+export function planSessions(plan) { return plan ? plan.weeks.flatMap(w => w.sessions) : []; }
 
 export function findSession(plan, id) {
   for (const w of plan?.weeks || []) for (const s of w.sessions) if (s.id === id) return { session: s, week: w };

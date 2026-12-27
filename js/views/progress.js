@@ -1,4 +1,6 @@
 import { get, update, metricSeries, trustRun, dropDoubtful } from '../store.js';
+import { painSheet, nigglePage } from './pain.js';
+import { painAdvice } from '../pain.js';
 import { h, row, section, list, seg, barChart, lineChart, zoneBar, toast, sheet, inputRow, emptyState, expandable, tile } from '../ui.js';
 import { hrZones, intensitySplit, efficiencyFactor, predictTime, vdotFromRace } from '../science.js';
 import { projection, potential, byDate, raceGoals, zoneCheck, LEVELS, SCENARIOS, highlights, weekStreak, monthRecap } from '../analysis.js';
@@ -320,8 +322,9 @@ function health(el, st) {
 
   const open = st.niggles.filter(n => !n.resolved);
   const nigEl = section('Niggles', list(
-    ...open.map(n => row({ title: `${n.where} · pain ${n.pain}/10`, meta: `Since ${fmtDate(n.date, { year: true })} (${daysBetween(n.date, today)} days)${daysBetween(n.date, today) > 10 ? ' · lasting over 10 days: get it looked at' : ''}. Tap when it's gone.`, left: h('span', { class: 'badge ' + (n.pain >= 4 ? 'bad' : 'warn') }, '!'), onclick: () => { update(x => { x.niggles.find(q => q.id === n.id).resolved = ymd(); }); toast('Marked as better'); } })),
-    !open.length ? row({ title: 'None open', meta: 'Report pain in one spot in the daily check-in.' }) : null));
+    ...open.map(n => row({ title: `${n.where[0].toUpperCase() + n.where.slice(1)} · pain ${n.pain}/10`, meta: `Since ${fmtDate(n.date, { year: true })} (${daysBetween(n.date, today)} days)${daysBetween(n.date, today) > 10 ? ' · lasting over 10 days: get it looked at' : ''}`, left: h('span', { class: 'pain-dot ' + painAdvice(n).level }), onclick: () => nigglePage(n.id) })),
+    row({ left: tile('plus', 'orange'), title: 'Log pain', meta: 'Show where on the body', onclick: () => painSheet({ source: 'niggles' }) }),
+    ...st.niggles.filter(n => n.resolved).sort((a, b) => b.resolved.localeCompare(a.resolved)).slice(0, 3).map(n => row({ title: `${n.where[0].toUpperCase() + n.where.slice(1)}`, meta: `Better since ${fmtDate(n.resolved, { year: true })}`, left: h('span', { class: 'pain-dot' }), onclick: () => nigglePage(n.id) }))));
   nigEl.dataset.sec = 'niggles';
   el.append(nigEl);
   const pat = isOn('bone') ? nigglePatterns(st) : [];

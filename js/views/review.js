@@ -14,7 +14,8 @@ import { allSessions, findSession, weekOf, HARD_TYPES } from '../plan.js';
 import { hrZones, zoneSeconds } from '../science.js';
 import { weeklyEffort, rpeWeight } from '../effort.js';
 import { logChange } from './safety.js';
-import { illSheet, injuredSheet, markSession, rpeDial } from './common.js';
+import { illSheet, markSession, rpeDial } from './common.js';
+import { painSheet } from './pain.js';
 import { wheel } from '../motion.js';
 import { ymd, fmtDate, addDays, mondayOf, daysBetween, DAY_NAMES, uuid, parseYmd } from '../util.js';
 
@@ -132,8 +133,8 @@ export function skipSheet(id) {
     h('p', { class: 'small muted' }, 'One tap. It changes what the app suggests next.'),
     list(
       row({ left: tile('plan', 'blue'), title: 'Busy', meta: 'The plan carries on as normal.', onclick: () => { s.close(); markSession(id, { skipped: true, skipReason: 'busy' }); } }),
-      row({ left: tile('moon', 'indigo'), title: 'Tired or sore', meta: 'Monday\u2019s review will suggest an easier week if it keeps happening.', onclick: () => { s.close(); markSession(id, { skipped: true, skipReason: 'tired' }); } }),
-      row({ left: tile('x', 'orange'), title: 'Injured or in pain', meta: 'Rest it for a day or more, linked to your niggle. Keeps your streak.', onclick: () => { s.close(); injuredSheet(f.session.date); } }),
+      row({ left: tile('moon', 'indigo'), title: 'Tired', meta: 'No pain, just low on energy. Monday\u2019s review eases the week if it keeps happening.', onclick: () => { s.close(); markSession(id, { skipped: true, skipReason: 'tired' }); } }),
+      row({ left: tile('x', 'orange'), title: 'Injured or in pain', meta: 'Opens the pain log: show where it hurts, then choose rest days.', onclick: () => { s.close(); painSheet({ date: f.session.date, minRest: 1, source: 'skip' }); } }),
       row({ left: tile('heart', 'red'), title: 'Ill', meta: 'Pauses the next few days and keeps your streak.', onclick: () => { s.close(); illSheet(f.session.date); } }),
       row({ left: tile('minus', 'gray'), title: 'Didn\u2019t feel like it', meta: 'That\u2019s allowed. Don\u2019t double up tomorrow to make up for it.', onclick: () => { s.close(); markSession(id, { skipped: true, skipReason: 'meh' }); } }))));
 }

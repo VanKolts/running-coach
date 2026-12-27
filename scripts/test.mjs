@@ -580,6 +580,31 @@ test('sleep: whole nights from stage pieces; lie-ins kept, naps skipped, overlap
   // Up for two hours in the night: still one night.
   eq(hrs(U.sleepByNight([P('2026-12-21T22:00', '2026-12-22T01:00'), P('2026-12-22T03:00', '2026-12-22T07:00')]), '2026-12-22'), 7);
 });
+test('pain log: advice levels, one niggle per pain with a daily log, typed places', async () => {
+  const P = await import('../js/pain.js');
+  eq(P.painAdvice({ pain: 2, kinds: ['tight'] }).level, 'green');
+  eq(P.painAdvice({ pain: 3 }).level, 'amber'); eq(P.painAdvice({ pain: 1, kinds: ['sharp'] }).level, 'amber');
+  eq(P.painAdvice({ pain: 5 }).level, 'red'); eq(P.painAdvice({ pain: 1, whens: ['worse'] }).level, 'red');
+  eq(P.painAdvice({ pain: 1, type: 'bone' }).title, 'Stop running, get it checked'); // an old niggle marked bone
+  eq(P.painAdvice({ pain: 4 }).days, 2); eq(P.painAdvice({ pain: 6 }).days, 3);
+  eq(P.placeName('left', 'achilles'), 'left Achilles'); eq(P.placeName('right', 'shin'), 'right shin'); eq(P.placeName(null, 'back'), 'lower back');
+  eq(P.placeFromText('left calf is tight').spot, 'calf'); eq(P.placeFromText('my right achilles hurts').side, 'right');
+  eq(P.placeFromText('back of the knee').spot, 'bknee'); eq(P.placeFromText('felt great'), null);
+  const ns = []; let i = 0; const id = () => 'n' + (++i);
+  const a = P.recordPain(ns, { side: 'left', spot: 'achilles', part: 'Low, at the heel', pain: 4, kinds: ['tight'], whens: ['morning'], signs: [], source: 'skip' }, '2026-12-26', id);
+  eq(a.where, 'left Achilles'); eq(a.type, 'muscle'); eq(a.log.length, 1);
+  P.recordPain(ns, { id: a.id, side: 'left', spot: 'achilles', pain: 3, kinds: ['tight'], whens: [], signs: [], source: 'checkin' }, '2026-12-27', id);
+  P.recordPain(ns, { id: a.id, side: 'left', spot: 'achilles', pain: 2, kinds: [], whens: [], signs: ['bone'], source: 'checkin' }, '2026-12-27', id);
+  eq(ns.length, 1); eq(a.pain, 2); eq(a.type, 'bone'); eq(a.log.map(e => e.pain).join(','), '4,2'); // one line a day, newest wins
+  const old = { id: 'o', date: '2026-12-01', where: 'left shin', pain: 5, resolved: false }; ns.push(old);
+  P.recordPain(ns, { id: 'o', pain: 3, where: 'left shin' }, '2026-12-27', id);
+  eq(old.log.map(e => `${e.date}:${e.pain}`).join(','), '2026-12-01:5,2026-12-27:3'); eq(old.where, 'left shin'); // an old niggle keeps its history
+  // Rest days change the plan itself (not copies), skip done runs and leave an illness pause alone.
+  const plan = { weeks: [{ sessions: [{ id: 's1', date: '2026-12-27' }, { id: 's2', date: '2026-12-28', skipped: true }, { id: 's3', date: '2026-12-29', skipped: 'ill' }, { id: 's4', date: '2026-12-29', done: true }, { id: 's5', date: '2026-12-30' }] }] };
+  eq(P.restSessions(plan, '2026-12-27', 3, 'n1').join(','), 's1,s2');
+  const ss = plan.weeks[0].sessions;
+  eq(ss[0].skipped, 'injured'); eq(ss[0].niggleId, 'n1'); eq(ss[1].skipped, 'injured'); eq(ss[2].skipped, 'ill'); eq(ss[3].skipped, undefined); eq(ss[4].skipped, undefined);
+});
 test('trends compare only weeks since you started running', async () => {
   const W = await import('../js/analysis.js');
   const runs = [];

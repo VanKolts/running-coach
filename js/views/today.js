@@ -22,7 +22,7 @@ import { reminderSheet } from './reminders.js';
 import { remindPrefs, reminderTime } from '../reminders.js';
 import { safetyCards, splitLine, calm, wordsOnly } from './safety.js';
 import { isOn } from '../features.js';
-import { reviewSheet, backupRow, crossSheet, feedbackLine } from './review.js';
+import { reviewSheet, backupRow, crossSheet, feedbackLine, skipSheet } from './review.js';
 import { cueFor } from './runextras.js';
 import { racePackSheet } from './race.js';
 import { postcardSection, onThisDay, todaysArm } from './lab.js';
@@ -206,8 +206,12 @@ function heroActions(st, s, run, auto, today) {
     isOn('lighter') && !s.noRun && !s.done && !s.skipped && s.type !== 'strength' ? [s.light ? 'Lighter run' : s.partial ? 'Count as lighter' : 'Make lighter', 'moon', () => lighterSheet(s.id)] : null,
     isOn('share') && !s.noRun && !s.done && s.type !== 'strength' && s.date === today ? ['Share', 'share', () => sharePlan(s, st)] : null,
     native && !s.done && !s.noRun ? ['Add a run by hand', 'plus', () => logRunSheet({ date: today, sessionId: s.id, kind })] : null,
+    s.skipped ? [s.skipped === 'ill' ? 'Not ill after all' : 'Put it back', 'sync', () => markSession(s.id, { skipped: false })] : null,
     ['Details', 'info', () => openSession(s.id)],
   ].filter(Boolean);
+  // Skip sits on the card itself: strength just skips, a run asks why (busy, tired, ill, pain).
+  const canSkip = !s.done && !s.skipped && !s.partial;
+  const skip = canSkip ? h('button', { class: 'btn secondary', type: 'button', onclick: () => { if (s.noRun || !isOn('reasons')) markSession(s.id, { skipped: true }); else skipSheet(s.id); } }, icon('minus'), 'Skip') : null;
   // A bell for today's run reminder, next to the main button.
   const bellT = native && !s.done && !s.skipped && !s.noRun && s.date === today && remindPrefs(st).mode !== 'off' ? reminderTime(st, s.date) : undefined;
   // A partly done run's main job is to count it; otherwise the first that applies.
@@ -215,6 +219,7 @@ function heroActions(st, s, run, auto, today) {
   const rest = all.filter(a => a !== main);
   return h('div', { class: 'actions hero-actions' },
     h('button', { class: 'btn', type: 'button', onclick: main[2] }, icon(main[1]), main[0]),
+    skip,
     bellT !== undefined ? h('button', { class: 'btn secondary' + (bellT ? '' : ' icon-only'), type: 'button', 'aria-label': bellT ? `Reminder at ${bellT}. Change it.` : 'Remind me to run', onclick: () => reminderSheet(s.date, s.title) }, icon('bell'), bellT || null) : null,
     rest.length ? h('button', { class: 'btn secondary icon-only', type: 'button', 'aria-label': 'More for this session', onclick: () => sheet(s.title, sh => h('div', {},
       list(...rest.map(([label, ic, fn]) => row({ left: tile(ic, 'gray'), title: label, onclick: () => { sh.close(); fn(); } }))),

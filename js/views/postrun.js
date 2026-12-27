@@ -12,8 +12,9 @@ import { RPE_WORDS } from '../effort.js';
 import { isOn } from '../features.js';
 import { LIGHT_WHY, lightWord, makeLighter } from './lighter.js';
 import { rpeDial, routeSvg } from './common.js';
-import { dial } from '../motion.js';
-import { fmtDate, fmtTime, fmtKm, fmtPace, ymd, addDays, daysBetween, uuid } from '../util.js';
+import { painSheet } from './pain.js';
+import { painAdvice } from '../pain.js';
+import { fmtDate, fmtTime, fmtKm, fmtPace, ymd, addDays, daysBetween } from '../util.js';
 
 const LEGS = [['fresh', 'Fresh'], ['fine', 'Fine'], ['heavy', 'Heavy'], ['sore', 'Sore']];
 
@@ -57,9 +58,13 @@ export function countAsLighter(x, runId, sessionId, why) {
 
 export function reviewSheet(runId) {
   let step = 0, why = null;
-  const f = { legs: null, spot: false, where: '', pain: 2, worse: false, note: '' };
+  const f = { legs: null, spot: false, niggle: null, note: '' };
+  let sh = null;
+  // Pain goes through the same pain log as everywhere else; rest days start tomorrow.
+  const openPain = id => painSheet({ niggleId: id, date: addDays(ymd(), 1), source: 'run', onSaved: n => { f.niggle = { ...n }; sh?.refresh(); } });
   const STEPS = 4;
   sheet('How did it go?', s => {
+    sh = s;
     const st = get();
     const run = st.runs.find(r => r.id === runId);
     if (!run) return h('p', { class: 'muted' }, 'This run was deleted.');
@@ -124,12 +129,10 @@ export function reviewSheet(runId) {
         chips(LEGS, f.legs ? [f.legs] : [], v => { f.legs = v; }, { multi: false }),
         h('h3', { class: 'pr-q' }, 'Any pain in one spot?'),
         h('p', { class: 'small muted' }, 'Soreness in both legs is normal. Pain in one place that hurts to press or hop on is different.'),
-        seg([[false, 'No'], [true, 'Yes, one spot']], f.spot, v => { f.spot = v; s.refresh(); }, 'pain in one spot'),
-        f.spot ? h('div', { class: 'card', style: { marginTop: '10px' } },
-          h('input', { type: 'text', 'aria-label': 'where it hurts', placeholder: 'Where? e.g. left shin', value: f.where, oninput: e => { f.where = e.target.value; }, style: { width: '100%' } }),
-          h('div', { class: 'small', style: { margin: '12px 0 4px' } }, 'How bad, 0 to 10'),
-          dial({ values: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10], value: f.pain, label: 'pain from 0 to 10', itemClass: v => 'p' + Math.min(3, Math.ceil(v / 3)), onchange: v => { f.pain = v; }, onsettle: v => { f.pain = v; } }),
-          h('label', { class: 'check-line' }, h('input', { type: 'checkbox', checked: f.worse, onchange: e => { f.worse = e.target.checked; } }), 'It got worse while I ran')) : null,
+        seg([[false, 'No'], [true, 'Yes, one spot']], f.spot, v => { f.spot = v; s.refresh(); if (v && !f.niggle) openPain(); }, 'pain in one spot'),
+        f.spot ? list(f.niggle
+          ? row({ left: h('span', { class: 'pain-dot ' + painAdvice(f.niggle).level }), title: `${f.niggle.where[0].toUpperCase() + f.niggle.where.slice(1)} · pain ${f.niggle.pain}/10`, meta: 'In your pain log · tap to change', onclick: () => openPain(f.niggle.id) })
+          : row({ left: tile('plus', 'orange'), title: 'Show where it hurts', meta: 'Opens the pain log', onclick: () => openPain() })) : null,
         next());
     }
 
@@ -140,17 +143,15 @@ export function reviewSheet(runId) {
       h('div', { class: 'btn-row' },
         h('button', { class: 'btn secondary', type: 'button', onclick: () => { step--; s.step(-1); } }, 'Back'),
         h('button', { class: 'btn block', type: 'button', onclick: e => {
-          const today = ymd();
           update(x => {
             const r = x.runs.find(q => q.id === run.id);
             if (!r) return;
-            r.review = { at: new Date().toISOString(), legs: f.legs, pain: f.spot ? { where: f.where.trim(), level: f.pain, worse: f.worse } : null };
+            r.review = { at: new Date().toISOString(), legs: f.legs, pain: f.spot && f.niggle ? { niggleId: f.niggle.id, where: f.niggle.where, level: f.niggle.pain, worse: !!f.niggle.worse } : null };
             if (f.note.trim()) r.notes = f.note.trim();
-            if (f.spot && f.where.trim()) (x.niggles ||= []).push({ id: uuid(), date: today, where: f.where.trim(), pain: f.pain, note: `After the run on ${fmtDate(run.date, { day: true })}`, resolved: false, type: 'muscle', worse: f.worse });
           });
           burst(e.currentTarget, { n: 14, spread: 60, size: 6 }); haptic('success');
           setTimeout(() => s.close(), 250);
-          toast(f.spot && f.pain >= 4 ? 'Saved. That pain is in your check-in now: the plan goes gently until it settles.' : 'Run reviewed');
+          toast(f.niggle && f.niggle.pain >= 4 ? 'Saved. That pain is in your check-in now: the plan goes gently until it settles.' : 'Run reviewed');
         } }, 'Save')));
   }, { tall: true });
 }

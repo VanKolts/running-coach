@@ -22,7 +22,9 @@ import { isPlanFile, planFromFile, relinkRuns, planSummary } from '../customplan
 import { STRENGTH } from '../learn.js';
 import { ymd, fmtDate, fmtTime, fmtPace, fmtKm, fmtMins, parseTime, uuid, addDays, daysBetween, round, mean } from '../util.js';
 import { isOn } from '../features.js';
-import { bodyMap, neckBlock, logChange } from './safety.js';
+import { neckBlock, logChange } from './safety.js';
+import { painSheet } from './pain.js';
+import { painAdvice } from '../pain.js';
 import { skipSheet, kmh } from './review.js';
 import { runExtras, paceRoute } from './runextras.js';
 import { parseFeel } from './extras.js';
@@ -377,34 +379,6 @@ export function illSheet(from = ymd()) {
       h('p', { style: { margin: 0 } }, h('b', {}, 'Below the neck'), ' (fever, chest, aching muscles, an upset stomach): no running until a day after the fever has gone.')),
     section('Pause my runs', list(...[[1, 'Today'], [3, '3 days'], [7, 'A week']].map(([d, t]) => row({ title: t, meta: d === 1 ? 'Back tomorrow' : `Until ${fmtDate(addDays(from, d - 1), { day: true })}`, onclick: () => { s.close(); pause(d); } })))),
     h('p', { class: 'small muted' }, 'After a week or more off, start with a few easy runs before the hard sessions.')));
-}
-
-// ---------- injured ----------
-// Rest a niggle for a few days. Skipped as 'injured' and linked to the niggle, so the
-// streak is frozen and the coach knows why. With no niggle open, the check-in opens
-// afterwards to log where it hurts. Undo puts them all back.
-export function injuredSheet(from = ymd()) {
-  const open = [...get().niggles].filter(n => !n.resolved).sort((a, b) => b.date.localeCompare(a.date))[0];
-  const inDays = (st, d) => allSessions(st.plan).filter(se => !se.done && (!se.skipped || se.skipped === true) && se.date >= from && se.date <= addDays(from, d - 1));
-  const rest = d => {
-    const ids = [];
-    update(x => {
-      for (const se of inDays(x, d)) { se.skipped = 'injured'; se.skipReason = 'injured'; if (open) se.niggleId = open.id; ids.push(se.id); }
-      if (ids.length) logChange(x, `Resting ${open ? open.where : 'an injury'}: ${ids.length} session${ids.length === 1 ? '' : 's'} skipped from ${fmtDate(from)}`);
-    });
-    haptic('light');
-    toast(ids.length ? `${ids.length} session${ids.length === 1 ? '' : 's'} skipped to rest it. Your streak is safe.` : 'Nothing planned in those days',
-      ids.length ? { action: 'Undo', onAction: () => update(x => { for (const se of allSessions(x.plan)) if (ids.includes(se.id)) { se.skipped = false; delete se.skipReason; delete se.niggleId; } }) } : {});
-    if (!open) setTimeout(() => checkinSheet(), 350);
-  };
-  sheet('Rest it', s => h('div', {},
-    h('p', { class: 'small' }, open ? `Linked to your niggle: ${open.where}, pain ${open.pain}/10.` : 'After this, the check-in opens so you can say where it hurts. Then readiness and the coach know about it.'),
-    h('p', { class: 'small muted' }, 'Runs and strength sessions in those days are skipped. Pain in one spot needs rest, not running through. Walking is fine if it doesn\u2019t hurt.'),
-    section('How long', list(...[[1, 'Just this day'], [2, '2 days'], [3, '3 days'], [7, 'A week']].map(([d, t]) => {
-      const n = inDays(get(), d).length;
-      return row({ title: t, meta: `${d === 1 ? fmtDate(from, { day: true }) : `Until ${fmtDate(addDays(from, d - 1), { day: true })}`} · ${n} session${n === 1 ? '' : 's'}`, onclick: () => { s.close(); rest(d); } });
-    }))),
-    h('p', { class: 'small muted' }, 'Back after it: start with an easy run and stop if it hurts. Pain that lasts over 10 days, or gets worse, needs a check-up.')));
 }
 
 // ---------- saved routes ----------
@@ -842,10 +816,20 @@ export function downloadBackup() {
 }
 
 // ---------- daily check-in ----------
+// Pain in the check-in: each open niggle asks how it is today, and new pain opens the
+// pain log (the same one the run review, skipping and the niggles list use).
+function painSection(typed, refresh) {
+  const today = ymd(), open = get().niggles.filter(n => !n.resolved);
+  return section('Pain in one spot', list(
+    ...open.map(n => { const done = n.log?.some(e => e.date === today); return row({ left: h('span', { class: 'pain-dot ' + painAdvice(n).level }), title: `${n.where[0].toUpperCase() + n.where.slice(1)}: how is it today?`, meta: done ? `Pain ${n.pain}/10 today · tap to change` : `Last ${n.pain}/10 on ${fmtDate(n.log?.at(-1)?.date || n.date)}`, onclick: () => painSheet({ niggleId: n.id, source: 'checkin', onSaved: refresh }) }); }),
+    row({ left: tile('plus', 'orange'), title: open.length ? 'Pain somewhere else' : 'Log pain', meta: typed ? `You mentioned your ${typed}: show where` : 'Show where on the body', onclick: () => painSheet({ source: 'checkin', text: typed, onSaved: refresh }) })),
+    h('p', { class: 'small muted', style: { margin: '6px 4px 0' } }, 'Soreness in both legs after hard runs is normal. Pain in one place is different: log it so the plan can work around it.'));
+}
+
 export function checkinSheet() {
   const today = ymd();
   const old = get().checkins.find(c => c.date === today);
-  const f = old ? { ...old } : { id: uuid(), date: today, sleep: null, legs: null, stress: null, note: '', spot: false, where: '', pain: 3 };
+  const f = old ? { ...old, where: '' } : { id: uuid(), date: today, sleep: null, legs: null, stress: null, note: '', where: '' };
   const slept = get().metrics.find(m => m.kind === 'sleep' && m.date === today);
   sheet('How do you feel today?', s => h('div', {},
     isOn('voicelog') ? section('Say how it went', h('div', { class: 'list' }, h('div', { class: 'row stack' }, h('textarea', { rows: 2, 'aria-label': 'how you feel, in words', placeholder: 'e.g. legs heavy, left calf tight, slept badly. Tap the mic on the keyboard to dictate.', onchange: e => { const p = parseFeel(e.target.value); if (!Object.keys(p).length) return; Object.assign(f, p); if (!f.note) f.note = e.target.value.slice(0, 300); s.refresh(); toast('Filled in from what you wrote: check it below'); } }))), h('div', { class: 'foot' }, 'Read on the phone by simple word matching. Nothing is sent anywhere.')) : null,
@@ -854,24 +838,12 @@ export function checkinSheet() {
     section('Sleep last night', chips([[1, '1 awful'], [2, '2'], [3, '3'], [4, '4'], [5, '5 great']], f.sleep ? [f.sleep] : [], v => { f.sleep = v; }, { multi: false })),
     section('Legs', chips([[1, '1 fresh'], [2, '2'], [3, '3'], [4, '4'], [5, '5 very sore']], f.legs ? [f.legs] : [], v => { f.legs = v; }, { multi: false })),
     section('Stress', chips([[1, '1 calm'], [2, '2'], [3, '3'], [4, '4'], [5, '5 high']], f.stress ? [f.stress] : [], v => { f.stress = v; }, { multi: false })),
-    section('Is there pain in one spot?', h('div', { class: 'card' },
-      h('p', { class: 'small', style: { marginTop: 0 } }, 'General soreness in both legs is normal after hard runs. Pain in one place that hurts to press or hop on is different: that one needs rest and, if it lasts, a check-up.'),
-      seg([[false, 'No'], [true, 'Yes, one spot']], f.spot, v => { f.spot = v; s.refresh(); }, 'pain in one spot'),
-      f.spot && isOn('bone') ? bodyMap(f.where, v => { f.where = v; const i = document.getElementById('nig-where'); if (i) i.value = v; }) : null,
-      f.spot ? h('div', { class: 'list', style: { marginTop: '10px', background: 'var(--bg)' } },
-        inputRow('Where', h('input', { type: 'text', id: 'nig-where', value: f.where, placeholder: 'e.g. left shin', oninput: e => { f.where = e.target.value; } })),
-        h('div', { class: 'row stack' }, h('div', { class: 'title' }, 'Pain, 0 to 10'),
-          dial({ values: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10], value: +f.pain || 0, label: 'pain from 0 to 10', itemClass: v => 'p' + Math.min(3, Math.ceil(v / 3)), onchange: v => { f.pain = v; }, onsettle: v => { f.pain = v; } }))) : null,
-      f.spot && isOn('bone') ? h('div', { style: { marginTop: '10px' } }, h('div', { class: 'small', style: { marginBottom: '6px' } }, 'What kind of pain?'),
-        seg([['muscle', 'Muscle or tendon'], ['bone', 'On the bone, one spot']], f.type || 'muscle', v => { f.type = v; }, 'kind of pain'),
-        h('label', { class: 'check-line' }, h('input', { type: 'checkbox', checked: !!f.worse, onchange: e => { f.worse = e.target.checked; } }), 'It gets worse while I run'),
-        h('p', { class: 'small muted' }, 'Bone pain: pressing on one spot of the shin, foot or hip hurts, or hopping hurts there.')) : null)),
+    painSection(f.where, () => s.refresh()),
     section('Anything else', h('div', { class: 'list' }, h('div', { class: 'row stack' }, h('textarea', { 'aria-label': 'note', oninput: e => { f.note = e.target.value; } }, f.note)))),
     h('div', { class: 'btn-row' }, h('button', { class: 'btn block', type: 'button', onclick: () => {
       update(x => {
         x.checkins = x.checkins.filter(c => c.date !== today);
         x.checkins.push({ id: f.id, date: today, sleep: f.sleep, legs: f.legs, stress: f.stress, note: f.note });
-        if (f.spot && f.where.trim()) x.niggles.push({ id: uuid(), date: today, where: f.where.trim(), pain: f.pain, note: f.note, resolved: false, type: f.type || 'muscle', worse: !!f.worse });
       });
       s.close(); haptic('success'); toast('Check-in saved');
     } }, 'Save'))));

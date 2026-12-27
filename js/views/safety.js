@@ -60,33 +60,6 @@ function boneSheet(id) {
   });
 }
 
-// ---- body map: tap where it hurts ----
-const PARTS = [
-  ['hip', 'hip', 30], ['thigh', 'thigh', 60], ['knee', 'knee', 92], ['shin', 'shin', 122], ['calf', 'calf', 128],
-  ['achilles', 'Achilles', 160], ['ankle', 'ankle', 168], ['foot', 'foot', 186],
-];
-export function bodyMap(value, onpick) {
-  const svgNS = 'http://www.w3.org/2000/svg';
-  const svg = document.createElementNS(svgNS, 'svg');
-  svg.setAttribute('viewBox', '0 0 200 200'); svg.setAttribute('class', 'bodymap'); svg.setAttribute('role', 'group'); svg.setAttribute('aria-label', 'Where it hurts');
-  svg.innerHTML = '<path d="M62 20 Q100 8 138 20 L132 60 L124 100 L122 160 L128 190 L106 190 L104 150 L100 96 L96 150 L94 190 L72 190 L78 160 L76 100 L68 60 Z" fill="var(--fill)" stroke="var(--sep)"/>';
-  for (const side of ['left', 'right']) for (const [k, label, y] of PARTS) {
-    // The runner's left is on the picture's right, as when looking at someone.
-    const back = k === 'calf' || k === 'achilles';
-    const x = (side === 'left' ? 113 : 87) + (back ? (side === 'left' ? 10 : -10) : 0);
-    const name = `${side} ${label}`;
-    const c = document.createElementNS(svgNS, 'circle');
-    c.setAttribute('cx', x); c.setAttribute('cy', y); c.setAttribute('r', 8);
-    c.setAttribute('class', 'bm-spot' + (value === name ? ' on' : '') + (back ? ' back' : ''));
-    c.setAttribute('tabindex', '0'); c.setAttribute('role', 'button'); c.setAttribute('aria-label', name);
-    const t = document.createElementNS(svgNS, 'title'); t.textContent = name + (back ? ' (back of the leg)' : ''); c.append(t);
-    const pick = () => { svg.querySelectorAll('.bm-spot').forEach(e => e.classList.remove('on')); c.classList.add('on'); onpick(name); };
-    c.addEventListener('click', pick); c.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } });
-    svg.append(c);
-  }
-  return h('div', { class: 'bodymap-wrap' }, svg, h('div', { class: 'small muted' }, 'Your left is on the right of the picture. Hollow dots are the back of the leg.'));
-}
-
 /** Patterns in the niggle log: the same place more than once. */
 export function nigglePatterns(st) {
   const by = new Map();

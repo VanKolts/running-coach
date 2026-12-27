@@ -4,10 +4,11 @@
 // The full session is kept (se.orig) so "Back to the full run" undoes it exactly.
 
 import { get, update } from '../store.js';
-import { h, section, sheet, toast, chips } from '../ui.js';
+import { h, section, sheet, toast, chips, list, row, tile } from '../ui.js';
 import { findSession, completes, HARD_TYPES } from '../plan.js';
 import { neckBlock, logChange } from './safety.js';
 import { illSheet } from './common.js';
+import { painSheet } from './pain.js';
 import { fmtDate } from '../util.js';
 
 export const LIGHT_WHY = [['sick', 'Feeling sick'], ['stiff', 'Stiff or sore'], ['tired', 'Tired'], ['sleep', 'Short night'], ['stress', 'Stressed or busy'], ['other', 'Something else']];
@@ -15,7 +16,7 @@ export const lightWord = id => (LIGHT_WHY.find(x => x[0] === id)?.[1] || 'lighte
 
 const ADVICE = {
   sick: 'Nose or throat only: keep it easy and short, and stop if you feel worse. If it moves to your chest or you get a fever, rest instead.',
-  stiff: 'Walk briskly for 5 minutes first. If it hasn\u2019t loosened after 10 minutes of easy running, stop there: that still counts. Pain in one spot isn\u2019t stiffness: report it in the check-in.',
+  stiff: 'Walk briskly for 5 minutes first. If it hasn\u2019t loosened after 10 minutes of easy running, stop there: that still counts. Pain in one spot isn\u2019t stiffness: log it in the pain log instead.',
   tired: 'Keep it conversational the whole way. Tired legs often feel better after 10 minutes; if they don\u2019t, cut it short.',
   sleep: 'One short night changes nothing about your fitness. Easy and shorter is the right call.',
   stress: 'An easy run is one of the best things for stress. Keep it gentle; this isn\u2019t the day to prove anything.',
@@ -91,6 +92,7 @@ export function lighterSheet(id) {
       why && !rest ? section(ranMins ? 'Count it as' : 'How long?', chips(choices.map(m => [m, m === ranMins ? `${m} min, what I ran` : `${m} min`]), [mins], v => { mins = v; s.refresh(); }, { multi: false }),
         h('div', { class: 'foot' }, `Planned: ${full} min.${hard ? ' The session becomes an easy run; the hard work isn\u2019t moved to another day.' : ''}`)) : null,
       why && !rest ? h('div', { class: 'card small' }, ADVICE[why]) : null,
+      why === 'stiff' ? list(row({ left: tile('x', 'orange'), title: 'Pain in one spot?', meta: 'That isn\u2019t stiffness. Show where in the pain log, and rest it if needed.', onclick: () => { s.close(); painSheet({ date: se.date, source: 'lighter' }); } })) : null,
       why && !rest && ran ? h('p', { class: 'small' }, `Your ${Math.round(ran.duration / 60)}-minute run ${completes(ran, { ...se, type: hard ? 'easy' : se.type, mins }) ? 'will count for it.' : 'is still short of this, so it stays partly done.'}`) : null,
       why && !rest ? h('div', { class: 'btn-row' }, h('button', { class: 'btn block', type: 'button', onclick: () => {
         update(x => { const f = findSession(x.plan, id); if (f) makeLighter(x, f.session, mins, why); });

@@ -5,6 +5,7 @@
 // The coach has no memory between calls, so every request carries a compact
 // summary of the runner's data (buildContext).
 
+import { painAdvice, KINDS, WHENS, SIGNS } from './pain.js';
 import { get, metricSeries } from './store.js';
 import { RULEBOOK } from './rulebook.js';
 import { paces, hrZones, vdotFromRace, intensitySplit, efficiencyFactor, readiness, PACE_NAMES } from './science.js';
@@ -118,7 +119,8 @@ export function buildContext(state = get(), today = ymd()) {
   const sk = weekStreak(state, today);
   if (sk.weeks || sk.best) L.push(`Weekly streak: ${sk.weeks} week(s) (best ${sk.best}); weeks with illness or a niggle are paused, not broken.`);
   const open = state.niggles.filter(n => !n.resolved);
-  if (open.length) L.push(`Open niggles: ${open.map(n => `${n.where} (pain ${n.pain}/10, since ${n.date})`).join('; ')}.`);
+  const lab = (xs, ks) => (ks || []).map(k => xs.find(x => x[0] === k)?.[1].toLowerCase() || k).join(', ');
+  if (open.length) L.push(`Open niggles: ${open.map(n => `${n.where}${n.part ? ` (${n.part.toLowerCase()})` : ''}: pain ${n.pain}/10 since ${n.date}${n.kinds?.length ? `, feels ${lab(KINDS, n.kinds)}` : ''}${n.whens?.length ? `, hurts: ${lab(WHENS, n.whens)}` : ''}${n.signs?.length ? `, signs: ${lab(SIGNS, n.signs)}` : ''}${n.log?.length > 1 ? `, pain by day ${n.log.slice(-7).map(e => `${e.date.slice(5)} ${e.pain}`).join(' ')}` : ''}; app advice: ${painAdvice(n).title}`).join('; ')}.`);
   const ck = [...state.checkins].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 3);
   if (ck.length) L.push(`Recent check-ins: ${ck.map(c => `${c.date} sleep ${c.sleep}/5, legs ${c.legs}/5, stress ${c.stress}/5${c.note ? ` (${c.note})` : ''}`).join('; ')}.`);
   if (p.notes) L.push(`Runner's notes: ${p.notes.slice(0, 600)}`);

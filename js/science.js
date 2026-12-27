@@ -1,6 +1,7 @@
 // The running science: fitness score, paces, zones, predictions and the
 // checks the insights use. Every number here has a source in README.md.
 
+import { painAdvice } from './pain.js';
 import { mean, round, clamp, addDays, daysBetween } from './util.js';
 
 // ---------- VDOT (Daniels & Gilbert, 1979) ----------
@@ -207,8 +208,14 @@ export function readiness(state, today) {
   const flagged = (state.runs || []).find(r => (r.why === 'ill' || r.why === 'tired') && daysBetween(r.date, today) >= 0 && daysBetween(r.date, today) <= 1);
   if (flagged) { bump('amber'); reasons.push(flagged.why === 'ill' ? 'Your last run felt like you were coming down with something' : 'Your last run felt harder than your heart rate said'); }
   const open = state.niggles.filter(n => !n.resolved);
-  if (open.some(n => n.pain >= 4 || n.type === 'bone')) { bump('red'); reasons.push(open.some(n => n.type === 'bone') ? 'Bone pain in one spot: no running until it\u2019s checked' : 'Pain in one spot: rest it and get it checked if it lasts'); }
-  else if (open.length) { bump('amber'); reasons.push('An open niggle'); }
+  // Same rules as the pain log (pain.js), so readiness and the niggle's advice agree.
+  const lv = open.map(n => ({ n, a: painAdvice(n) }));
+  const worst = lv.find(x => x.a.level === 'red') || lv.find(x => x.a.level === 'amber') || lv[0];
+  if (worst) {
+    bump(worst.a.level === 'red' ? 'red' : 'amber');
+    const w = worst.n.where ? worst.n.where[0].toUpperCase() + worst.n.where.slice(1) : 'Pain in one spot';
+    reasons.push(worst.n.type === 'bone' ? 'Bone pain in one spot: no running until it\u2019s checked' : worst.a.level === 'red' ? `${w}: ${worst.a.title.toLowerCase()}` : `${w}: pain ${worst.n.pain}/10`);
+  }
   return { level, reasons };
 }
 
