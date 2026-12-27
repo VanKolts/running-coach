@@ -11,7 +11,7 @@
 
 import { vdotFromRace, predictTime, riegel, hrZones, efficiencyFactor, readiness } from './science.js';
 import { mean, median, round, daysBetween, addDays, ymd, fmtTime, fmtPace, fmtDate, MONTHS, parseYmd, mondayOf } from './util.js';
-import { GOALS, allSessions } from './plan.js';
+import { GOALS, allSessions, counts } from './plan.js';
 
 const pace = r => (r.distance ? r.duration / (r.distance / 1000) : null);
 
@@ -57,6 +57,7 @@ export function pacingAnalysis(run) {
 // 95–97% of max HR, so max ≈ average / 0.96, and never below the observed peak.
 export function zoneCheck(state) {
   const p = state.profile || {};
+  if (p.zonesMode === 'apple' && p.appleZones) return null; // Apple sets these, so there is no max to correct
   const runs = state.runs.filter(r => r.avgHR || r.maxHR);
   if (!runs.length) return null;
   const peak = Math.max(...runs.map(r => r.maxHR || 0));
@@ -127,7 +128,7 @@ export function baseline(state, today = ymd()) {
 
 // Share of planned runs done over the last 6 weeks (null if no plan history).
 export function adherence(state, today = ymd()) {
-  const past = allSessions(state.plan).filter(s => !s.noRun && s.date < today && daysBetween(s.date, today) <= 42);
+  const past = allSessions(state.plan).filter(s => counts(s) && s.date < today && daysBetween(s.date, today) <= 42);
   if (past.length < 4) return null;
   return past.filter(s => s.done).length / past.length;
 }
@@ -387,7 +388,10 @@ export function weekStreak(st, today = ymd()) {
     (planWeek(m)?.sessions || []).some(s => s.skipped === 'ill' || s.skipped === 'injured');
   const kept = m => {
     const w = planWeek(m);
-    const runs = w ? w.sessions.filter(s => !s.noRun) : [];
+    // Rest for an injury or illness isn't a missed run: only the runs you could do count,
+    // and a week with a single run left is paused rather than earned.
+    const runs = w ? w.sessions.filter(counts) : [];
+    if (w && runs.length < 2 && w.sessions.some(s => !s.noRun && !counts(s))) return false;
     if (runs.length) return runs.filter(s => s.done).length >= Math.ceil(runs.length * 0.8);
     return (perWeek.get(m) || 0) >= 2;
   };
@@ -465,7 +469,7 @@ export function monthRecap(st, ym) {
   for (const r of runs) days[parseYmd(r.date).getDay()]++;
   const fav = days.indexOf(Math.max(...days));
   const today = ymd();
-  const planned = allSessions(st.plan).filter(s => s.date.slice(0, 7) === ym && !s.noRun && (s.date < today || s.done));
+  const planned = allSessions(st.plan).filter(s => s.date.slice(0, 7) === ym && counts(s) && (s.date < today || s.done));
   const metric = kind => { const xs = st.metrics.filter(m => m.kind === kind && m.date.slice(0, 7) === ym).map(m => m.value); return xs.length >= 5 ? mean(xs) : null; };
   const prevYm = (() => { const d = parseYmd(ym + '-01'); d.setMonth(d.getMonth() - 1); return ymd(d).slice(0, 7); })();
   const prevRuns = st.runs.filter(r => r.date.slice(0, 7) === prevYm);

@@ -114,7 +114,9 @@ export function icon(name, cls = '') {
 export const tile = (name, tone = 'blue') => h('span', { class: 'tile t-' + tone, 'aria-hidden': 'true' }, icon(name));
 
 // ---- list rows ----
-export function row({ title, meta, val, onclick, chevron = !!onclick, left, right, cls = '' }) {
+// An arrow only where the row goes to another page (chevron: true) or folds something
+// open; a row that opens a pop-up from the bottom has none.
+export function row({ title, meta, val, onclick, chevron = false, left, right, cls = '' }) {
   // A number stays on the same line as its unit ("174 bpm", "Wed 23").
   if (typeof meta === 'string') meta = meta.replace(/(\d)\s(?=(bpm|km|min|h|m|s|kg|ms|steps|runs?|days?|weeks?|nights?|hours?|effort|points)\b)/g, '$1\u00a0').replace(/\b(Mon|Tue|Wed|Thu|Fri|Sat|Sun)\s(?=\d)/g, '$1\u00a0').replace(/ · /g, '\u00a0· ');
   const kids = [left, h('div', { class: 'main' }, h('div', { class: 'title' }, title), meta ? h('div', { class: 'meta' }, meta) : null),
@@ -170,7 +172,7 @@ const stack = [];
 // The iPhone app's tab bar sits above the page, so it slides away while something covers the page.
 let barHidden = false;
 export const nativeBar = hidden => { if (native && hidden !== barHidden) { barHidden = hidden; call('ui.tab', { hidden }).catch(() => {}); } };
-const SHEET_MS = 300;
+const SHEET_MS = 380;
 export function sheet(title, build, { onClose, wide, closeLabel = 'Done', tall = false } = {}) {
   let closed = false;
   const close = () => {
@@ -205,7 +207,10 @@ export function sheet(title, build, { onClose, wide, closeLabel = 'Done', tall =
   const grab = h('div', { class: 'grab', 'aria-hidden': 'true' });
   const sh = h('div', { class: 'sheet' + (tall ? ' tall' : ''), role: 'dialog', 'aria-modal': 'true', 'aria-label': title }, grab, head, body);
   const ov = h('div', { class: 'overlay' + (stack.length ? ' stack2' : ''), onclick: e => { if (e.target === ov) close(); } }, sh);
-  const api = { close, body, el: sh, setTitle: t => { head.firstChild.textContent = t; sh.setAttribute('aria-label', t); } };
+  // Close, then do the next thing once the sheet is well on its way down: starting both at
+  // once redraws the page mid-slide, which made the closing stutter.
+  const then = fn => { close(); setTimeout(fn, reduceMotion() ? 0 : SHEET_MS - 60); };
+  const api = { close, then, body, el: sh, setTitle: t => { head.firstChild.textContent = t; sh.setAttribute('aria-label', t); } };
   stack.push(api);
   document.body.append(ov);
   if (!stack.length || stack.length === 1) document.documentElement.style.setProperty('--sy', Math.round(window.scrollY) + 'px');
@@ -229,10 +234,12 @@ export function sheet(title, build, { onClose, wide, closeLabel = 'Done', tall =
   const startDrag = e => {
     if (e.button > 0 || e.target.closest('button, a, input, select, textarea, summary, .wheel, .scroller')) return;
     if (!e.target.closest('.grab, .sheet-head') && sh.scrollTop > 0) return;
-    drag = { y0: e.clientY, t0: performance.now(), dy: 0, id: e.pointerId, armed: false };
+    drag = { x0: e.clientX, y0: e.clientY, t0: performance.now(), dy: 0, id: e.pointerId, armed: false };
   };
   const moveDrag = e => {
     if (!drag || e.pointerId !== drag.id) return;
+    // A sideways swipe is for the content, not for closing.
+    if (!drag.armed && Math.abs(e.clientX - drag.x0) > 10 && Math.abs(e.clientX - drag.x0) > Math.abs(e.clientY - drag.y0)) { drag = null; return; }
     drag.dy = Math.max(0, e.clientY - drag.y0);
     if (!drag.armed && drag.dy > 6) { drag.armed = true; sh.classList.add('dragging'); try { sh.setPointerCapture(e.pointerId); } catch {} }
     if (drag.armed) { e.preventDefault(); sh.style.transform = `translateY(${drag.dy}px)`; }
@@ -444,7 +451,8 @@ export function barChart(data, { height = 150, fmt = v => String(Math.round(v)),
 // Lines: series [{points: [{x (number), y}], color, dash, width, fillBand: [{x, lo, hi}]}]
 // opts: xFmt, yFmt, invert (lower is better, e.g. race times), yMin, yMax, markers [{x, y, label}]
 export function lineChart(series, { height = 170, xFmt = String, yFmt = String, invert = false, yMin, yMax, markers = [], xTicks = 4, label, yNice, tipX, width, fullH } = {}) {
-  const W = width || chartW(), H = fullH || Math.round(height * W / 340 * 0.8 + height * 0.2), L = 44, R = 8, T = 10, B = 22;
+  const W = width || chartW(), H = fullH || Math.round(height * W / 340 * 0.8 + height * 0.2), R = 8, T = 10, B = 22;
+  let L = 44;
   const all = series.flatMap(se => [...se.points.map(p => p.y), ...(se.band || []).flatMap(b => [b.lo, b.hi])]).concat(markers.map(m => m.y)).filter(v => v != null && isFinite(v));
   const xs = series.flatMap(se => se.points.map(p => p.x)).concat(markers.map(m => m.x));
   if (!all.length || !xs.length) return h('div', { class: 'empty' }, 'Not enough data yet.');
@@ -462,6 +470,8 @@ export function lineChart(series, { height = 170, xFmt = String, yFmt = String, 
   const distinct = vs => new Set(vs.map(v => yFmt(v))).size === vs.length;
   let step = steps.find(st => (y1 - y0) / st <= 4.5) || (y1 - y0) / 3;
   for (const st of steps.filter(x => x > step)) { if (distinct(ticksFor(step))) break; step = st; }
+  // Room for the longest label: "160 bpm" used to lose its first digit.
+  L = Math.max(44, 9 + 6.2 * Math.max(0, ...ticksFor(step).map(v => String(yFmt(v)).length)));
   for (const v of ticksFor(step)) {
     const y = Y(v);
     svg.append(s('line', { x1: L, x2: W - R, y1: y, y2: y, stroke: 'var(--sep)', 'stroke-width': 0.6 }));
@@ -600,7 +610,8 @@ export function chartFull(title, build, { note } = {}) {
   };
   const onKey = e => { if (e.key === 'Escape') close(); };
   const width = Math.min(window.innerWidth - 24, 980);
-  const fullH = Math.round(Math.min(window.innerHeight * 0.55, width * 0.9));
+  // The chart takes all the height the title, the reading and the note leave.
+  const fullH = Math.round(Math.max(220, window.innerHeight - 300 - (note ? 24 + 20 * Math.ceil(note.length / 46) : 0)));
   const chart = build({ width, fullH, full: true });
   const host = chart.classList?.contains('scrub-host') ? chart : chart.querySelector?.('.scrub-host');
   const el = h('div', { class: 'chart-full', role: 'dialog', 'aria-modal': 'true', 'aria-label': title },

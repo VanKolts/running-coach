@@ -41,6 +41,7 @@ export function comebackSheet() {
         c.easyUntil >= today ? row({ left: tile('run', 'green'), title: `Until ${day(c.easyUntil)}`, meta: `Easy runs only: no hard sessions or sprints.${c.stridesFrom <= c.easyUntil && c.stridesFrom > today ? ` Strides are back from ${fmtDate(c.stridesFrom)}.` : ' No strides either.'}` }) : null,
         row({ left: tile('bolt', 'orange'), title: `From ${day(c.easyUntil >= today ? addDays(c.easyUntil, 1) : today)}`, meta: c.kind === 'injured' ? 'Hard sessions again, if every easy run was pain-free.' : 'Hard sessions again, if the easy runs felt normal.' }),
         c.testFrom > today ? row({ left: tile('trophy', 'purple'), title: `From ${day(c.testFrom)}`, meta: 'Time trials and tune-up races, after some normal training.' }) : null),
+      c.list.length > 1 ? section('Why, and until when', list(...c.list.map(o => row({ title: `After ${o.label}`, meta: o.easyUntil >= today ? `Easy only until ${fmtDate(o.easyUntil)}` : `Easy part done. Shorter runs or tests until ${fmtDate(o.testFrom)}` })))) : null,
       c.open ? h('p', { class: 'small muted' }, openNote(c)) : null,
       nig ? h('div', { class: 'btn-row' }, h('button', { class: 'btn block', type: 'button', onclick: () => { s.close(); nigglePage(nig.id); } }, `Update ${c.label}, or mark it gone`)) : null,
       changed.length ? section('Changed in your plan', list(...changed.slice(0, 12).map(q => row({ title: `${fmtDate(q.date, { day: true })}: ${q.title}`, meta: easedText(q) }))),

@@ -301,6 +301,24 @@ export function runFromHealthKit(w) {
   return run;
 }
 
+/** Apple Fitness's heart-rate zones onto the profile and the runs. Inside update.
+ *  az: { at: [zone 2..5 start], runs: [{ uuid, at, sec: [z1..z5] }] }, or null before iOS 27.
+ *  The first time they arrive the zones switch to Apple's, so the two apps agree; after
+ *  that the choice under You → Heart rate stands. */
+export function applyAppleZones(x, az) {
+  if (!az || !x.profile) return false;
+  const ok = a => Array.isArray(a) && a.length === 4 && a.every((v, i) => v > 40 && v < 240 && (!i || v > a[i - 1]));
+  const at = (az.at || []).map(Math.round);
+  if (ok(at)) x.profile.appleZones = at;
+  const by = new Map((az.runs || []).map(r => [r.uuid, r]));
+  for (const r of x.runs) { const q = by.get(r.hkId); if (q?.sec?.length === 5) r.apz = { at: (q.at || []).map(Math.round), sec: q.sec.map(Math.round) }; }
+  // No limits set for the account yet: use the newest run's.
+  if (!ok(at)) { const last = [...(az.runs || [])].reverse().find(r => ok((r.at || []).map(Math.round))); if (last) x.profile.appleZones = last.at.map(Math.round); }
+  if (!ok(x.profile.appleZones || [])) return false;
+  if (!x.sync?.zonesV1) { x.profile.zonesMode = 'apple'; x.sync = { ...(x.sync || {}), zonesV1: true }; return true; }
+  return false;
+}
+
 // Import an Apple Health export. `file` is export.zip or export.xml.
 // opts: { since: 'YYYY-MM-DD', detail: bool, onProgress(fraction, label) }
 // Per-run averages read in the detail pass: [Apple type, field].

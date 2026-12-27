@@ -7,7 +7,7 @@ import { h, row, list, section, seg, chips, toast, icon } from '../ui.js';
 import { isOn } from '../features.js';
 import { rpeMismatch } from '../guards.js';
 import { ghostPack } from '../insights.js';
-import { hrZones, zoneSeconds, zoneOf } from '../science.js';
+import { hrZones, zoneOf } from '../science.js';
 import { findSession, HARD_TYPES } from '../plan.js';
 import { matchRoute, runsOn, metres } from '../routes.js';
 import { cardFor } from '../deck.js';
@@ -35,21 +35,6 @@ export function runExtras(r, st, sheetApi) {
 
   // Mood after the run.
   if (isOn('mood') && daysBetween(r.date, new Date().toISOString().slice(0, 10)) <= 3) out.push(section('Mood, compared with before the run', seg([['worse', 'Worse'], ['same', 'Same'], ['better', 'Better']], r.mood || null, v => setRun(r.id, q => { q.mood = v; }), 'mood after the run')));
-
-  // Run by feel: guess the zone, then see what heart rate says.
-  const z = hrZones(st.profile);
-  const zs = z ? zoneSeconds(r.samples, z) : null;
-  if (isOn('feel') && z && (zs || r.avgHR) && !hard) {
-    const actual = zs ? zs.indexOf(Math.max(...zs)) + 1 : zoneOf(r.avgHR, z);
-    if (!r.feelGuess) out.push(section('Run by feel: which zone were you in?', h('div', { class: 'card' },
-      h('p', { class: 'small', style: { marginTop: 0 } }, 'Before you look at the heart-rate chart: which zone did most of this run feel like?'),
-      seg([[1, 'Z1'], [2, 'Z2'], [3, 'Z3'], [4, 'Z4'], [5, 'Z5']], null, v => { setRun(r.id, q => { q.feelGuess = v; q.feelActual = actual; }); refresh(); }, 'your guess'))));
-    else {
-      const all = get().runs.filter(q => q.feelGuess && q.feelActual);
-      const hits = all.filter(q => q.feelGuess === q.feelActual).length;
-      out.push(section('Run by feel', h('div', { class: 'card small' }, `You said zone ${r.feelGuess}; heart rate says zone ${r.feelActual} for most of it. ${r.feelGuess === r.feelActual ? 'Spot on.' : Math.abs(r.feelGuess - r.feelActual) === 1 ? 'One zone out: close.' : 'Two or more zones out: worth paying attention to how easy feels.'} Overall: ${hits} of ${all.length} exactly right.`)));
-    }
-  }
 
   // A kind word after a run that went badly.
   if (isOn('kindness') && (r.rpe >= 8 && !hard || session?.partial)) out.push(h('div', { class: 'card kind-card' }, h('p', { style: { margin: 0 } },

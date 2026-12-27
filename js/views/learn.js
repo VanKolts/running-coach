@@ -28,7 +28,7 @@ export function render(root, params) {
         a.appHint ? h('p', { class: 'infobox' }, a.appHint) : null,
         a.sources?.length ? h('div', { class: 'sources' }, h('h3', {}, 'Sources'), h('ul', {}, ...a.sources.map(s => h('li', {}, s.url ? h('a', { href: s.url, target: '_blank', rel: 'noopener' }, s.title || s.url) : (s.title || s))))) : null));
     const more = LEARN.filter(x => x.group === a.group && x.id !== a.id);
-    if (more.length) root.append(section('More in ' + a.group, list(...more.map(x => row({ title: x.title, meta: x.summary, onclick: () => { location.hash = '#learn/' + x.id; } })))));
+    if (more.length) root.append(section('More in ' + a.group, list(...more.map(x => row({ title: x.title, meta: x.summary, chevron: true, onclick: () => { location.hash = '#learn/' + x.id; } })))));
     return;
   }
   // The Handbook's list lives in Coach → Learn.
@@ -134,5 +134,5 @@ function rerender(root) {
 export function handbookList(root) {
   const LEARN = shown();
   const groups = [...new Set(LEARN.map(x => x.group))];
-  for (const g of groups) root.append(section(g, list(...LEARN.filter(x => x.group === g).map(x => row({ title: x.title, meta: x.summary, onclick: () => { location.hash = '#learn/' + x.id; } })))));
+  for (const g of groups) root.append(section(g, list(...LEARN.filter(x => x.group === g).map(x => row({ title: x.title, meta: x.summary, chevron: true, onclick: () => { location.hash = '#learn/' + x.id; } })))));
 }

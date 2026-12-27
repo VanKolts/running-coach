@@ -2,10 +2,10 @@ import { get, update } from '../store.js';
 import { native, call } from '../native.js';
 import { fold } from '../motion.js';
 import { h, icon, row, section, list, toast, barChart, lineChart, confirmSheet, emptyState, tile, expandable, swipeable, sheet, chartFull } from '../ui.js';
-import { GOALS, SESSION_INFO, phaseName, HARD_TYPES, allSessions, weekNotes } from '../plan.js';
+import { GOALS, SESSION_INFO, phaseName, HARD_TYPES, allSessions, weekNotes, counts, plannedMins } from '../plan.js';
 import { paces, hrZones, PACE_NAMES, predictTime } from '../science.js';
 import { history, monthName } from '../analysis.js';
-import { illSheet, openSession, partText, typeName, isHard, markSession, loadPlanSheet, justTicked, watchTicks } from './common.js';
+import { illSheet, openSession, openRun, actualStats, partText, typeName, isHard, markSession, loadPlanSheet, justTicked, watchTicks } from './common.js';
 import { lighterSheet } from './lighter.js';
 import { haptic } from '../native.js';
 import { kindOf, sessionCard, scroller } from './widgets.js';
@@ -23,14 +23,14 @@ import { isOn } from '../features.js';
 import { skipSheet, weekModesSheet, reviewSheet, changesSection } from './review.js';
 import { seasonMap, racePackSheet } from './race.js';
 import { forecast } from '../weather.js';
-import { swapSessions } from './safety.js';
+import { swapSessions, logChange } from './safety.js';
 
 // The season bars rise the first time Plan shows in an app open, then stay still.
 let barsGrown = false;
 
 import { tuneUpRow, tuneUpSheet } from './ideas.js';
 
-export function render(root) {
+export function render(root, params = []) {
   const st = get();
   const today = ymd();
   root.append(h('div', { class: 'nav' }, h('div', {}, h('h1', {}, 'Plan'), st.plan ? h('div', { class: 'sub' }, planTitle(st)) : null),
@@ -56,7 +56,7 @@ export function render(root) {
   const curN = cur ? cur.n : (today < P.start ? 0 : P.weeks.length);
   const B = P.build;
   const maxM = Math.max(...P.weeks.map(w => w.mins), 1);
-  const curRuns = cur ? cur.sessions.filter(s => !s.noRun) : [];
+  const curRuns = cur ? cur.sessions.filter(counts) : [];
   root.append(h('button', { class: 'plan-top', type: 'button', 'aria-label': `Week ${Math.max(curN, 1)} of ${P.weeks.length}. ${B ? 'How your plan builds' : 'Weekly running time'}`,
     onclick: () => B ? sheet('How your plan builds', () => buildCard(P), { tall: true }) : weeklyChart(st) },
     h('div', { class: 'pt-top' },
@@ -72,34 +72,54 @@ export function render(root) {
   // 2. Something came up: always one tap away.
   root.append(h('div', { class: 'list came-up' }, row({ left: tile('heart', 'red'), title: 'Something came up?', meta: 'Ill, busy, travelling or missed runs', onclick: () => cameUpSheet(st) })));
 
-  // 3. This week: a day strip; tap a day to see it. Next week as cards under it.
-  if (cur) {
-    const strip = h('div', { class: 'day-strip', role: 'tablist', 'aria-label': 'Days this week' });
+  // 3. This week: a day strip; tap a day to see it. Swipe for last week and next week, no further.
+  const base = cur || P.weeks.find(w => w.monday > today);
+  if (base) {
+    const pages = [cur && P.weeks.find(w => w.n === cur.n - 1), base, cur && P.weeks.find(w => w.n === cur.n + 1)].filter(Boolean);
+    let at = Math.max(0, pages.findIndex(w => w.n === (viewWeek ?? base.n)));
+    if (viewWeek != null && !pages.some(w => w.n === viewWeek)) at = pages.indexOf(base);
+    const name = w => !cur ? 'First week' : w === cur ? 'This week' : w.n < cur.n ? 'Last week' : 'Next week';
     const card = h('div', { class: 'day-card' });
-    const show = date => {
-      selDay = date;
-      for (const b of strip.children) { const on = b.dataset.date === date; b.classList.toggle('sel', on); b.setAttribute('aria-selected', String(on)); }
-      card.replaceChildren(...dayCard(st, cur, date, today));
-      card.animate([{ opacity: .4, transform: 'scale(.97)' }, { opacity: 1, transform: 'none' }], { duration: 380, easing: 'cubic-bezier(.2,.9,.3,1.2)' });
+    const title = h('h2', {}), link = h('button', { class: 'link-btn', type: 'button', onclick: () => weekSheet(pages[at].n) });
+    const dots = h('div', { class: 'pg-dots', 'aria-hidden': 'true' }, ...pages.map(() => h('i')));
+    // The day shown first: today; last week, its last run; next week, its first.
+    const firstDay = w => {
+      if (selDay >= w.monday && selDay <= addDays(w.monday, 6)) return selDay;
+      const ds = w.sessions.filter(s => !s.noRun).map(s => s.date).sort();
+      return w === cur ? today : (cur && w.n < cur.n ? ds[ds.length - 1] : ds[0]) || w.monday;
     };
-    for (let i = 0; i < 7; i++) {
-      const date = addDays(cur.monday, i), ss = cur.sessions.filter(s => s.date === date && !s.noRun), s = ss[0];
-      const mark = !s ? '' : s.done ? '✓' : s.skipped ? '–' : date < today ? '×' : date === today ? '●' : '○';
-      strip.append(h('button', { class: 'ds-day' + (date === today ? ' today' : '') + (s ? ' k-' + kindOf(s) : '') + (s && date < today && !s.done && !s.skipped ? ' miss' : '') + (s?.done ? ' done' : ''), type: 'button', role: 'tab', 'data-date': date,
-        'aria-label': `${DAY_NAMES[parseYmd(date).getDay()]} ${parseYmd(date).getDate()}${s ? ', ' + s.title : ', rest'}`, onclick: () => { haptic('selection'); show(date); } },
-        h('span', {}, DAY_NAMES[parseYmd(date).getDay()].slice(0, 1)), h('b', {}, String(parseYmd(date).getDate())), h('i', {}, mark)));
-    }
-    if (!(selDay >= cur.monday && selDay <= addDays(cur.monday, 6))) selDay = today;
-    const runMins = cur.sessions.filter(s => !s.noRun).reduce((a, s) => a + s.mins, 0);
-    root.append(h('div', { class: 'section' },
-      h('div', { class: 'sec-head' }, h('h2', {}, 'This week'), h('button', { class: 'link-btn', type: 'button', onclick: () => weekSheet(cur.n) }, `${fmtMins(runMins)} · change it ›`)),
-      strip, card));
-    show(selDay);
-  }
-  const nextW = cur ? P.weeks.find(w => w.n === cur.n + 1) : P.weeks.find(w => w.monday > today);
-  if (nextW) {
-    const ss = nextW.sessions.filter(s => !s.noRun && !s.skipped);
-    if (ss.length) root.append(section(cur ? 'Next week' : 'First week', scroller(ss.map(x => sessionCard(x, { today, onclick: () => openSession(x.id) })), { label: 'Next week, swipe for more', dots: false })));
+    const show = (w, date, still) => {
+      selDay = date;
+      for (const b of pager.querySelectorAll('.ds-day')) { const on = b.dataset.date === date; b.classList.toggle('sel', on); b.setAttribute('aria-selected', String(on)); }
+      card.replaceChildren(...dayCard(st, w, date, today));
+      if (!still) card.animate([{ opacity: .4, transform: 'scale(.97)' }, { opacity: 1, transform: 'none' }], { duration: 380, easing: 'cubic-bezier(.2,.9,.3,1.2)' });
+    };
+    const head = () => {
+      const w = pages[at];
+      title.textContent = name(w); link.textContent = `${fmtMins(plannedMins(w))} \u00b7 change it`;
+      [...dots.children].forEach((d, i) => d.classList.toggle('on', i === at));
+    };
+    const strip = w => {
+      const el = h('div', { class: 'day-strip', role: 'tablist', 'aria-label': 'Days, ' + name(w).toLowerCase() });
+      for (let i = 0; i < 7; i++) {
+        const date = addDays(w.monday, i), ss = w.sessions.filter(s => s.date === date && !s.noRun), s = ss[0];
+        const mark = !s ? '' : s.done ? '\u2713' : s.skipped ? '\u2013' : date < today ? '\u00d7' : date === today ? '\u25cf' : '\u25cb';
+        el.append(h('button', { class: 'ds-day' + (date === today ? ' today' : '') + (s ? ' k-' + kindOf(s) : '') + (s && date < today && !s.done && !s.skipped ? ' miss' : '') + (s?.done ? ' done' : ''), type: 'button', role: 'tab', 'data-date': date,
+          'aria-label': `${DAY_NAMES[parseYmd(date).getDay()]} ${parseYmd(date).getDate()}${s ? ', ' + s.title : ', rest'}`, onclick: () => { haptic('selection'); show(w, date); } },
+          h('span', {}, DAY_NAMES[parseYmd(date).getDay()].slice(0, 1)), h('b', {}, String(parseYmd(date).getDate())), h('i', {}, mark)));
+      }
+      return el;
+    };
+    const pager = h('div', { class: 'wk-pager', tabindex: '0', 'aria-label': 'This week. Swipe for last week and next week' }, ...pages.map(strip));
+    let t = null;
+    pager.addEventListener('scroll', () => { clearTimeout(t); t = setTimeout(() => {
+      const i = Math.max(0, Math.min(pages.length - 1, Math.round(pager.scrollLeft / (pager.clientWidth || 1))));
+      if (i === at) return;
+      at = i; viewWeek = pages[i] === base ? null : pages[i].n; haptic('selection'); head(); show(pages[i], firstDay(pages[i]));
+    }, 90); }, { passive: true });
+    root.append(h('div', { class: 'section' }, h('div', { class: 'sec-head' }, title, link), pager, pages.length > 1 ? dots : null, card));
+    pager.scrollLeft = at * pager.clientWidth;
+    head(); show(pages[at], firstDay(pages[at]), true);
   }
 
   // 4. Paces in one line; tap to open them.
@@ -124,6 +144,7 @@ export function render(root) {
     const g = groups[groups.length - 1];
     if (g && g.key === key) g.weeks.push(w); else groups.push({ key, weeks: [w] });
   }
+  if (params[0] === 'weeks') openGroups.clear();
   const firstAhead = groups.find(g => g.weeks.includes(cur)) || groups.find(g => g.key !== 'Done');
   const wl = h('div', { class: 'section' }, h('h2', {}, 'All weeks'));
   for (const g of groups) {
@@ -143,10 +164,16 @@ export function render(root) {
     wl.append(head, body);
   }
   root.append(wl);
-  root.append(h('p', { class: 'foot small muted', style: { textAlign: 'center' } }, 'Weekly chart, plan changes, time trials and the race pack are in ⋯ at the top.'));
+  // From "Plan" beside Coming up: straight to All weeks, with this week's phase open.
+  if (params[0] === 'weeks') {
+    window.history.replaceState(null, '', '#plan');
+    const to = () => { const el = wl.querySelector('.wk-card.current') || wl; window.scrollTo({ top: Math.max(0, wl.getBoundingClientRect().top + window.scrollY - 70 + (el !== wl && el.getBoundingClientRect().bottom - wl.getBoundingClientRect().top > window.innerHeight - 160 ? el.offsetTop - wl.offsetTop - 60 : 0)), behavior: 'instant' }); };
+    const show = () => root.querySelectorAll('.reveal').forEach(e => e.classList.add('shown')); // no fade-in for what we jump to
+    setTimeout(() => { show(); to(); }, 60); setTimeout(() => { show(); to(); }, 420); // once it's drawn, and again after the tab's slide
+  }
 }
 
-let selDay = null, pacesOpen = false;
+let selDay = null, viewWeek = null, pacesOpen = false;
 const PHASE_WORD = { base: 'Base', build: 'Build', race: 'Race pace', taper: 'Taper' };
 function phaseKey(w) { const n = phaseName(w); return /taper/i.test(n) ? 'taper' : /race|specific|sharpen/i.test(n) ? 'race' : /build/i.test(n) ? 'build' : 'base'; }
 const dayLabel = d => `${DAY_NAMES[parseYmd(d).getDay()]} ${parseYmd(d).getDate()}`;
@@ -159,69 +186,64 @@ function dayCard(st, w, date, today) {
   return ss.flatMap(s => {
     const stt = stateOf(s, today);
     const kick = date === today ? 'Today' : stt ? stt[0].toUpperCase() + stt.slice(1) : 'Coming up';
+    const run = s.done && s.runId ? st.runs.find(r => r.id === s.runId) : null;
+    // A run you've done shows what you did, not what was planned; the button opens the run.
+    if (run) return [h('div', { class: 'dc-kicker done' }, `Done \u00b7 ${dayLabel(date)}`), h('b', { class: 'dc-title' }, s.title), actualStats(run, isHard(s)),
+      h('button', { class: 'btn', type: 'button', onclick: () => openRun(run.id) }, 'Run summary')];
+    // Resting for an injury or illness: no targets, there is nothing to run.
+    if (!s.noRun && ['ill', 'injured'].includes(s.skipped)) return [h('div', { class: 'dc-kicker rest' }, `Resting: ${s.skipped} \u00b7 ${dayLabel(date)}`), h('b', { class: 'dc-title' }, 'Rest and get better'),
+      h('div', { class: 'dc-meta' }, `${s.title} is off and doesn\u2019t count as missed.`), h('button', { class: 'btn secondary', type: 'button', onclick: () => openSession(s.id) }, 'Details')];
     const target = !s.noRun && s.parts?.length === 1 ? partText(s.parts[0], st)[1] : s.noRun ? s.parts?.[0]?.label : s.parts?.length ? `${s.parts.length} steps` : '';
     return [h('div', { class: 'dc-kicker' + (stt === 'missed' ? ' miss' : stt === 'done' ? ' done' : '') }, `${kick} · ${dayLabel(date)}`),
       h('b', { class: 'dc-title' }, s.title), target ? h('div', { class: 'dc-meta' }, target) : null,
-      h('button', { class: 'btn', type: 'button', onclick: () => stt === 'missed' ? weekSheet(w.n, s.id) : openSession(s.id) }, stt === 'missed' ? 'Move it to another day' : date === today && !s.done ? 'Open today' : 'Details')];
+      h('button', { class: 'btn', type: 'button', onclick: () => stt === 'missed' ? moveSheet(s.id) : openSession(s.id) }, stt === 'missed' ? 'Move it to another day' : date === today && !s.done ? 'Open today' : 'Details')];
   });
 }
 
 // One week in All weeks: tall, with its run days, tap to open it.
 function weekCard(st, w, cur, today) {
-  const runs = w.sessions.filter(s => !s.noRun), done = runs.filter(s => s.done).length;
+  const runs = w.sessions.filter(counts), done = runs.filter(s => s.done).length;
   const long = runs.find(s => /long/.test(s.type));
   const days = Array.from({ length: 7 }, (_, i) => { const d = addDays(w.monday, i), s = runs.find(x => x.date === d && !x.skipped);
     return h('i', { class: s ? 'k-' + kindOf(s) + (s.done ? ' done' : d < today ? ' miss' : '') : '' }, DAY_NAMES[parseYmd(d).getDay()].slice(0, 1)); });
   const changed = (st.plan.changes || []).some(c => c.week === w.n);
   return h('button', { class: 'wk-card' + (w === cur ? ' current' : ''), type: 'button', 'aria-label': `Week ${w.n}, ${fmtMins(w.mins)}. Open the week`, onclick: () => weekSheet(w.n) },
-    h('span', { class: 'wk-top' }, h('b', {}, `Week ${w.n}`), h('span', { class: 'muted' }, w === cur ? 'This week' : `${fmtDate(w.monday)} – ${fmtDate(addDays(w.monday, 6))}`), h('span', { class: 'sp' }), h('b', { class: 'wk-mins' }, fmtMins(w.mins)), icon('chev', 'chev')),
+    h('span', { class: 'wk-top' }, h('b', {}, `Week ${w.n}`), h('span', { class: 'muted' }, w === cur ? 'This week' : `${fmtDate(w.monday)} – ${fmtDate(addDays(w.monday, 6))}`), h('span', { class: 'sp' }), h('b', { class: 'wk-mins' }, fmtMins(plannedMins(w)))),
     h('span', { class: 'wk-days', 'aria-hidden': 'true' }, ...days),
     h('span', { class: 'small muted' }, [`${runs.filter(s => !s.skipped).length} runs`, long ? `long run ${fmtMins(long.mins)}` : null, w.monday <= today ? `${done}/${runs.length} done` : null, w.recovery ? (w.sessions.some(s => s.type === 'tt') ? 'easier week + time trial' : 'easier week') : null, changed ? 'changed by you' : null].filter(Boolean).join(' · ')));
 }
 
 /** A week on its own: tap a run to move it, make it lighter, skip it or tick it off. */
+// Swipe sideways for the week before or after.
 export function weekSheet(n, openId = null) {
-  let openRun = openId;
+  let opened = openId;
+  const go = (s, d) => { if (!get().plan?.weeks.some(x => x.n === n + d)) return; n += d; opened = null; s.setTitle(`Week ${n}`); haptic('selection'); s.step(d); };
+  let wired = false;
   sheet(`Week ${n}`, s => {
+    if (!wired) { wired = true; sideSwipe(s.el, d => go(s, d)); }
     const st = get(), P = st.plan, w = P?.weeks.find(x => x.n === n), today = ymd();
     if (!w) return h('p', {}, 'This week is no longer in the plan.');
     const auto = watchTicks(st);
-    const runMins = w.sessions.filter(x => !x.noRun && !x.skipped).reduce((a, x) => a + x.mins, 0);
+    const runMins = plannedMins(w);
     const days = Array.from({ length: 7 }, (_, i) => { const d = addDays(w.monday, i), x = w.sessions.find(y => y.date === d && !y.noRun && !y.skipped);
       return h('i', { class: (x ? 'k-' + kindOf(x) + (x.done ? ' done' : '') : '') + (d === today ? ' today' : '') }, DAY_NAMES[parseYmd(d).getDay()].slice(0, 1)); });
     const runCard = x => {
-      const stt = stateOf(x, today), isOpen = openRun === x.id;
+      const stt = stateOf(x, today), isOpen = opened === x.id;
       const body = h('div', { class: 'wr-body', hidden: !isOpen });
       if (isOpen) {
         if (!x.done) {
-          const chips = Array.from({ length: 7 }, (_, i) => {
-            const d = addDays(w.monday, i), here = d === x.date;
-            const other = !x.noRun && w.sessions.find(y => y.id !== x.id && y.date === d && !y.noRun && !y.skipped);
-            const past = d < today;
-            return h('button', { class: 'mv' + (here ? ' here' : '') + (other || past ? ' off' : ''), type: 'button', 'aria-label': `Move to ${DAY_NAMES[parseYmd(d).getDay()]}`, 'aria-pressed': String(here), onclick: () => {
-              if (here) return;
-              if (past) return toast('That day has gone. Pick today or later.');
-              if (other) return toast(`${DAY_NAMES[parseYmd(d).getDay()]} already has ${other.title}. Move that one first.`);
-              const hard = !x.noRun && (isHard(x) || /long/.test(x.type));
-              const clash = hard && w.sessions.some(y => y.id !== x.id && !y.noRun && !y.skipped && (isHard(y) || /long/.test(y.type)) && Math.abs(daysBetween(y.date, d)) === 1);
-              update(st2 => { const ww = st2.plan.weeks.find(q => q.n === n), se = ww.sessions.find(q => q.id === x.id); se.date = d; ww.sessions.sort((p, q) => p.date.localeCompare(q.date));
-                st2.plan.changes = [...(st2.plan.changes || []), { date: today, week: n, text: `${se.title} moved to ${fmtDate(d, { day: true })}` }].slice(-200); });
-              haptic(clash ? 'warning' : 'success');
-              toast(clash ? 'Moved. That puts two hard days in a row: an easy day between is kinder to your legs.' : `Moved to ${fmtDate(d, { day: true })}`);
-              s.refresh();
-            } }, DAY_NAMES[parseYmd(d).getDay()].slice(0, 1));
-          });
-          body.append(h('div', { class: 'wr-label' }, 'Move to'), h('div', { class: 'mv-row' }, ...chips));
+          const chips = dayChips(st, w, x, () => s.refresh());
+          body.append(h('div', { class: 'wr-label' }, 'Move to, or swap with a day that has a run'), h('div', { class: 'mv-row' }, ...chips));
         }
         if (easedText(x) && !x.done) body.append(h('p', { class: 'small muted' }, easedText(x)));
         body.append(h('div', { class: 'btn-row wr-actions' },
           ...runChoices(x, () => s.close()).map(([label, ic, fn]) => h('button', { class: 'btn secondary small', type: 'button', onclick: fn }, icon(ic), label)),
-          !x.done && !x.skipped && !x.noRun && isOn('lighter') && x.type !== 'strength' && (x.date >= today || x.partial) ? h('button', { class: 'btn secondary small', type: 'button', onclick: () => { s.close(); lighterSheet(x.id); } }, icon('moon'), x.light ? 'Lighter run' : x.partial ? 'Count as lighter' : 'Make lighter') : null,
+          !x.done && !x.skipped && !x.noRun && isOn('lighter') && x.type !== 'strength' && (x.date >= today || x.partial) ? h('button', { class: 'btn secondary small', type: 'button', onclick: () => s.then(() => lighterSheet(x.id)) }, icon('moon'), x.light ? 'Lighter run' : x.partial ? 'Count as lighter' : 'Make lighter') : null,
           !x.done ? h('button', { class: 'btn secondary small', type: 'button', onclick: () => { if (x.skipped) markSession(x.id, { skipped: false }); else if (isOn('reasons') && !x.noRun) { s.close(); skipSheet(x.id); return; } else markSession(x.id, { skipped: true }); s.refresh(); } }, x.skipped ? 'Put it back' : 'Skip it') : null,
           (!auto || x.noRun) && !x.skipped ? h('button', { class: 'btn secondary small', type: 'button', onclick: () => { markSession(x.id, x.done ? { done: false } : { done: true, skipped: false }); s.refresh(); } }, icon(x.done ? 'x' : 'check'), x.done ? 'Not done' : 'Done') : null,
-          h('button', { class: 'btn plain small', type: 'button', onclick: () => { s.close(); openSession(x.id); } }, 'Details')));
+          h('button', { class: 'btn plain small', type: 'button', onclick: () => s.then(() => (x.done && x.runId ? openRun(x.runId) : openSession(x.id))) }, x.done && x.runId ? 'Run summary' : 'Details')));
       }
-      const head = h('button', { class: 'wr-head', type: 'button', 'aria-expanded': String(isOpen), onclick: () => { openRun = isOpen ? null : x.id; s.refresh(); } },
+      const head = h('button', { class: 'wr-head', type: 'button', 'aria-expanded': String(isOpen), onclick: () => { opened = isOpen ? null : x.id; s.refresh(); } },
         h('i', { class: 'wr-bar k-' + kindOf(x) }),
         h('span', { class: 'wr-text' }, h('b', { class: x.skipped ? 'struck' : '' }, x.title), h('small', {}, [dayLabel(x.date), x.light ? (x.light.why === 'swap' ? 'swapped for easy' : 'lighter') : x.eased ? (x.eased.kind === 'test' ? 'moved here' : 'easing back') : null, stt || null].filter(Boolean).join(' · '))),
         x.done ? h('span', { class: 'tick on', 'aria-hidden': 'true' }, icon('check')) : null, icon('chev', 'chev'));
@@ -232,8 +254,77 @@ export function weekSheet(n, openId = null) {
       h('div', { class: 'wk-days big', 'aria-hidden': 'true' }, ...days),
       weekNotes(w).length ? h('details', { class: 'week-notes' }, h('summary', {}, P.custom ? 'Notes for this week' : w.recovery ? 'Why this week is lighter' : 'Why this week looks like this'), h('ul', {}, ...weekNotes(w).map(t => h('li', {}, t)))) : null,
       h('div', { class: 'sec-head' }, h('h2', {}, 'Runs'), h('span', { class: 'small muted' }, 'Tap a run to change it')),
-      ...w.sessions.map(runCard));
+      ...w.sessions.map(runCard),
+      h('div', { class: 'ws-nav' }, ...[-1, 1].map(d => P.weeks.some(q => q.n === n + d) ? h('button', { class: 'btn plain small', type: 'button', onclick: () => go(s, d) }, `Week ${n + d}`) : h('span'))));
   }, { tall: true });
+}
+
+/** Left or right swipes on an element: fn(1) for the next, fn(-1) for the one before. */
+function sideSwipe(el, fn) {
+  let x0 = 0, y0 = 0, on = false;
+  el.addEventListener('touchstart', e => { const t = e.touches[0]; on = e.touches.length === 1 && !e.target.closest('.scroller, .wheel, input'); x0 = t.clientX; y0 = t.clientY; }, { passive: true });
+  el.addEventListener('touchend', e => { if (!on) return; const t = e.changedTouches[0], dx = t.clientX - x0, dy = t.clientY - y0; if (Math.abs(dx) > 56 && Math.abs(dx) > Math.abs(dy) * 1.6) fn(dx < 0 ? 1 : -1); }, { passive: true });
+}
+
+// The seven days as buttons that move a run. A day that already has a run swaps the two.
+function dayChips(st, w, x, then) {
+  const today = ymd();
+  return Array.from({ length: 7 }, (_, i) => {
+    const d = addDays(w.monday, i), here = d === x.date, past = d < today, name = DAY_NAMES[parseYmd(d).getDay()];
+    const other = x.noRun ? null : w.sessions.find(y => y.id !== x.id && y.date === d && !y.noRun && !y.skipped);
+    const stuck = other && (other.done || other.partial || x.date < today); // a missed run can't push another into the past
+    return h('button', { class: 'mv' + (here ? ' here' : '') + (past || stuck ? ' off' : other ? ' swap' : ''), type: 'button', 'aria-label': other && !stuck && !past ? `Swap with ${other.title} on ${name}` : `Move to ${name}`, 'aria-pressed': String(here), onclick: () => {
+      if (here) return;
+      if (past) return toast('That day has gone. Pick today or later.');
+      if (stuck) return toast(`${name} already has ${other.title}. Pick a free day.`);
+      moveRun(w.n, x.id, d); then?.();
+    } }, name.slice(0, 1), other && !past && !stuck && !here ? h('i', { 'aria-hidden': 'true' }, '\u21c4') : null);
+  });
+}
+
+/** Moves a run to another day of its week; if that day has a run, the two change places. */
+export function moveRun(n, id, d) {
+  const today = ymd(); let msg = '', clash = false, undo = null;
+  update(x => {
+    const w = x.plan.weeks.find(q => q.n === n), s = w?.sessions.find(q => q.id === id);
+    if (!s || s.date === d) return;
+    const from = s.date, other = s.noRun ? null : w.sessions.find(y => y.id !== id && y.date === d && !y.noRun && !y.skipped);
+    s.date = d; if (other) other.date = from;
+    w.sessions.sort((a, b) => a.date.localeCompare(b.date));
+    const heavy = y => !y.noRun && !y.skipped && (isHard(y) || /^long/.test(y.type));
+    clash = [s, other].filter(Boolean).some(m => heavy(m) && x.plan.weeks.some(q => q.sessions.some(y => y.id !== m.id && heavy(y) && Math.abs(daysBetween(y.date, m.date)) === 1)));
+    msg = other ? `Swapped: ${s.title} on ${fmtDate(d, { day: true })}, ${other.title} on ${fmtDate(from, { day: true })}` : `Moved to ${fmtDate(d, { day: true })}`;
+    logChange(x, other ? `${s.title} and ${other.title} swapped days` : `${s.title} moved to ${fmtDate(d, { day: true })}`);
+    undo = { s: from, o: other?.id };
+  });
+  if (!msg) return;
+  haptic(clash ? 'warning' : 'success');
+  toast(clash ? `${msg}. That puts two hard days in a row.` : msg, { action: 'Undo', onAction: () => update(x => {
+    const w = x.plan.weeks.find(q => q.n === n), s = w?.sessions.find(q => q.id === id), o = undo.o && w?.sessions.find(q => q.id === undo.o);
+    if (!s) return; s.date = undo.s; if (o) o.date = d; w.sessions.sort((a, b) => a.date.localeCompare(b.date));
+  }) });
+}
+
+/** Move a run: pick the run, then its new day. Straight to the days when the run is known. */
+export function moveSheet(id = null) {
+  sheet('Move a run', s => {
+    const st = get(), today = ymd(), P = st.plan, end = addDays(today, 13);
+    const f = id && P.weeks.map(w => ({ w, x: w.sessions.find(q => q.id === id) })).find(q => q.x);
+    if (f) {
+      const left = f.w.monday <= today && addDays(f.w.monday, 6) === today && f.x.date <= today;
+      return h('div', {},
+        h('p', { class: 'lead' }, f.x.title), h('p', { class: 'small muted' }, `Now on ${fmtDate(f.x.date, { day: true })}, week ${f.w.n}.`),
+        h('div', { class: 'mv-row big' }, ...dayChips(st, f.w, f.x, () => s.close())),
+        h('p', { class: 'small muted' }, left ? 'Today is the last day of this week, so there is nowhere later to put it. Let it go: next week carries on as planned.' : 'A day with \u21c4 already has a run: tap it and the two change places. Runs stay in their own week, so no week gets too big.'),
+        h('div', { class: 'btn-row' }, h('button', { class: 'btn plain', type: 'button', onclick: () => { id = null; s.step(-1); } }, 'Pick another run')));
+    }
+    const can = P.weeks.filter(w => addDays(w.monday, 6) >= today && w.monday <= end).flatMap(w => w.sessions.filter(x => !x.noRun && !x.done && !x.partial && !x.skipped && x.type !== 'race').map(x => ({ w, x })));
+    const now = can.filter(q => q.w.monday <= today), next = can.filter(q => q.w.monday > today);
+    const rows = xs => list(...xs.map(({ x }) => row({ left: h('i', { class: 'm-plan k-' + kindOf(x) }), title: x.title, meta: `${fmtDate(x.date, { day: true })}${x.date < today ? ' \u00b7 missed' : ''}`, onclick: () => { id = x.id; s.step(1); } })));
+    return h('div', {}, h('p', { class: 'small muted' }, 'Which run?'),
+      now.length ? section('This week', rows(now)) : null, next.length ? section(now.length ? 'Next week' : 'Coming up', rows(next)) : null,
+      !can.length ? h('p', { class: 'muted' }, 'No runs left to move in the next two weeks.') : null);
+  });
 }
 
 function cameUpSheet(st) {
@@ -241,11 +332,11 @@ function cameUpSheet(st) {
   sheet('Something came up?', s => h('div', {},
     h('p', { class: 'small muted' }, 'Pick what happened. The plan adjusts and your streak is kept.'),
     list(
-      row({ left: tile('heart', 'red'), title: 'Feeling ill', meta: 'Pause runs for a few days', onclick: () => { s.close(); illSheet(); } }),
-      isOn('busy') || isOn('modes') ? row({ left: tile('timer', 'orange'), title: 'Busy, travelling or treadmill', meta: 'Shorter runs for exam weeks, any three runs when away', onclick: () => { s.close(); weekModesSheet(); } }) : null,
-      P.custom ? row({ left: tile('import', 'teal'), title: 'Load an updated plan', meta: 'Runs since it starts are ticked off again.', onclick: () => { s.close(); loadPlanSheet(); } })
-        : row({ left: tile('sync', 'blue'), title: 'Missed some runs', meta: 'Rebuild from this week. Past weeks stay.', onclick: () => { s.close(); rebuildSheet(); } }),
-      row({ left: tile('today', 'green'), title: 'Move a run this week', meta: 'Open this week and pick a new day', onclick: () => { s.close(); const c = P.weeks.find(w => w.monday <= ymd() && addDays(w.monday, 6) >= ymd()); if (c) weekSheet(c.n); } }))));
+      row({ left: tile('heart', 'red'), title: 'Feeling ill', meta: 'Pause runs for a few days', onclick: () => s.then(() => illSheet()) }),
+      isOn('busy') || isOn('modes') ? row({ left: tile('timer', 'orange'), title: 'Busy, travelling or treadmill', meta: 'Shorter runs for exam weeks, any three runs when away', onclick: () => s.then(() => weekModesSheet()) }) : null,
+      P.custom ? row({ left: tile('import', 'teal'), title: 'Load an updated plan', meta: 'Runs since it starts are ticked off again.', onclick: () => s.then(() => loadPlanSheet()) })
+        : row({ left: tile('sync', 'blue'), title: 'Missed some runs', meta: 'Rebuild from this week. Past weeks stay.', onclick: () => s.then(() => rebuildSheet()) }),
+      row({ left: tile('today', 'green'), title: 'Move a run', meta: 'Pick the run, then its new day', onclick: () => s.then(() => moveSheet()) }))));
 }
 
 function changesSheet(st) {
@@ -270,7 +361,7 @@ export function ttSheet() {
       s.close();
       toast(n ? `${placed} time trial${placed === 1 ? '' : 's'} added on the best days` : 'Only the tests in your plan');
     } }))),
-    tests.length ? section('Coming up', list(...tests.map(t => row({ title: fmtDate(t.date, { day: true }), meta: easedText(t) || 'Tap to move it later', onclick: () => { s.close(); testSheet(t.id); } })))) : null,
+    tests.length ? section('Coming up', list(...tests.map(t => row({ title: fmtDate(t.date, { day: true }), meta: easedText(t) || 'Tap to move it later', onclick: () => s.then(() => testSheet(t.id)) })))) : null,
     h('p', { class: 'small muted' }, 'Each one goes in a normal week, never a recovery week, the taper or the two weeks before a race. It takes the place of that week\u2019s hard session, or an easy run after a rest day. Tests you already have count.')));
 }
 
@@ -280,18 +371,18 @@ function optionsSheet(st) {
   sheet('Plan', s => h('div', {},
     P.custom ? h('p', { class: 'small muted' }, `${P.custom.name}: your own plan, loaded ${fmtDate(P.custom.loadedAt, { day: true })}. The app follows it as written.`) : null,
     section('See', list(
-      row({ left: tile('progress', 'blue'), title: 'Weekly running time', meta: 'Planned and done, every week', onclick: () => { s.close(); weeklyChart(st); } }),
+      row({ left: tile('progress', 'blue'), title: 'Weekly running time', meta: 'Planned and done, every week', onclick: () => s.then(() => weeklyChart(st)) }),
       P.build ? row({ left: tile('book', 'indigo'), title: 'How your plan builds', meta: 'The long run, easy runs and the rules behind them', onclick: () => { s.close(); sheet('How your plan builds', () => buildCard(P), { tall: true }); } }) : null,
-      isOn('calc') ? row({ left: tile('timer', 'blue'), title: 'Pace calculator', meta: 'Time ↔ pace, even splits, your race times now', onclick: () => { s.close(); paceSheet(); } }) : null,
-      isOn('changelog') ? row({ left: tile('log', 'indigo'), title: 'What changed and why', meta: 'Every change to the plan, newest first', onclick: () => { s.close(); changesSheet(st); } }) : null,
-      row({ left: tile('copy', 'gray'), title: 'Print or save as PDF', meta: 'Your running history, then every week', onclick: () => { s.close(); printPlan(st); } }))),
+      isOn('calc') ? row({ left: tile('timer', 'blue'), title: 'Pace calculator', meta: 'Time ↔ pace, even splits, your race times now', onclick: () => s.then(() => paceSheet()) }) : null,
+      isOn('changelog') ? row({ left: tile('log', 'indigo'), title: 'What changed and why', meta: 'Every change to the plan, newest first', onclick: () => s.then(() => changesSheet(st)) }) : null,
+      row({ left: tile('copy', 'gray'), title: 'Print or save as PDF', meta: 'Your running history, then every week', onclick: () => s.then(() => printPlan(st)) }))),
     section('Change', list(
-      isOn('race') && GOALS[st.goal?.type]?.race ? row({ left: tile('trophy', 'red'), title: 'Race pack', meta: 'Taper, checklist, pacing card, family card, debrief', onclick: () => { s.close(); racePackSheet(); } }) : null,
-      isOn('loop') ? row({ left: tile('star', 'blue'), title: 'Week review', meta: 'Last week\u2019s goal, how it felt, this week\u2019s goal and changes', onclick: () => { s.close(); reviewSheet(); } }) : null,
-      row({ left: tile('trophy', 'orange'), title: 'Time trials', meta: ttMeta(st), onclick: () => { s.close(); ttSheet(); } }),
-      isOn('tuneup') && tuneUpRow(st) ? row({ left: tile('trophy', 'red'), title: 'Tune-up races', meta: 'Weeks with room for a 5K, 10K or 10-mile race', onclick: () => { s.close(); tuneUpSheet(); } }) : null,
+      isOn('race') && GOALS[st.goal?.type]?.race ? row({ left: tile('trophy', 'red'), title: 'Race pack', meta: 'Taper, checklist, pacing card, family card, debrief', onclick: () => s.then(() => racePackSheet()) }) : null,
+      isOn('loop') ? row({ left: tile('star', 'blue'), title: 'Week review', meta: 'Last week\u2019s goal, how it felt, this week\u2019s goal and changes', onclick: () => s.then(() => reviewSheet()) }) : null,
+      row({ left: tile('trophy', 'orange'), title: 'Time trials', meta: ttMeta(st), onclick: () => s.then(() => ttSheet()) }),
+      isOn('tuneup') && tuneUpRow(st) ? row({ left: tile('trophy', 'red'), title: 'Tune-up races', meta: 'Weeks with room for a 5K, 10K or 10-mile race', onclick: () => s.then(() => tuneUpSheet()) }) : null,
       row({ left: tile('plus', 'green'), title: 'Make a new plan', meta: 'New goal, race or days. Your runs stay.', onclick: () => { s.close(); confirmSheet('Make a new plan?', 'The current plan and its ticks are replaced. Your logged runs stay.', 'Continue', () => startOnboarding({ planOnly: true })); } }),
-      P.custom ? null : row({ left: tile('import', 'teal'), title: 'Load my own plan', meta: 'A plan file you already follow.', onclick: () => { s.close(); loadPlanSheet(); } })))));
+      P.custom ? null : row({ left: tile('import', 'teal'), title: 'Load my own plan', meta: 'A plan file you already follow.', onclick: () => s.then(() => loadPlanSheet()) })))));
 }
 
 function weeklyChart(st) {

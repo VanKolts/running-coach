@@ -96,6 +96,33 @@ final class HealthSync {
         return d
     }
 
+    // MARK: Heart-rate zones
+
+    /// Apple's own zones, as Fitness shows them: the limits set for you now, and for each run
+    /// the time Apple counted in each zone. iOS 27 and later; empty before that.
+    func zones(since: Date?) async -> [String: Any] {
+        guard #available(iOS 27.0, *) else { return [:] }
+        let hr = HKQuantityType(.heartRate), bpm = HKUnit.count().unitDivided(by: .minute())
+        // Where zones 2, 3, 4 and 5 start.
+        func starts(_ c: HKWorkoutZoneConfiguration) -> [Double] {
+            c.zones.sorted { $0.index < $1.index }.dropFirst().compactMap { $0.minimum?.doubleValue(for: bpm) }
+        }
+        var out: [String: Any] = [:]
+        if let c = try? await store.preferredWorkoutZoneConfiguration(for: hr) { out["at"] = starts(c) }
+        var preds = [HKQuery.predicateForWorkouts(with: .running)]
+        if let since { preds.append(HKQuery.predicateForSamples(withStart: since, end: nil, options: .strictStartDate)) }
+        let all = (try? await HKSampleQueryDescriptor(predicates: [.workout(NSCompoundPredicate(andPredicateWithSubpredicates: preds))],
+                                                      sortDescriptors: [SortDescriptor(\.startDate, order: .forward)], limit: nil).result(for: store)) ?? []
+        out["runs"] = all.compactMap { w -> [String: Any]? in
+            guard let g = w.zoneGroup(for: hr) else { return nil }
+            var secs: [Int: Double] = [:]
+            for z in g.zoneDurations { secs[z.zone.index, default: 0] += z.duration }
+            let idx = g.configuration.zones.map(\.index).sorted()
+            return ["uuid": w.uuid.uuidString, "at": starts(g.configuration), "sec": idx.map { secs[$0] ?? 0 }]
+        }
+        return out
+    }
+
     private func average(_ id: HKQuantityTypeIdentifier, _ pred: NSPredicate, _ unit: HKUnit) async -> Double? {
         let q = HKStatisticsQueryDescriptor(predicate: .quantitySample(type: HKQuantityType(id), predicate: pred), options: .discreteAverage)
         return try? await q.result(for: store)?.averageQuantity()?.doubleValue(for: unit)

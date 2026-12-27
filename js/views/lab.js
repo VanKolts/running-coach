@@ -6,7 +6,7 @@ import { get, update } from '../store.js';
 import { h, row, list, section, sheet, toast, tile, seg, chips, icon } from '../ui.js';
 import { isOn } from '../features.js';
 import { estimateRpe, runEffort } from '../effort.js';
-import { efficiencyFactor, hrZones, zoneSeconds } from '../science.js';
+import { efficiencyFactor, hrZones, runZones } from '../science.js';
 import { allSessions, HARD_TYPES } from '../plan.js';
 import { weekStreak } from '../analysis.js';
 import { bestEffort } from '../insights.js';
@@ -77,7 +77,7 @@ export function postcard(st, mon) {
     if (!runs.length && !str) inner += `<circle cx="${cx}" cy="80" r="2.5" fill="var(--sep)"/>`;
     runs.forEach((r, k) => {
       const rr = 6 + Math.min(18, r.duration / 360);
-      const zs = z ? zoneSeconds(r.samples, z) : null, tot = zs ? zs.reduce((a, b) => a + b, 0) || 1 : 1;
+      const zs = z ? runZones(r, z) : null, tot = zs ? zs.reduce((a, b) => a + b, 0) || 1 : 1;
       const hard = zs ? (zs[3] + zs[4]) / tot : 0;
       const col = hard > 0.3 ? 'var(--accent)' : hard > 0.1 ? 'var(--z4)' : 'var(--z2)';
       const y = 78 + k * 30;

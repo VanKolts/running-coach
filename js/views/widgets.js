@@ -204,7 +204,8 @@ export function consistencyMap(runs, { weeks = 52, today = ymd(), cell } = {}) {
     }
   }
   const inner = h('div', { class: 'cmap-inner' }, months, grid);
-  const wrap = h('div', { class: 'cmap-scroll', tabindex: '0', 'aria-label': 'consistency map, scroll for earlier weeks', style: cell ? { '--cell': cell + 'px' } : null }, inner);
+  const wrap = h('div', { class: 'cmap-scroll', tabindex: '0', 'aria-label': 'consistency map, scroll for earlier weeks' }, inner);
+  if (cell) wrap.style.setProperty('--cell', cell + 'px');
   const days = h('div', { class: 'cmap-days', 'aria-hidden': 'true', style: cell ? { gridTemplateRows: `15px repeat(7, ${cell}px)` } : null }, h('span'), ...['M', '', 'W', '', 'F', '', 'S'].map(d => h('span', { style: cell ? { lineHeight: cell + 'px' } : null }, d)));
   requestAnimationFrame(() => { wrap.scrollLeft = wrap.scrollWidth; });
   const host = h('div', { class: 'cmap-row' }, days, wrap);

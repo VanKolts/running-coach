@@ -1151,6 +1151,51 @@ test('routes: a run logged by hand can name its route', async () => {
   eq(RT.matchRoute({ routeId: 'a' }, [rt])?.name, 'Canal');
   eq(RT.runsOn({ runs: [{ id: 'm', date: '2026-12-01', routeId: 'a' }, { id: 'n', date: '2026-12-02' }] }, rt).map(r => r.id), ['m']);
 });
+test('fixes: rest for an injury is not a missed run, and pauses the streak', async () => {
+  const A = await import('../js/analysis.js');
+  const ses = (date, o = {}) => ({ id: date, date, type: 'easy', mins: 30, parts: [], ...o });
+  const wk = (n, monday, sessions) => ({ n, monday, mins: 90, sessions });
+  assert(!P.counts(ses('2026-12-08', { skipped: 'injured' })) && !P.counts(ses('2026-12-08', { skipped: 'ill' })), 'injured and ill rest is not owed');
+  assert(P.counts(ses('2026-12-08')) && P.counts(ses('2026-12-08', { skipped: 'busy' })), 'other runs are');
+  assert(P.counts(ses('2026-12-08', { skipped: 'injured', done: true })), 'a run done always counts');
+  const st = { niggles: [], runs: ['2026-12-01', '2026-12-03', '2026-12-08'].map(date => ({ date, duration: 1800 })), plan: { start: '2026-11-30', weeks: [
+    wk(1, '2026-11-30', [ses('2026-12-01', { done: true }), ses('2026-12-03', { done: true })]),
+    wk(2, '2026-12-07', [ses('2026-12-08', { done: true }), ses('2026-12-10', { skipped: 'injured' }), ses('2026-12-12', { skipped: 'injured' })])] } };
+  eq(A.weekStreak(st, '2026-12-16').weeks, 1, 'the injured week pauses it');
+  st.plan.weeks[1].sessions.forEach(s => { if (s.skipped) s.skipped = 'busy'; });
+  eq(A.weekStreak(st, '2026-12-16').weeks, 0, 'two missed runs still break it');
+});
+test('fixes: zones and time in zone read from Apple Health', () => {
+  const x = { profile: { maxHR: 200, restHR: 55 }, sync: {}, runs: [{ hkId: 'A', samples: [] }, { hkId: 'B', zoneSec: [1, 2, 3, 4, 5] }] };
+  assert(I.applyAppleZones(x, { at: [137, 151, 166, 180], runs: [{ uuid: 'A', at: [137, 151, 166, 180], sec: [200, 1000, 118, 0, 0] }] }), 'switches to Apple zones the first time');
+  eq(x.profile.zonesMode, 'apple');
+  const z = S.hrZones(x.profile);
+  eq(z.map(q => q.lo), [0, 137, 151, 166, 180]);
+  eq(S.runZones(x.runs[0], z)[2], 118, 'zone 3 is Apple\'s own time');
+  eq(S.runZones(x.runs[1], z), [1, 2, 3, 4, 5], 'a run Apple has no times for keeps ours');
+  x.profile.zonesMode = 'hrr';
+  assert(!I.applyAppleZones(x, { at: [137, 151, 166, 180], runs: [] }) && x.profile.zonesMode === 'hrr', 'your own choice is kept after that');
+  const y = { profile: { maxHR: 200, restHR: 55 }, runs: [] };
+  I.applyAppleZones(y, { at: [0, 0, 0, 0], runs: [] });
+  assert(!y.profile.appleZones && !y.profile.zonesMode, 'nonsense limits are ignored');
+});
+test('fixes: strength leaves out what loads a sore spot, but keeps the rehab', async () => {
+  const D = await import('../js/ideas.js');
+  const n = { id: 'n', date: '2026-12-27', spot: 'achilles', pain: 4, kinds: ['tight'], whens: ['morning'], signs: [], log: [{ date: '2026-12-27', pain: 4 }] };
+  const s = D.soreFor({ niggles: [n] }, '2026-12-28')[0];
+  assert(s && !s.out.includes('Calf raise') && s.keep.includes('Calf raise'), 'calf raises stay');
+  assert(s.out.length > 0, 'something is left out');
+  eq(D.soreFor({ niggles: [{ ...n, resolved: '2026-12-28' }] }, '2026-12-28').length, 0, 'healed');
+  eq(D.soreFor({ niggles: [n] }, '2027-01-20').length, 0, 'not heard of for weeks');
+});
+test('fixes: the check-up belongs to the 1st of the month', async () => {
+  const R = await import('../js/guards.js');
+  const st = { plan: { start: '2026-12-01', weeks: [] }, prefs: {} };
+  const r = R.checkupReminder(st, new Date(2026, 11, 27, 9, 0));
+  eq(r[0].id, 'checkup-2027-01'); eq(new Date(r[0].at).getDate(), 1);
+  eq(R.checkupReminder(st, new Date(2026, 11, 5, 9, 0)).length, 0, 'not weeks ahead');
+  eq(R.checkupReminder({ ...st, prefs: { off: { energy: true } } }, new Date(2026, 11, 27)).length, 0, 'switched off');
+});
 test('importers: splits carry their climb when the GPS has elevation', () => {
   const pts = [];
   for (let i = 0; i <= 25; i++) pts.push({ lat: 51.5 + i * 0.0008, lon: -0.03, ele: i <= 12 ? i * 2 : 24 - (i - 12) * 2, time: Date.UTC(2026, 11, 1, 8) + i * 25000 });

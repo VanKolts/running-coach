@@ -29,6 +29,8 @@
       { date: new Date(now).toISOString().slice(0, 10), kind: 'sleep', value: 5.6 },
       { date: new Date(now - 2 * day).toISOString().slice(0, 10), kind: 'weight', value: 68.4 }] }),
     'health.profile': () => ({ birthDate: '2008-03-01', sex: 'male', heightCm: 178 }),
+    'health.zones': () => ({ at: [137, 151, 166, 180], runs: fake.map(w => ({ uuid: w.uuid, at: [137, 151, 166, 180], sec: [300, w.duration - 600, 200, 80, 20] })) }),
+    'notify.runs': () => true,
     'watch.schedule': d => ({ scheduled: d.workouts.length }),
     'watch.clear': () => true,
     'state.save': d => { window.__saved = d; return true; },

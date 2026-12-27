@@ -24,6 +24,7 @@ import { runEffort, plannedEffort, effortVerdict } from './effort.js';
 import { paces, vdotFromRace, predictTime, hrZones, zoneOf } from './science.js';
 import { HARD_TYPES } from './plan.js';
 import { comeback } from './comeback.js';
+import { painAdvice } from './pain.js';
 import { ymd, addDays, daysBetween, mondayOf, median, fmtTime, fmtPace, fmtDate, DAY_NAMES, parseYmd } from './util.js';
 
 const R = 6371000, rad = Math.PI / 180;
@@ -263,6 +264,21 @@ export const PROTECTS = {
   ham: ['Hamstring strains on faster running', ['ham', 'bknee']],
   foot: ['Feet and shins: stiffer, springier lower legs', ['foot', 'shin']],
 };
+
+// Which muscles an exercise works that a sore spot also has to put up with.
+const LOADED_BY = { knee: ['quad'], bknee: ['ham', 'calf'], itb: ['hip', 'quad'], groin: ['hip', 'quad'], shin: ['calf', 'foot'], ankle: ['calf', 'foot'], heel: ['calf', 'achilles', 'foot'], foot: ['calf', 'foot'], side: ['core'] };
+/** Open injuries that still say "rest it": each with the exercises it takes out. Mild, tight
+ *  spots (green) keep everything; so does anything not logged for 10 days. */
+export function soreFor(st, date) {
+  return (st.niggles || []).filter(n => !n.resolved && n.spot && painAdvice(n).level !== 'green'
+    && daysBetween((n.log?.length ? n.log[n.log.length - 1].date : n.date), date) <= 10)
+    .map(n => {
+      const load = new Set([n.spot, ...(LOADED_BY[n.spot] || [])]);
+      // Plain calf raises on flat ground are the usual rehab for these, so they stay unless it says stop.
+      const rehab = painAdvice(n).level === 'amber' && ['achilles', 'calf', 'heel'].includes(n.spot) ? ['Calf raise'] : [];
+      return { niggle: n, keep: rehab, out: Object.keys(WORKS).filter(e => !rehab.includes(e) && WORKS[e].some(sp => load.has(sp))) };
+    });
+}
 
 /** Sets per spot for a list of exercises ({ name, sets }), e.g. "2 × 10" → 2. */
 export function setsPerSpot(exercises) {

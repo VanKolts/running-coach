@@ -1,7 +1,7 @@
 import { scheduleTimeTrials, TT_CHOICES } from '../timetrials.js';
 import { get, update } from '../store.js';
 import { h, icon, row, section, list, sheet, toast, tile } from '../ui.js';
-import { sessionsOn, weekOf, allSessions, GOALS, SESSION_INFO, rebuildFrom, phaseName } from '../plan.js';
+import { sessionsOn, weekOf, allSessions, GOALS, SESSION_INFO, rebuildFrom, phaseName, counts, plannedMins } from '../plan.js';
 import { readiness, hrZones, paces } from '../science.js';
 import { zoneCheck, easyTooHard, runCountAdvice, weekStreak, highlights } from '../analysis.js';
 import { weeklyEffort } from '../effort.js';
@@ -9,18 +9,17 @@ import { strengthDone, illSheet, openSession, openRun, partText, logRunSheet, ch
 import { native, call, haptic } from '../native.js';
 import { startOnboarding } from './onboarding.js';
 import { weekSheet } from './plan.js';
-import { nowQuestions, askCoach } from './coach.js';
 import { kindOf, stageBar } from './widgets.js';
 import { rateRow, rateSheet, unrated } from './effort.js';
 import { startWorkout } from './workout.js';
 import { warmupSheet } from './warmup.js';
 import { forecast, runWindow, advice, sunTimes, airQuality, aqiWord } from '../weather.js';
-import { heatAdjust } from '../guards.js';
+import { heatAdjust, checkupDue } from '../guards.js';
 import { ymd, fmtDate, addDays, daysBetween, DAY_NAMES, fmtTime, parseYmd, mondayOf, MONTHS, fmtPace } from '../util.js';
 import { recapSheet } from './progress.js';
 import { reminderSheet } from './reminders.js';
 import { remindPrefs, reminderTime } from '../reminders.js';
-import { safetyCards, splitLine, calm, wordsOnly } from './safety.js';
+import { safetyCards, splitLine, calm, wordsOnly, energySheet } from './safety.js';
 import { isOn } from '../features.js';
 import { reviewSheet, backupRow, crossSheet, feedbackLine, skipSheet } from './review.js';
 import { cueFor } from './runextras.js';
@@ -31,6 +30,8 @@ import { routeForSheet, safeHomeSheet, safeHomeCard, promiseCard } from './ideas
 import { lighterSheet, lightWord } from './lighter.js';
 import { readinessSplit } from '../guards.js';
 import { runChoices, easedText } from './comeback.js';
+import { painSheet, nigglePage } from './pain.js';
+import { likelyInjuries, painAdvice } from '../pain.js';
 import { roll, fold, flipNumber } from '../motion.js';
 import { reviewCard, toReview } from './postrun.js';
 // Each run's numbers roll in once, the first time they show, not on every redraw.
@@ -121,14 +122,11 @@ export function render(root) {
   const need = needsYou(st, today);
   if (need) root.append(section('', need.classList.contains('ask-card') ? need : list(need)));
 
-  // 5. Two questions worth asking the coach today.
-  const asks = st.plan ? nowQuestions(st, today).slice(0, 2) : [];
-  if (asks.length) root.append(section('Ask the coach', list(...asks.map(q => row({ left: tile(q.icon || 'chat', q.tone || 'blue'), title: q.label, meta: q.why, onclick: () => askCoach(q.text, q.label) })))));
-
-  // 6. Tips, last and small.
+  // 5. Tips, last and small.
   if (tips.length) root.append(goodToKnow(tips));
 
   showNewRun(st);
+  showCheckup(st, today);
   fillWear(root);
 
   // Coming up lives in Plan; adding a run is the + at the top; the Health sync time is in You.
@@ -172,7 +170,46 @@ function readinessSheet(st, rd, today) {
     st.plan ? h('button', { class: 'btn plain block', type: 'button', style: { marginTop: '6px' }, onclick: () => { s.close(); illSheet(); } }, 'Feeling ill? Pause your runs') : null));
 }
 
+// Resting for an injury or an illness, or a run you skipped: no pace, weather or route,
+// because there is nothing to get ready for. What it is, how to get better, a kind word.
+const KIND_REST = [
+  'Rest now is what gets you back sooner. This will pay off later.',
+  'You\u2019re not losing your fitness in a few days. You\u2019re protecting the months ahead.',
+  'Stopping when something hurts is the hard, clever choice. Well done.',
+  'Healing is training too: this is today\u2019s session, and you\u2019re doing it.',
+  'The runners who last are the ones who rest when they need to.',
+];
+const KIND_SKIP = {
+  busy: 'Life comes first sometimes. One run changes nothing about your fitness.',
+  tired: 'Listening to tired legs is part of training. Sleep well tonight.',
+  meh: 'That\u2019s allowed. The next one is a fresh start.',
+};
+function restingHero(st, s, today) {
+  const hurt = s.skipped === 'injured', ill = s.skipped === 'ill';
+  const kind = (hurt || ill) ? KIND_REST[Math.abs(daysBetween('2026-01-01', today)) % KIND_REST.length] : KIND_SKIP[s.skipReason] || KIND_SKIP.meh;
+  const n = hurt ? st.niggles.find(q => q.id === s.niggleId) || st.niggles.find(q => !q.resolved) : null;
+  const inj = n?.spot ? likelyInjuries(n, 1, { strict: true })[0] : null;
+  const adv = n ? painAdvice(n) : null;
+  const help = hurt ? inj?.help || adv?.why?.[0] || 'Rest it until walking is comfortable, then start back with easy running.'
+    : ill ? (st.illness?.level === 'rest' ? 'Sleep, drink plenty and don\u2019t run until a day after any fever has gone.' : 'Sleep, drink plenty and eat normally. Start back with an easy run when you feel well.') : null;
+  const where = n?.where && n.where !== 'somewhere' ? n.where[0].toUpperCase() + n.where.slice(1) : null;
+  const btn = (label, ic, fn, cls = '') => h('button', { class: 'btn' + cls, type: 'button', onclick: fn }, icon(ic), label);
+  return h('div', { class: 'hero resting', style: { marginBottom: '10px' } },
+    h('div', { class: 'kicker' }, hurt ? 'Resting: injured' : ill ? 'Resting: ill' : 'Skipped'),
+    h('h3', {}, hurt ? where || 'Resting your injury' : ill ? 'Get well first' : s.title),
+    hurt || ill ? h('div', { class: 'purpose' }, `${s.title} is off today, and it doesn\u2019t count as missed.`) : null,
+    help ? h('div', { class: 'rest-help' }, h('b', {}, 'How to get better'), h('p', {}, help)) : null,
+    h('div', { class: 'rest-kind' }, kind),
+    h('div', { class: 'actions hero-actions' },
+      hurt && n && !n.resolved ? btn('How is it today?', 'heart', () => painSheet({ niggleId: n.id, source: 'today' })) : null,
+      btn(ill ? 'I\u2019m better' : 'Put it back', 'sync', () => markSession(s.id, { skipped: false }), hurt && n && !n.resolved ? ' secondary' : ''),
+      h('button', { class: 'btn secondary icon-only', type: 'button', 'aria-label': 'More for this session', onclick: () => sheet(s.title, sh => list(
+        n ? row({ left: tile('heart', 'red'), title: 'About this injury', onclick: () => sh.then(() => nigglePage(n.id)) }) : null,
+        row({ left: tile('info', 'gray'), title: 'Details', onclick: () => sh.then(() => openSession(s.id)) }))) }, icon('more'))));
+}
+
 function sessionHero(st, s, today, rd) {
+  if (s.skipped && !s.done && !s.noRun) return restingHero(st, s, today);
   const info = SESSION_INFO[s.type] || {};
   const run = s.runId && st.runs.find(r => r.id === s.runId);
   const auto = watchTicks(st);
@@ -230,7 +267,7 @@ function heroActions(st, s, run, auto, today) {
     skip,
     bellT !== undefined ? h('button', { class: 'btn secondary' + (bellT ? '' : ' icon-only'), type: 'button', 'aria-label': bellT ? `Reminder at ${bellT}. Change it.` : 'Remind me to run', onclick: () => reminderSheet(s.date, s.title) }, icon('bell'), bellT || null) : null,
     rest.length ? h('button', { class: 'btn secondary icon-only', type: 'button', 'aria-label': 'More for this session', onclick: () => sheet(s.title, sh => h('div', {},
-      list(...rest.map(([label, ic, fn]) => row({ left: tile(ic, 'gray'), title: label, onclick: () => { sh.close(); fn(); } }))),
+      list(...rest.map(([label, ic, fn]) => row({ left: tile(ic, 'gray'), title: label, onclick: () => sh.then(fn) }))),
       auto && !s.done && !s.noRun ? h('p', { class: 'small muted', style: { margin: '12px 4px 0' } }, 'On your Watch: Workout app → this session. It ticks off by itself when you finish.') : null)) }, icon('more')) : null);
 }
 
@@ -240,7 +277,7 @@ export function weekReview(st, today, { always = false } = {}) {
   if (!always && (daysBetween(mon, today) > 2 || st.ui?.reviewDone === mon)) return null;
   const lastMon = addDays(mon, -7), sun = addDays(mon, -1);
   const runs = st.runs.filter(r => r.date >= lastMon && r.date <= sun);
-  const planned = allSessions(st.plan).filter(s => s.date >= lastMon && s.date <= sun && !s.noRun);
+  const planned = allSessions(st.plan).filter(s => s.date >= lastMon && s.date <= sun && counts(s));
   if (!runs.length && !planned.length) return null;
   const done = planned.filter(s => s.done).length;
   const km = runs.reduce((a, r) => a + (r.distance || 0), 0) / 1000;
@@ -265,8 +302,8 @@ export function weekReview(st, today, { always = false } = {}) {
 // What to wear: filled in once the forecast arrives (cached for an hour). Quietly
 // absent offline or if the forecast can't be read.
 function fillWear(root) {
-  const slots = [...root.querySelectorAll('.wear[data-date]')];
-  if (!slots.length || get().prefs?.weather === false) return;
+  const slots = [...root.querySelectorAll('.wear[data-date]')], st = get();
+  if (!slots.length || st.prefs?.weather === false) return;
   forecast().then(data => {
     for (const el of slots) {
       const w = runWindow(data, el.dataset.date);
@@ -276,15 +313,17 @@ function fillWear(root) {
       const sun = isOn('air') ? sunTimes(el.dataset.date) : null;
       const endH = w.from + 1.5, setH = sun ? +sun.set.slice(0, 2) + +sun.set.slice(3) / 60 : null;
       const dark = sun && (endH > setH || w.from < +sun.rise.slice(0, 2));
-      // One line: temperature and what to wear (plus "lights" after dark). Tap for the rest.
+      // One line: temperature and what to wear. Tap for all of it.
       const more = h('div', { class: 'wear-more', hidden: true },
+        h('div', { class: 'wear-kit' }, ...a.wear.replace(/[.\s]+$/, '').split(', ').map(x => h('span', {}, x[0].toUpperCase() + x.slice(1)))),
         h('div', { class: 'wear-note' }, `Feels ${a.feels}° · ${a.rain}% rain · wind ${a.wind} km/h`),
         ...(a.note ? [h('div', { class: 'wear-note' }, a.note)] : []),
         ...(ha ? [h('div', { class: 'wear-note' }, `Run by effort today: ${ha.lo}–${ha.hi} s/km slower than usual is the same work (${ha.why}).`)] : []),
-        ...(sun ? [h('div', { class: 'wear-note' }, dark ? `Sunset ${sun.set}: wear lights or something bright, and stick to lit paths.` : `Light until ${sun.set}.`)] : []),
+        ...(sun ? [h('div', { class: 'wear-note' }, dark && st.prefs?.darkTips !== false ? `Sunset ${sun.set}. Careful when running in the dark, and take your phone.` : dark ? `Sunset ${sun.set}.` : `Light until ${sun.set}.`)] : []),
         h('div', { class: 'wear-note aq' }));
-      const line = h('button', { class: 'wear-top', type: 'button', 'aria-expanded': 'false', onclick: () => { const on = line.getAttribute('aria-expanded') !== 'true'; line.setAttribute('aria-expanded', String(on)); fold(more, on); } },
-        icon(a.icon), h('b', {}, `${a.temp}°`), h('span', { class: 'wear-what' }, a.wear.replace(/[.\s]+$/, '') + (dark ? ' · lights' : '') + (ha ? ' · hot: by effort' : '')), icon('chev', 'chev'));
+      const short = a.wear.replace(/[.\s]+$/, '') + (ha ? ' · hot: by effort' : '');
+      const line = h('button', { class: 'wear-top', type: 'button', 'aria-expanded': 'false', onclick: () => { const on = line.getAttribute('aria-expanded') !== 'true'; line.setAttribute('aria-expanded', String(on)); line.querySelector('.wear-what').textContent = on ? 'What to wear' : short; fold(more, on); } },
+        icon(a.icon), h('b', {}, `${a.temp}°`), h('span', { class: 'wear-what' }, short), icon('chev', 'chev'));
       el.replaceChildren(line, more);
       el.classList.add('on');
       if (isOn('air')) airQuality().then(aq => {
@@ -295,6 +334,12 @@ function fillWear(root) {
       }, () => {});
     }
   }, () => {});
+}
+
+// The monthly check-up opens by itself once, the first time Today shows in a new month.
+function showCheckup(st, today) {
+  if (!isOn('energy') || !checkupDue(st, today) || st.ui?.checkupShown === today.slice(0, 7)) return;
+  setTimeout(() => { if (document.querySelector('.overlay') || get().ui?.checkupShown === today.slice(0, 7) || (location.hash || '#today') !== '#today') return; energySheet(); }, 1400);
 }
 
 // A run the app hasn't shown yet opens its summary once, the first time the app opens after it.
@@ -322,7 +367,9 @@ function restHero(st, today, rd) {
 }
 
 function weekCard(st, wk, today) {
-  const runs = wk.sessions.filter(s => !s.noRun).sort((a, b) => a.date.localeCompare(b.date));
+  // Rest for an injury or illness comes off the total, so it never looks like a missed run.
+  const runs = wk.sessions.filter(counts).sort((a, b) => a.date.localeCompare(b.date));
+  const resting = wk.sessions.filter(s => !s.noRun && !counts(s)), total = Math.round(plannedMins(wk));
   const done = runs.filter(s => s.done).length;
   // Minutes done: the logged run's time where there is one, else the planned time.
   const doneMins = Math.round(runs.filter(s => s.done).reduce((a, s) => { const r = s.runId && st.runs.find(x => x.id === s.runId); return a + (r ? r.duration / 60 : s.mins); }, 0));
@@ -338,11 +385,11 @@ function weekCard(st, wk, today) {
   }
   const kinds = [...new Set(runs.map(kindOf))];
   const KIND = { easy: 'Easy', long: 'Long', quality: 'Hard', test: 'Test' };
-  return h('button', { class: 'week-card wk2', type: 'button', 'aria-label': `Week ${wk.n}: ${done} of ${runs.length} runs done, ${doneMins} of ${wk.mins} minutes. Open the week.`, onclick: () => weekSheet(wk.n) },
-    h('div', { class: 'wk2-top' }, h('b', {}, doneMins), h('span', {}, `of ${wk.mins} min · ${done} of ${runs.length} runs`), icon('chev', 'chev')),
+  return h('button', { class: 'week-card wk2', type: 'button', 'aria-label': `Week ${wk.n}: ${done} of ${runs.length} runs done, ${doneMins} of ${total} minutes${resting.length ? `, ${resting.length} resting` : ''}. Open the week.`, onclick: () => weekSheet(wk.n) },
+    h('div', { class: 'wk2-top' }, h('b', {}, doneMins), h('span', {}, runs.length ? `of ${total} min · ${done} of ${runs.length} runs` : 'min · a week to rest')),
     runs.length ? bar : null,
     days,
-    h('div', { class: 'wk2-legend', 'aria-hidden': 'true' }, ...kinds.map(k => h('span', {}, h('i', { class: 'm-plan k-' + k }), KIND[k] || k)), h('span', {}, icon('check'), 'Done')));
+    h('div', { class: 'wk2-legend', 'aria-hidden': 'true' }, ...kinds.map(k => h('span', {}, h('i', { class: 'm-plan k-' + k }), KIND[k] || k)), h('span', {}, icon('check'), 'Done'), resting.length ? h('span', {}, icon('minus'), `${resting.length} resting`) : null, icon('chev', 'chev')));
 }
 
 // What the session is for, in one line. After it: how the week stands.
@@ -359,7 +406,7 @@ const PURPOSE = {
 function purposeLine(st, s, today) {
   if (s.done) {
     const wk = weekOf(st.plan, today); if (!wk) return null;
-    const runs = wk.sessions.filter(x => !x.noRun);
+    const runs = wk.sessions.filter(counts);
     return runs.length ? h('div', { class: 'purpose' }, `Week ${wk.n}: ${runs.filter(x => x.done).length} of ${runs.length} runs done.`) : null;
   }
   return PURPOSE[s.type] && !s.skipped ? h('div', { class: 'purpose' }, PURPOSE[s.type]) : null;
@@ -425,7 +472,7 @@ function comingUp(st, today) {
   }
   if (!cells.length) return null;
   return h('div', { class: 'section' },
-    h('div', { class: 'sec-head' }, h('h2', {}, 'Coming up'), h('a', { class: 'sec-link', href: '#plan' }, 'Plan')),
+    h('div', { class: 'sec-head' }, h('h2', {}, 'Coming up'), h('a', { class: 'sec-link', href: '#plan/weeks' }, 'Plan')),
     h('div', { class: 'cu-row' }, ...cells));
 }
 

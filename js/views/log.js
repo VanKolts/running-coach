@@ -30,7 +30,7 @@ export function render(root, params = [], { compact = 6, aside = null } = {}) {
   const isRace = r => r.kind === 'race' || r.kind === 'time trial';
   const KEEP = {
     all: () => true,
-    long: r => ['long', 'long_rp'].includes(kindOfRun(r)) || r.duration >= 70 * 60 || (r.distance || 0) >= 12000,
+    long: r => ['long', 'long_rp'].includes(kindOfRun(r)),
     hard: r => isRace(r) || (r.rpe || 0) >= 8 || HARD_TYPES.has(kindOfRun(r)),
     races: isRace,
   };
@@ -64,7 +64,7 @@ export function render(root, params = [], { compact = 6, aside = null } = {}) {
       ls.append(row({ title: r.distance ? fmtKm(r.distance, 2) : fmtTime(r.duration), meta, left, right: zn ? h('span', { class: `zpill z${zn}`, title: `average heart rate in zone ${zn}` }, `Z${zn}`) : null, onclick: () => openRun(r.id) }));
     }
     if (runs.length > shown) holder.append(h('div', { class: 'btn-row', style: { justifyContent: 'center' } }, h('button', { class: 'btn secondary', type: 'button', onclick: () => { shown = shown < 60 ? 60 : shown + 100; redraw(); } }, shown < 60 ? `See all ${runs.length} runs` : `Show more (${runs.length - shown})`)));
-    if (!runs.length) holder.append(h('div', { class: 'empty' }, h('p', {}, { long: 'No long runs yet: over 70 minutes, 12 km or a planned long run.', hard: 'No races, time trials, hard sessions or runs rated 8+/10 yet.', races: 'No races or time trials yet.' }[filter] || 'No runs.'),
+    if (!runs.length) holder.append(h('div', { class: 'empty' }, h('p', {}, { long: 'No long runs yet: a run counts as long when it was the long run in your plan.', hard: 'No races, time trials, hard sessions or runs rated 8+/10 yet.', races: 'No races or time trials yet.' }[filter] || 'No runs.'),
       h('button', { class: 'btn secondary', type: 'button', onclick: () => chips.querySelector('[data-v="all"]').click() }, 'Show all runs')));
   }
   redraw();

@@ -2,7 +2,7 @@
 // heart rate, long-run drift, what predicts a good run, sleep links, ghosts on a route,
 // and a personal race model. Pure functions, tested in scripts/test.mjs.
 
-import { hrZones, zoneSeconds, decoupling, efficiencyFactor, riegel } from './science.js';
+import { hrZones, runZones, decoupling, efficiencyFactor, riegel } from './science.js';
 import { runEffort, estimateRpe } from './effort.js';
 import { daysBetween, dayNum, mean, median, ymd, addDays, mondayOf } from './util.js';
 
@@ -185,7 +185,7 @@ export function riverWeeks(st, n = 12, today = ymd()) {
     const mon = addDays(thisMon, -7 * i), sun = addDays(mon, 6);
     let easy = 0, mod = 0, hard = 0;
     for (const r of st.runs.filter(x => x.date >= mon && x.date <= sun)) {
-      const zs = z ? zoneSeconds(r.samples, z) : null;
+      const zs = z ? runZones(r, z) : null;
       const t = r.duration / 60;
       if (zs) { const tot = zs.reduce((a, b) => a + b, 0) || 1; easy += t * (zs[0] + zs[1]) / tot; mod += t * zs[2] / tot; hard += t * (zs[3] + zs[4]) / tot; }
       else { const ppm = runEffort(r, st.profile).pts / Math.max(1, t); if (ppm < 2) easy += t; else if (ppm < 3.2) mod += t; else hard += t; }

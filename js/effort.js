@@ -14,7 +14,7 @@
 // A week is judged against your last four weeks (the "acute:chronic" idea): under
 // 0.8 is light, 0.8–1.3 is the steady range, over 1.5 is a jump worth easing off.
 
-import { hrZones, zoneSeconds, zoneOf, paces } from './science.js';
+import { hrZones, runZones, zoneOf, paces } from './science.js';
 import { mondayOf, addDays, daysBetween, ymd, mean } from './util.js';
 import { flatPace } from './ideas.js';
 
@@ -24,7 +24,7 @@ export const RPE_WORDS = ['', 'Very easy', 'Easy', 'Comfortable', 'Steady', 'Som
 
 function hrPoints(run, zones) {
   if (!zones) return null;
-  const zs = run.zoneSec || zoneSeconds(run.samples, zones);
+  const zs = runZones(run, zones);
   // Use the samples only if they cover the run sensibly (half to all of it, give or take).
   const cover = zs ? zs.reduce((a, b) => a + b, 0) / run.duration : 0;
   if (zs && cover > 0.5 && cover < 1.25) {

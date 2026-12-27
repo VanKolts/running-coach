@@ -10,6 +10,7 @@ import { h, icon, toast } from '../ui.js';
 import { native, call, haptic } from '../native.js';
 import { STRENGTH } from '../learn.js';
 import { noHops } from '../comeback.js';
+import { soreFor } from '../ideas.js';
 import { ymd } from '../util.js';
 import { EXERCISES } from '../exercises.js';
 
@@ -54,7 +55,10 @@ export function workoutSteps(session, st = get()) {
   const step = p.dumbbellStep || 2;
   const noWeights = p.equipment === 'none';
   const hopsOut = p.softGround === false || noHops(st, session.date || ymd());
+  // Exercises that load a sore spot wait until it settles.
+  const sore = new Set(soreFor(st, session.date || ymd()).flatMap(q => q.out));
   return stage.exercises
+    .filter(e => !sore.has(e.name))
     .filter(e => !hopsOut || !/hop|jump|bound|plyo/i.test(e.name))
     .filter(e => !core || /plank/i.test(e.name))
     .map(e => {

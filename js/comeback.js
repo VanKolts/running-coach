@@ -46,6 +46,7 @@ export function volumeShare(days, week) {
 }
 
 const isStr = d => typeof d === 'string';
+const gapWords = d => (d < 14 ? `${d}-day` : d < 60 ? `${Math.round(d / 7)}-week` : `${Math.round(d / 30.4)}-month`);
 const nLog = n => (n.log?.length ? n.log : [{ date: n.date, pain: n.pain }]);
 
 /** Every stretch of time off that still matters today, each with how long to go easy. */
@@ -95,7 +96,11 @@ export function timeOff(st, today) {
   if (lastRun) gaps.push([lastRun, addDays(today, 1)]);
   for (const [a, b] of gaps) {
     const days = daysBetween(a, b) - 1, end = addDays(b, -1);
-    if (days >= 8 && daysBetween(end, today) <= 35) out.push({ kind: 'away', start: addDays(a, 1), end, days, n: easyDays('away', days), open: b > today, label: `${days} days away` });
+    if (days < 8 || daysBetween(end, today) > 35) continue;
+    // Mostly explained by an injury or an illness: that is the reason, not "away".
+    const start = addDays(a, 1), over = o => Math.max(0, daysBetween(o.start > start ? o.start : start, o.end < end ? o.end : end) + 1);
+    if (out.some(o => o.days && over(o) >= days / 2)) continue;
+    out.push({ kind: 'away', start, end, days, n: easyDays('away', days), open: b > today, label: `a ${gapWords(days)} break from running` });
   }
   for (const o of out) { o.easyUntil = addDays(o.end, o.n); o.testFrom = addDays(o.easyUntil, o.mild ? 5 : TEST_GAP); o.stridesFrom = o.n >= 21 ? addDays(o.easyUntil, -6) : addDays(o.easyUntil, 1); }
   return out.filter(o => o.testFrom > today || volumeShare(o.days, Math.floor((daysBetween(o.end, today) - 1) / 7)) < 1);
@@ -114,7 +119,10 @@ export function comeback(st, today) {
   const rd = st.metrics && st.checkins && st.niggles ? readiness(st, today) : null;
   if (rd?.level === 'red' && !list.some(o => o.kind === 'injured' && o.easyUntil >= today)) list.push({ kind: 'red', start: today, end: today, days: 0, n: 0, easyUntil: today, testFrom: addDays(today, 4), stridesFrom: addDays(today, 1), label: 'your body needing rest today' });
   if (!list.length) return null;
-  const main = [...list].sort((a, b) => b.easyUntil.localeCompare(a.easyUntil) || b.testFrom.localeCompare(a.testFrom))[0];
+  // An injury or illness is the reason you'd give, so it is the one named, even when an
+  // older gap in your running would keep things easy for longer.
+  const live = list.filter(o => o.easyUntil >= today), named = (live.length ? live : list).filter(o => o.kind === 'injured' || o.kind === 'ill');
+  const main = [...(named.length ? named : list)].sort((a, b) => b.easyUntil.localeCompare(a.easyUntil) || b.testFrom.localeCompare(a.testFrom))[0];
   return { ...main, list,
     easyUntil: list.map(o => o.easyUntil).sort().pop(), testFrom: list.map(o => o.testFrom).sort().pop(), stridesFrom: list.map(o => o.stridesFrom).sort().pop(),
     active: list.some(o => o.easyUntil >= today) };

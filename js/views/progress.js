@@ -24,6 +24,7 @@ import { icon } from '../ui.js';
 import { swipeParts } from '../motion.js';
 import { weekReview, journeyNews, addSheet } from './today.js';
 import { haptic } from '../native.js';
+import { easing } from './comeback.js';
 import { scroller, milestones, bib, consistencyMap, trends, trendTile } from './widgets.js';
 import { ymd, fmtDate, fmtTime, fmtPace, fmtKm, mondayOf, addDays, daysBetween, parseTime, parseYmd, MONTHS, mean, uuid } from '../util.js';
 
@@ -140,7 +141,7 @@ function training(el, st) {
       h('div', { class: 'legend' }, h('span', {}, h('i', { style: { background: 'var(--accent)' } }), monthName), h('span', {}, h('i', { style: { background: 'var(--z2)' } }), prevName)),
       h('button', { class: 'btn plain small', type: 'button', onclick: () => recapSheet(today.slice(0, 7)) }, `${monthName} recap`)],
     year: () => [h('div', { class: 'tc-big' }, h('b', {}, String(yearRuns.length)), h('span', {}, ` run${yearRuns.length === 1 ? '' : 's'} in a year`), h('div', { class: 'small muted' }, 'Each square is a day. Hold one to see it.')),
-      expandable('Consistency', o => consistencyMap(st.runs, { today, cell: o.full ? 22 : undefined }), { note: 'Hold a day to see it. Swipe sideways for earlier weeks.' }),
+      expandable('Consistency', o => consistencyMap(st.runs, { today, cell: o.full ? 34 : undefined }), { note: 'Hold a day to see it. Swipe sideways for earlier weeks.' }),
       h('div', { class: 'cmap-key', 'aria-hidden': 'true' }, 'less ', ...['', 'l1', 'l2', 'l3', 'l4'].map(c => h('i', { class: 'cmap-keyi ' + c, style: { background: { '': 'var(--fill)', l1: 'var(--z1)', l2: 'var(--z2)', l3: 'var(--z3)', l4: 'var(--navy)' }[c] } })), ' more')],
   };
   const body = h('div', { class: 'tc-body' });
@@ -267,17 +268,19 @@ function health(el, st) {
   const rhrS = metricSeries('rhr').filter(m => daysBetween(m.date, today) <= 35).sort((a, b) => a.date.localeCompare(b.date));
   const sleepS = metricSeries('sleep').filter(m => daysBetween(m.date, today) < 7);
   const openN = st.niggles.filter(n => !n.resolved);
+  // One marked as gone but still being eased back from, or rest days with no pain logged, isn't "0".
+  const healing = [...new Set((easing(st, today)?.list || []).filter(o => o.kind === 'injured' && o.testFrom > today).map(o => o.label.replace(/^your /, '')))];
   const hidden = calm(st);
   const rhrNow = rhrS.length ? rhrS[rhrS.length - 1].value : null, rhrThen = rhrS.find(m => daysBetween(m.date, today) >= 21)?.value;
   const rhrCh = rhrNow != null && rhrThen != null ? Math.round(rhrNow - rhrThen) : null;
   const hmS = v => { const m = Math.round(v * 60); return `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}`; };
-  if (any || openN.length) el.append(h('div', { class: 'section body-tiles' },
+  if (any || openN.length || healing.length) el.append(h('div', { class: 'section body-tiles' },
     h('button', { class: 'body-tile', type: 'button', onclick: jump('rhr') }, h('span', {}, 'Resting HR'), h('b', {}, hidden || rhrNow == null ? '–' : String(Math.round(rhrNow))),
       h('em', { class: rhrCh != null && rhrCh <= -1 ? 'good' : rhrCh >= 4 ? 'warn' : '' }, hidden ? 'hidden this week' : rhrCh == null ? (rhrNow == null ? 'no data yet' : 'bpm') : rhrCh === 0 ? 'same as 3 weeks ago' : `${rhrCh < 0 ? '\u2193' : '\u2191'} ${Math.abs(rhrCh)} in 3 weeks`)),
     h('button', { class: 'body-tile', type: 'button', onclick: jump('sleep') }, h('span', {}, 'Sleep'), h('b', {}, hidden || !sleepS.length ? '–' : hmS(mean(sleepS.map(m => m.value)))),
       h('em', {}, hidden ? 'hidden this week' : sleepS.length ? `average, ${sleepS.length} night${sleepS.length === 1 ? '' : 's'}` : 'no data yet')),
-    h('button', { class: 'body-tile', type: 'button', onclick: jump('niggles') }, h('span', {}, 'Niggles'), h('b', {}, String(openN.length)),
-      h('em', { class: openN.length ? 'warn' : 'good' }, openN.length ? 'open' : 'none open'))));
+    h('button', { class: 'body-tile', type: 'button', onclick: jump('niggles') }, h('span', {}, 'Niggles'), h('b', {}, String(openN.length || healing.length)),
+      h('em', { class: openN.length || healing.length ? 'warn' : 'good' }, openN.length ? 'open' : healing.length ? `healing: ${healing[0]}` : 'none open'))));
   const chart = (kind, title, unit, note, days = 120, dp = 0) => {
     const s = metricSeries(kind).filter(m => daysBetween(m.date, today) <= days).sort((a, b) => a.date.localeCompare(b.date));
     if (s.length < 3) return;
@@ -467,7 +470,7 @@ function zones(el, st) {
     el.append(section('Your heart-rate zones', list(...z.map((x, i) => row({
       title: h('span', {}, h('span', { class: `zpill z${i + 1}`, style: { marginRight: '8px' } }, `Z${i + 1}`), ['Recovery', 'Easy', 'Steady', 'Threshold', 'Hard'][i]),
       val: `${x.lo}–${x.hi}` }))),
-      h('div', { class: 'foot' }, p.zonesMode === 'manual' ? 'Set by hand.' : `From resting ${p.restHR || '?'} and maximum ${p.maxHR || '?'} bpm (heart-rate reserve).`)));
+      h('div', { class: 'foot' }, p.zonesMode === 'apple' ? 'The same zones as the Fitness app, read from Apple Health. Fitness works them out again on the 1st of each month.' : p.zonesMode === 'manual' ? 'Set by hand.' : `From resting ${p.restHR || '?'} and maximum ${p.maxHR || '?'} bpm (heart-rate reserve).`)));
   } else el.append(section('Your zones', list(row({ title: 'Add your resting and maximum heart rate', meta: native ? 'They fill in from Apple Health after a sync with a few runs and resting heart rate. Or set them in Settings.' : 'Resting is in Apple Health; maximum is the highest you have seen in a hard effort.', onclick: () => { location.hash = '#settings'; } }))));
 
   const zc = zoneCheck(st);

@@ -8,8 +8,9 @@
 //
 // A time less than 15 minutes away gets no reminder: you'd be getting ready already.
 
+import { checkupReminder } from './guards.js';
 import { allSessions } from './plan.js';
-import { ymd, addDays, parseYmd } from './util.js';
+import { ymd, addDays, parseYmd, daysBetween } from './util.js';
 import { native, call } from './native.js';
 
 export const SOON_MIN = 15;
@@ -53,7 +54,7 @@ export function syncReminders(st) {
   if (!native) return;
   clearTimeout(timer);
   timer = setTimeout(() => {
-    const list = reminderList(st);
+    const list = [...reminderList(st), ...checkupReminder(st)];
     const key = JSON.stringify(list);
     if (key === last) return;
     last = key;

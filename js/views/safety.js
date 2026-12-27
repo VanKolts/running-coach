@@ -5,7 +5,7 @@ import { whyBtn } from './extras.js';
 import { get, update } from '../store.js';
 import { h, row, list, section, sheet, toast, tile, chips, seg, icon } from '../ui.js';
 import { isOn } from '../features.js';
-import { loadGuard, boneFlags, neckCheck, returnLadder, readinessSplit, recoveryTimer, badNight, restSqueeze, ENERGY_QS, energyResult, energyDue, vitDSeason, doubleDay } from '../guards.js';
+import { loadGuard, boneFlags, neckCheck, returnLadder, readinessSplit, recoveryTimer, badNight, restSqueeze, ENERGY_QS, energyResult, checkupDue, vitDSeason, doubleDay } from '../guards.js';
 import { findSession } from '../plan.js';
 import { comebackCard } from './comeback.js';
 import { ymd, fmtDate, addDays, daysBetween, mondayOf, DAY_NAMES, uuid } from '../util.js';
@@ -18,7 +18,7 @@ export function safetyCards(st, today = ymd(), { all = false } = {}) {
   if (isOn('bone')) for (const n of boneFlags(st, today)) out.push({ p: 100, el: card('red', 'x', `Stop running: ${n.where}`, `Bone pain in one spot for ${daysBetween(n.date, today)} days${n.worse ? ', worse when running' : ''}. See a GP or physio before your next run.`, () => boneSheet(n.id)) });
   const back = comebackCard(st, today);
   if (back) out.push({ p: 60, el: back });
-  if (isOn('ladder') && !back) { const l = returnLadder(st, today); if (l && st.plan) out.push({ p: 60, el: card('blue', 'sync', `${l.away} days away: ${l.title.toLowerCase()}`, `${l.text}${l.weekKm ? ` Aim for no more than ${l.cap.toFixed(0)} km in your first week back (three quarters of the ${l.weekKm.toFixed(0)} km you did before).` : ''}`) }); }
+  if (isOn('ladder') && !back) { const l = returnLadder(st, today); if (l && st.plan) out.push({ p: 60, el: card('blue', 'sync', `No runs for ${l.away} days: ${l.title.toLowerCase()}`, `${l.text}${l.weekKm ? ` Aim for no more than ${l.cap.toFixed(0)} km in your first week back (three quarters of the ${l.weekKm.toFixed(0)} km you did before).` : ''}`) }); }
   if (isOn('badnight')) {
     const b = badNight(st, today);
     if (b) out.push({ p: 55, el: card('indigo', 'moon', 'Short night: swap today\u2019s hard session?', `${Math.floor(b.sleep)} h ${String(Math.round(b.sleep % 1 * 60)).padStart(2, '0')} asleep and resting HR ${b.up} above your usual. Do ${b.easy.title.toLowerCase()} today and ${b.hard.title.toLowerCase()} on ${DAY_NAMES[new Date(b.easy.date + 'T12:00').getDay()]}.`, () => swapSessions(b.hard.id, b.easy.id)) });
@@ -27,7 +27,7 @@ export function safetyCards(st, today = ymd(), { all = false } = {}) {
   if (isOn('guards')) { const g = loadGuard(st, today); if (g.lines.length) out.push({ p: 45, el: card('orange', 'gauge', 'A big step up', g.lines[0].text + ' A guide, not a prediction.', () => { location.hash = '#progress/effort'; }) }); }
   if (isOn('wellbeing')) { const w = restSqueeze(st, today); if (w && st.ui?.squeezeSeen !== mondayOf(today)) out.push({ p: 40, el: card('green', 'moon', 'Rest counts too', w.text, () => update(x => { x.ui = { ...(x.ui || {}), squeezeSeen: mondayOf(today) }; })) }); }
   if (isOn('recovery')) { const r = recoveryTimer(st); if (r) out.push({ p: 30, el: card('teal', 'timer', `Ready for hard again in about ${r.left} h`, `${fmtDate(ymd(r.at), { day: true })} at ${String(r.at.getHours()).padStart(2, '0')}:00, about ${r.hours} h after your last ${r.run.duration >= 85 * 60 && !/race|time trial/.test(r.run.kind) ? 'long' : 'hard'} run. Easy running is fine before then.`) }); }
-  if (isOn('energy') && st.plan && daysBetween(st.plan.start, today) >= 14 && energyDue(st, today) && +today.slice(8) <= 7) out.push({ p: 20, el: card('pink', 'heart', 'Monthly energy check', 'Five private yes/no questions, under a minute. Nothing about food or weight.', energySheet) });
+  if (isOn('energy') && checkupDue(st, today)) out.push({ p: 58, el: card('pink', 'heart', 'Your monthly check-up', 'Five private yes/no questions, under a minute.', energySheet) });
   if (isOn('vitd') && vitDSeason(today) && st.ui?.vitD !== mondayOf(today)) out.push({ p: 5, tip: { icon: 'today', tone: 'orange', title: 'Vitamin D in winter', text: '10 µg a day until early March: NHS advice for everyone in the UK in autumn and winter.', hide: () => update(x => { x.ui = { ...(x.ui || {}), vitD: mondayOf(today) }; }) }, el: card('orange', 'today', 'Vitamin D: 10 µg a day until early March', 'NHS advice for everyone in the UK in autumn and winter. Tap to hide for this week.', () => update(x => { x.ui = { ...(x.ui || {}), vitD: mondayOf(today) }; })) });
   out.sort((a, b) => b.p - a.p);
   // Bone pain always shows; otherwise at most two cards, so Today stays calm.
@@ -88,7 +88,8 @@ export function neckBlock(onResult) {
 // ---- monthly energy check ----
 export function energySheet() {
   const ans = {};
-  sheet('Monthly energy check', s => {
+  update(x => { x.ui = { ...(x.ui || {}), checkupShown: ymd().slice(0, 7) }; });
+  sheet('Your monthly check-up', s => {
     const res = h('div');
     const draw = () => { const r = energyResult(ans); res.replaceChildren(h('div', { class: 'card small' }, r.text)); };
     draw();

@@ -112,8 +112,13 @@ export function rateSheet(runId) {
     h('p', { class: 'small muted' }, '1 is barely running, 3 easy chatting, 5 hard work, 7 very hard, 10 all out.')));
 }
 
-/** The most recent unrated run from the last two days, if any. */
+/** The newest run, if it still needs a rating: from the last two days, not rated, and not
+ *  already waved past in the review. Older ones, and a second copy of a run you did rate,
+ *  are never asked about. */
 export function unrated(st, today = ymd()) {
-  return st.runs.find(r => !r.rpe && daysBetween(r.date, today) >= 0 && daysBetween(r.date, today) <= 2) || null;
+  const at = r => r.start || r.date;
+  const r = st.runs.filter(q => q.date <= today && !q.cross).reduce((a, q) => (!a || at(q) > at(a) ? q : a), null);
+  if (!r || r.rpe || r.review || daysBetween(r.date, today) > 2) return null;
+  return st.runs.some(q => q !== r && q.date === r.date && q.rpe && Math.abs((q.duration || 0) - (r.duration || 0)) < 180) ? null : r;
 }
 

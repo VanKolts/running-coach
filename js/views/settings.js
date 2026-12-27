@@ -136,16 +136,23 @@ export function render(root) {
     h('div', { class: 'row' }, tile('cloud', 'blue'), h('div', { class: 'main' }, h('div', { class: 'title' }, 'Weather'), h('div', { class: 'meta' }, 'What to wear on Today. Asks Open-Meteo for central London only: no location or account is sent.')),
       h('input', { type: 'checkbox', role: 'switch', 'aria-label': 'Weather on Today', checked: st.prefs?.weather !== false, onchange: e => { const on = e.target.checked; update(x => { x.prefs = { ...(x.prefs || {}), weather: on }; }); if (!on) { localStorage.removeItem('rc-wx'); localStorage.removeItem('rc-aq'); } } })))));
 
+  // Safety: what the app does about the dark, where you live, and the monthly questions.
+  const pref = (k, label, meta, ic, tone) => h('div', { class: 'row' }, tile(ic, tone), h('div', { class: 'main' }, h('div', { class: 'title' }, label), h('div', { class: 'meta' }, meta)),
+    h('input', { type: 'checkbox', role: 'switch', 'aria-label': label, checked: st.prefs?.[k] !== false, onchange: e => { const on = e.target.checked; update(x => { x.prefs = { ...(x.prefs || {}), [k]: on }; }); } }));
+  root.append(section('Safety', list(
+    pref('darkTips', 'Reminder when it\u2019s dark', 'On Today: take care and take your phone', 'moon', 'indigo'),
+    isOn('routefor', st) && st.routes?.length ? pref('darkRoutes', 'Routes for the dark', 'After sunset, suggest routes you have already run in the dark', 'map', 'teal') : null,
+    isOn('bubble', st) ? row({ left: tile('pin', 'red'), title: 'Home bubble', meta: 'Cut where you live out of shared routes', val: st.prefs?.bubble?.r && st.prefs.bubble.lat ? `${st.prefs.bubble.r} m` : 'Off', onclick: bubbleSheet }) : null,
+    isOn('energy', st) ? row({ left: tile('heart', 'pink'), title: 'Monthly check-up', meta: 'Five private questions, on the 1st of each month', val: (st.energy || []).length ? `Last ${fmtDate(st.energy[st.energy.length - 1].date)}` : '', onclick: energySheet }) : null)));
+
   root.append(section('App', list(
-    row({ left: tile('star', 'orange'), title: 'New features', meta: 'Switch off any you don\u2019t want', val: `${FEATURES.filter(f => isOn(f[0], st)).length} of ${FEATURES.length} on`, onclick: featuresSheet }),
-    isOn('energy', st) ? row({ left: tile('heart', 'pink'), title: 'Energy check', meta: 'Five private questions, once a month', val: (st.energy || []).length ? `Last ${fmtDate(st.energy[st.energy.length - 1].date)}` : '', onclick: energySheet }) : null)),
+    row({ left: tile('star', 'orange'), title: 'New features', meta: 'Switch off any you don\u2019t want', val: `${FEATURES.filter(f => isOn(f[0], st)).length} of ${FEATURES.length} on`, onclick: featuresSheet }))),
     appearance());
 
   // Your data, with deleting everything last.
   root.append(section('Your data', list(
     row({ left: tile('import', 'gray'), title: native ? 'Save a backup' : 'Export backup', meta: p.lastBackup ? `Last saved ${fmtDate(p.lastBackup, { year: true })}` : 'Never saved', onclick: downloadBackup }),
     row({ left: tile('import', 'gray'), title: native ? 'Load a backup or add files' : 'Import runs or a backup', onclick: importSheet }),
-    isOn('bubble', st) ? row({ left: tile('pin', 'red'), title: 'Home bubble', meta: 'Cut where you live out of shared routes', val: st.prefs?.bubble?.r && st.prefs.bubble.lat ? `${st.prefs.bubble.r} m` : 'Off', onclick: bubbleSheet }) : null,
     isOn('crash', st) && errors().length ? row({ left: tile('x', 'gray'), title: 'Error log', meta: `${errors().length} caught, kept on this ${where}. Nothing is sent anywhere.`, onclick: errorSheet }) : null,
     row({ left: tile('x', 'red'), title: native ? 'Delete everything in this app' : 'Delete everything on this device', cls: 'danger-row', onclick: deleteSheet })),
     h('div', { class: 'foot' }, `${st.runs.length} runs and ${st.metrics.length} health readings, stored only on this ${where}. Not medical advice: stop and see a doctor for chest pain, fainting or pain that changes how you run.`)));
@@ -179,11 +186,11 @@ function hrSheet() {
     const st = get(), p = st.profile, z = hrZones(p);
     const redo = fn => e => { fn(e); s.refresh(); };
     return h('div', {},
-      h('p', { class: 'small muted' }, p.zonesMode === 'manual' ? 'Zones set by hand.' : 'Zones from heart-rate reserve: your resting and maximum heart rate.'),
+      h('p', { class: 'small muted' }, p.zonesMode === 'apple' ? 'The same zones as the Fitness app, read from Apple Health.' : p.zonesMode === 'manual' ? 'Zones set by hand.' : 'Zones from heart-rate reserve: your resting and maximum heart rate.'),
       list(
         inputRow('Resting', profWheel(st, 'restHR', { min: 30, max: 110, label: 'resting heart rate', unit: 'bpm', fallback: 60, after: () => s.refresh() }), hint(st, 'restHR', 'Health → Heart → Resting Heart Rate')),
         inputRow('Maximum', profWheel(st, 'maxHR', { min: 140, max: 230, label: 'maximum heart rate', unit: 'bpm', fallback: 200, extra: x => { x.profile.maxEstimated = false; }, after: () => s.refresh() }), p.maxEstimated ? `Estimated from age (${estimateMaxHR(p.age || 30)}). Replace with your real peak.` : fromHealth(st, 'maxHR') ? 'Highest in a run this year, from Apple Health' : hint(st, 'maxHR', 'Highest seen in a hard effort'))),
-      section('Zones from', seg([['hrr', 'Heart-rate reserve'], ['manual', 'By hand']], p.zonesMode || 'hrr', v => { update(x => { x.profile.zonesMode = v; if (v === 'manual' && !x.profile.manualZones && z) x.profile.manualZones = z.slice(1).map(q => q.lo); }); s.refresh(); }, 'zone method')),
+      section('Zones from', seg([...(p.appleZones ? [['apple', 'Apple Fitness']] : []), ['hrr', p.appleZones ? 'Resting and max' : 'Heart-rate reserve'], ['manual', 'By hand']], p.zonesMode || 'hrr', v => { update(x => { x.profile.zonesMode = v; if (v === 'manual' && !x.profile.manualZones && z) x.profile.manualZones = z.slice(1).map(q => q.lo); }); s.refresh(); }, 'zone method')),
       p.zonesMode === 'manual' ? list(h('div', { class: 'row' }, h('div', { class: 'main' }, h('div', { class: 'title' }, 'Zone 2–5 start at'), h('div', { class: 'meta' }, 'Four numbers, low to high')),
         ...[0, 1, 2, 3].map(i => h('input', { type: 'number', 'aria-label': `Zone ${i + 2} starts at`, style: { width: '62px' }, value: p.manualZones?.[i] || '', onchange: e => { update(x => { const m = [...(x.profile.manualZones || [0, 0, 0, 0])]; m[i] = +e.target.value; x.profile.manualZones = m; }); s.refresh(); } })))) : null,
       z ? section('Your zones', list(...z.map((x, i) => row({ title: `Zone ${i + 1}${i === 1 ? ' (easy)' : ''}`, val: i === 0 && x.lo === 0 ? `under ${x.hi + 1}` : `${x.lo}–${x.hi}` })))) : h('p', { class: 'muted' }, 'Add resting and maximum heart rate to get zones.'),

@@ -10,8 +10,8 @@
 import { get, update } from '../store.js';
 import { h, row, list, section, sheet, toast, tile, chips, seg, icon, inputRow } from '../ui.js';
 import { isOn } from '../features.js';
-import { allSessions, findSession, weekOf, HARD_TYPES } from '../plan.js';
-import { hrZones, zoneSeconds } from '../science.js';
+import { allSessions, findSession, weekOf, HARD_TYPES, counts } from '../plan.js';
+import { hrZones, runZones } from '../science.js';
 import { weeklyEffort, rpeWeight } from '../effort.js';
 import { logChange } from './safety.js';
 import { illSheet, markSession, rpeDial } from './common.js';
@@ -53,13 +53,13 @@ export function feedbackLine(st, mon) {
   const ss = allSessions(st.plan).filter(s => s.date >= mon && s.date <= sun);
   const easy = ss.filter(s => s.done && s.runId && !HARD_TYPES.has(s.type)).map(s => st.runs.find(r => r.id === s.runId)).filter(Boolean);
   if (z && easy.length >= 2) {
-    const ok = easy.filter(r => { const zs = zoneSeconds(r.samples, z); if (zs) { const t = zs.reduce((a, b) => a + b, 0) || 1; return (zs[0] + zs[1]) / t >= 0.7; } return r.avgHR && r.avgHR <= z[1].hi + 3; }).length;
+    const ok = easy.filter(r => { const zs = runZones(r, z); if (zs) { const t = zs.reduce((a, b) => a + b, 0) || 1; return (zs[0] + zs[1]) / t >= 0.7; } return r.avgHR && r.avgHR <= z[1].hi + 3; }).length;
     if (ok === easy.length) return `All ${easy.length} easy runs stayed easy (mostly zones 1\u20132). That\u2019s the hardest discipline in running.`;
     if (ok < easy.length / 2) return `${easy.length - ok} of ${easy.length} easy runs drifted into zone 3 or higher. Slower on those is the quickest win this week.`;
   }
   const str = ss.filter(s => s.type === 'strength');
   if (str.length && str.every(s => s.done)) return `Every strength session done (${str.length}). Strength work is the best-evidenced way to stay injury-free.`;
-  const runs = ss.filter(s => !s.noRun), done = runs.filter(s => s.done).length;
+  const runs = ss.filter(counts), done = runs.filter(s => s.done).length;
   if (runs.length && done === runs.length) return `All ${done} runs done.`;
   if (runs.length) return `${done} of ${runs.length} runs done. Plans bend: the next week carries on from here.`;
   return null;

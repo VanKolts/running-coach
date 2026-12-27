@@ -65,11 +65,8 @@ export function coachNoteCard(r, st, session, sheetApi) {
     } catch (e) { status.textContent = 'The AI couldn\u2019t write it: ' + e.message + ' The app\u2019s own note is shown.'; }
   };
   if (useAI && !r.aiNote && recent && !writing.has(r.id)) { writing.add(r.id); setTimeout(write, 50); }
-  return h('div', { class: 'section' }, hero(`Coach note · ${useAI && aiLines ? 'AI coach' : 'the app\u2019s own rules'}`, body, status,
-    h('div', { class: 'actions' },
-      useAI && !r.aiNote && !recent ? h('button', { class: 'btn small', type: 'button', onclick: write }, 'Write it with the AI') : null,
-      useAI && r.aiNote ? h('button', { class: 'btn small secondary', type: 'button', onclick: () => { update(x => { const q = x.runs.find(y => y.id === r.id); if (q) delete q.aiNote; }); sheetApi?.refresh?.(); } }, 'Write it again') : null,
-      h('button', { class: 'btn small secondary', type: 'button', onclick: () => coachNoteSettings(() => sheetApi?.refresh?.()) }, 'Who writes it'))));
+  // Who writes it is a setting (You → Coach note after runs), not a question on every run.
+  return h('div', { class: 'section' }, hero('Coach note', body, status));
 }
 
 export function coachNoteSettings(then) {
@@ -319,7 +316,7 @@ export function replaySheet(r, rt, g) {
 export function routeForSheet(se) {
   sheet('A route for this session', s => {
     const st = get();
-    let dark = isDark(new Date().toISOString());
+    const dark = st.prefs?.darkRoutes !== false && isDark(new Date().toISOString());
     const out = h('div');
     const draw = () => {
       const opts = routesFor(st, se.mins || 30, rt => runsHere(st, rt), { dark }).slice(0, 4);
@@ -328,7 +325,7 @@ export function routeForSheet(se) {
         title: o.how.kind === 'out' ? `${o.route.name}: out and back` : o.how.kind === 'laps' ? `${o.route.name}, ${o.how.laps} laps` : o.route.name,
         meta: [o.how.kind === 'out' ? `Turn round at ${o.how.turn} min` : `Usually ${o.how.kind === 'laps' ? o.usual * o.how.laps : o.usual} min easy${o.timed ? '' : ' (from your easy pace)'}${extraWords((se.mins || 30) - (o.how.kind === 'laps' ? o.usual * o.how.laps : o.usual))}`, o.darkRuns && dark ? `run after dark ${o.darkRuns} time${o.darkRuns === 1 ? '' : 's'}` : null].filter(Boolean).join(' · '),
         right: se.routeId === o.route.id ? icon('check') : null,
-        onclick: () => { update(x => { const q = findSession(x.plan, se.id)?.session; if (q) q.routeId = o.route.id; }); se.routeId = o.route.id; toast(`${o.route.name} for ${se.title}`); s.close(); },
+        onclick: () => { se.routeId = o.route.id; s.then(() => { update(x => { const q = findSession(x.plan, se.id)?.session; if (q) q.routeId = o.route.id; }); toast(`${o.route.name} for ${se.title}`); }); },
       }))));
     };
     if (!(st.routes || []).length) return h('p', {}, 'Save a route from a run summary first: routes come from places you have already run, so nothing needs a map from the internet.');
@@ -336,9 +333,7 @@ export function routeForSheet(se) {
     return h('div', {},
       h('p', { class: 'small muted', style: { marginTop: 0 } }, `${se.title}: about ${se.mins || 30} min. Your saved routes, by how well they fit the time.`),
       out,
-      section('', list(h('label', { class: 'row' }, h('div', { class: 'main' }, h('div', { class: 'title' }, 'Running after dark'), h('div', { class: 'meta' }, 'Prefer routes you have already run in the dark')),
-        h('input', { type: 'checkbox', role: 'switch', checked: dark, onchange: e => { dark = e.target.checked; draw(); } })))),
-      h('p', { class: 'small muted' }, 'Run Coach can\u2019t see street lights or new streets: it only knows routes you have run. Your patch (Progress → Journey) shows streets nearby you haven\u2019t.'));
+      dark ? h('p', { class: 'small muted' }, 'It\u2019s dark now, so routes you have already run in the dark come first. Change that under You \u2192 Safety.') : null);
   });
 }
 
@@ -435,34 +430,19 @@ const DB = 'runcoach-photos';
 const db = () => new Promise((res, rej) => { const q = indexedDB.open(DB, 1); q.onupgradeneeded = () => q.result.createObjectStore('p'); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); });
 const tx = async (mode, fn) => { const d = await db(); return new Promise((res, rej) => { const t = d.transaction('p', mode); const out = fn(t.objectStore('p')); t.oncomplete = () => res(out?.result); t.onerror = () => rej(t.error); }); };
 export const photoGet = id => tx('readonly', s => s.get(id)).catch(() => null);
-const photoPut = (id, blob) => tx('readwrite', s => s.put(blob, id));
 const photoDel = id => tx('readwrite', s => s.delete(id));
 /** Every photo gone: for "Delete everything". */
 export const clearPhotos = () => { try { indexedDB.deleteDatabase(DB); } catch { /* no database yet */ } };
 // Photos whose run was deleted (kept until now so Undo could bring them back).
 const prunePhotos = async ids => { try { const keys = await tx('readonly', s => s.getAllKeys()); for (const k of keys || []) if (!ids.has(k)) await photoDel(k); } catch { /* nothing stored */ } };
 
-async function shrink(file) {
-  const bmp = await createImageBitmap(file);
-  const k = Math.min(1, 1280 / Math.max(bmp.width, bmp.height));
-  const c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
-  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
-  return new Promise(res => c.toBlob(res, 'image/jpeg', 0.82));
-}
-
+// Photos are no longer added. One you added before still shows, and can be removed.
 export function photoSection(r, st, refresh) {
-  if (!isOn('journal', st)) return null;
+  if (!r.photo) return null;
   const box = h('div', { class: 'jr-photo' });
-  const pick = h('input', { type: 'file', accept: 'image/*', hidden: true, onchange: async e => {
-    const file = e.target.files?.[0]; if (!file) return;
-    try { const b = await shrink(file); await photoPut(r.id, b); update(x => { const q = x.runs.find(y => y.id === r.id); if (q) q.photo = true; }); toast('Photo added'); refresh?.(); }
-    catch { toast('Couldn\u2019t read that photo'); }
-  } });
-  if (r.photo) photoGet(r.id).then(b => { if (!b) return; const u = URL.createObjectURL(b); box.replaceChildren(h('img', { src: u, alt: 'photo from this run', onload: () => setTimeout(() => URL.revokeObjectURL(u), 1000) })); });
-  return section('Photo', r.photo ? box : null, h('div', { class: 'btn-row' },
-    h('button', { class: 'btn secondary', type: 'button', onclick: () => pick.click() }, icon('plus'), r.photo ? 'Change photo' : 'Add a photo'),
-    r.photo ? h('button', { class: 'btn secondary', type: 'button', onclick: async () => { await photoDel(r.id).catch(() => {}); update(x => { const q = x.runs.find(y => y.id === r.id); if (q) delete q.photo; }); refresh?.(); } }, 'Remove') : null), pick,
-    h('div', { class: 'foot' }, 'Kept on this phone, not in backups. Its location data is removed.'));
+  photoGet(r.id).then(b => { if (!b) return; const u = URL.createObjectURL(b); box.replaceChildren(h('img', { src: u, alt: 'photo from this run', onload: () => setTimeout(() => URL.revokeObjectURL(u), 1000) })); });
+  return section('Photo', box, h('div', { class: 'btn-row' },
+    h('button', { class: 'btn secondary', type: 'button', onclick: async () => { await photoDel(r.id).catch(() => {}); update(x => { const q = x.runs.find(y => y.id === r.id); if (q) delete q.photo; }); refresh?.(); } }, 'Remove photo')));
 }
 
 export function journalSheet(openRun, logLine) {

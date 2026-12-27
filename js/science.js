@@ -68,6 +68,12 @@ export const estimateMaxHR = age => Math.round(208 - 0.7 * age);
 export const ZONE_PCTS = [0.5, 0.6, 0.7, 0.8, 0.9];
 
 export function hrZones(profile) {
+  // Apple Fitness's own limits, read from Apple Health (iOS 27 and later), so both apps agree.
+  if (profile?.zonesMode === 'apple' && profile.appleZones?.length === 4) {
+    const z = hrZones({ zonesMode: 'manual', manualZones: profile.appleZones, maxHR: Math.max(profile.maxHR || 0, profile.appleZones[3] + 10) });
+    z.apple = true;
+    return z;
+  }
   if (profile?.zonesMode === 'manual' && profile.manualZones?.length === 4) {
     // manualZones = lower bounds of zones 2..5
     const [z2, z3, z4, z5] = profile.manualZones;
@@ -106,6 +112,12 @@ export function zoneSeconds(samples, zones) {
     out[zoneOf(hr, zones) - 1] += dt;
   }
   return out;
+}
+
+/** Seconds in each zone for a run: Apple's own count when the zones are Apple's, else from its samples. */
+export function runZones(run, zones) {
+  if (zones?.apple && run?.apz?.sec?.length === 5 && run.apz.sec.some(x => x > 0)) return run.apz.sec;
+  return run?.zoneSec || zoneSeconds(run?.samples, zones);
 }
 
 // ---------- Run analysis ----------
@@ -223,7 +235,7 @@ export function readiness(state, today) {
 export function intensitySplit(runs, zones) {
   let easy = 0, mod = 0, hard = 0, known = 0;
   for (const r of runs) {
-    const zs = r.zoneSec || zoneSeconds(r.samples, zones);
+    const zs = runZones(r, zones);
     if (zs) { easy += zs[0] + zs[1]; mod += zs[2]; hard += zs[3] + zs[4]; known += r.duration || 0; continue; }
     const z = zoneOf(r.avgHR, zones);
     const t = r.duration || 0;

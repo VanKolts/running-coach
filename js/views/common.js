@@ -14,10 +14,10 @@ import { warmupSheet, warmupMins } from './warmup.js';
 import { get, update, addRuns, addMetrics, latestMetric, importJSON, exportJSON } from '../store.js';
 import { h, icon, row, section, list, sheet, toast, seg, chips, inputRow, zoneBar, lineChart, confirmSheet, countUp, md, burst, expandable, tile } from '../ui.js';
 import { stageBar, shareRun } from './widgets.js';
-import { paces, hrZones, zoneOf, zoneSeconds, vdotFromRace, predictTime, spikeFor, spikeLabel, efficiencyFactor, decoupling, PACE_NAMES } from '../science.js';
+import { paces, hrZones, zoneOf, runZones, vdotFromRace, predictTime, spikeFor, spikeLabel, efficiencyFactor, decoupling, PACE_NAMES } from '../science.js';
 import { SESSION_INFO, GOALS, findSession, allSessions, sessionsOn, autoLink, completes, HARD_TYPES, phaseName } from '../plan.js';
 import { pacingAnalysis, compareRuns, bestComparable, projection } from '../analysis.js';
-import { importAppleHealth, importGpxFile, runFromHealthKit } from '../importers.js';
+import { importAppleHealth, importGpxFile, runFromHealthKit, applyAppleZones } from '../importers.js';
 import { native, call, healthSync, haptic, shareFile } from '../native.js';
 import { refreshProfile, healthFacts } from '../fromhealth.js';
 import { isPlanFile, planFromFile, relinkRuns, planSummary } from '../customplan.js';
@@ -30,6 +30,7 @@ import { painAdvice } from '../pain.js';
 import { skipSheet, kmh } from './review.js';
 import { runExtras, paceRoute } from './runextras.js';
 import { coachNoteCard, flatLine, flatSplits, photoSection, postcardSheet, pastYouCard, checkpointsSection, strengthLegSection } from './ideas.js';
+import { soreFor } from '../ideas.js';
 import { parseFeel } from './extras.js';
 import { lighterSheet } from './lighter.js';
 import { durationWheels, distanceWheels, wheel, dial, runAlong, confetti, roll } from '../motion.js';
@@ -81,6 +82,8 @@ function strengthBlock(session, st, closeSheet) {
   if (!stage) return h('p', {}, session.parts[0]?.label || '');
   const steps = workoutSteps(session, st);
   const healing = noHops(st, session.date);
+  const names = new Set(steps.map(e => e.name)), core = /core only/i.test(session.title);
+  const sore = core ? [] : soreFor(st, session.date).map(q => ({ where: q.niggle.where, out: stage.exercises.map(e => e.name).filter(n => q.out.includes(n) && !names.has(n)) })).filter(q => q.out.length);
   const dropped = (p.softGround === false || healing) && stage.exercises.some(e => /hop|jump|bound|plyo/i.test(e.name));
   const rows = steps.map(e => {
     const g = e.guide || {};
@@ -95,6 +98,8 @@ function strengthBlock(session, st, closeSheet) {
       body);
   });
   return h('div', {},
+    ...sore.map(q => h('div', { class: 'infobox', style: { marginBottom: '14px' } }, h('b', {}, `Left out to rest your ${q.where}: `), q.out.join(', ') + '. They come back when you mark it gone or it calms down.')),
+    !steps.length ? h('p', { class: 'muted' }, 'Nothing left today that doesn\u2019t load the injury. Rest instead.') :
     !session.done ? h('button', { class: 'btn block', type: 'button', style: { margin: '4px 0 14px' }, onclick: () => { closeSheet?.(); startWorkout(session, { onFinish: r => strengthDone(session, r) }); } }, icon('play'), 'Start workout') : null,
     section(/core only/i.test(session.title) ? 'Core · about 5 min' : `${stage.name} · about 20 min`, h('div', { class: 'list ex-list' }, ...rows)),
     h('p', { class: 'foot small muted' }, 'Tap an exercise for how to do it. ' + (dropped ? (healing ? 'Hops are left out while your injury settles. ' : 'Hops are left out: no soft ground. ') : '') + 'Rest 60–90 s between sets; finish each set with 2–3 reps to spare.'),
@@ -171,6 +176,14 @@ export function markSession(id, patch) {
 }
 
 // ---------- the session sheet ----------
+/** What a run came to, the number that matters first: pace and time for a hard run, heart rate and time for an easy one. */
+export function actualStats(run, hard) {
+  const pace = run.distance ? fmtPace(run.duration / (run.distance / 1000), false) : null, hr = run.avgHR ? Math.round(run.avgHR) : null;
+  const P = pace && [pace, 'per km'], H = hr && [hr, 'bpm'], T = [fmtTime(run.duration), 'time'], D = run.distance && [(run.distance / 1000).toFixed(2), 'km'];
+  const all = (hard ? [P, T, D, H] : [H, T, D, P]).filter(Boolean);
+  return h('div', { class: 'act-stats' }, ...all.map(([v, l], i) => h('div', { class: i < 2 ? 'big' : '' }, h('b', {}, String(v)), h('span', {}, l))));
+}
+
 export function openSession(id) {
   sheet('Session', s => {
     const st = get();
@@ -187,9 +200,11 @@ export function openSession(id) {
       h('div', { class: 'hero' + (se.done ? ' done' : '') },
         h('div', { class: 'kicker' }, `${fmtDate(se.date, { day: true })} · week ${week.n}, ${phaseName(week)} · ${status}`),
         h('h3', {}, se.title),
-        se.noRun ? null : stageBar(se),
-        se.noRun ? null : h('ul', { class: 'parts' }, ...se.parts.map(p => { const [l, r] = partText(p, st); return h('li', {}, h('span', {}, l), h('span', {}, r)); })),
-        info.feel ? h('div', { class: 'why' }, info.feel) : null),
+        run ? actualStats(run, isHard(se)) : null,
+        se.noRun || run ? null : stageBar(se),
+        se.noRun || run ? null : h('ul', { class: 'parts' }, ...se.parts.map(p => { const [l, r] = partText(p, st); return h('li', {}, h('span', {}, l), h('span', {}, r)); })),
+        info.feel && !run ? h('div', { class: 'why' }, info.feel) : null),
+      run ? h('button', { class: 'btn block', type: 'button', style: { margin: '4px 0 6px' }, onclick: () => s.then(() => openRun(run.id)) }, 'Run summary') : null,
       se.type === 'strength' ? strengthBlock(se, st, () => s.close()) : null,
       se.type === 'strength' ? strengthLegSection(se, st) : null,
       isOn('warmup') && isHard(se) && !se.done && se.type !== 'race' ? list(row({ left: tile('play', 'orange'), title: 'Warm-up drills', meta: `About ${warmupMins()} min after the easy jog, spoken and timed`, onclick: () => { s.close(); warmupSheet(); } })) : null,
@@ -200,7 +215,6 @@ export function openSession(id) {
         h('p', { style: { margin: '0 0 8px' } }, info.why || ''),
         info.zone ? h('p', { class: 'small', style: { margin: '0 0 4px' } }, h('b', {}, 'Target: '), info.zone + (z && /Zone (\d)/.test(info.zone) ? ` (${(() => { const n = +info.zone.match(/Zone (\d)/)[1]; const own = st.plan?.easyHR; return n === 2 && own ? `${own.lo}–${own.hi} bpm, your plan` : `${z[n - 1].lo}–${z[n - 1].hi} bpm`; })()})` : '') + (info.rpe ? ` · effort ${info.rpe}` : '')) : null,
         info.src ? h('p', { class: 'small muted', style: { margin: 0 } }, 'Evidence: ' + info.src) : null)),
-      run ? section('Logged run', list(row({ title: `${fmtKm(run.distance, 2)} in ${fmtTime(run.duration)}`, meta: `${fmtPace(run.distance ? run.duration / (run.distance / 1000) : null)}${run.avgHR ? ` · ${run.avgHR} bpm` : ''}`, onclick: () => openRun(run.id) }))) : null,
       h('div', { class: 'btn-row' },
         !se.done && !se.noRun && !watchTicks(get()) ? h('button', { class: 'btn', type: 'button', onclick: () => logRunSheet({ date: se.date, sessionId: se.id, kind: se.type === 'tt' ? 'time trial' : se.type === 'race' ? 'race' : 'run' }) }, icon('plus'), 'Log this run') : null,
         !se.done ? ((se.noRun || !watchTicks(get())) ? h('button', { class: 'btn secondary', type: 'button', onclick: () => { markSession(se.id, { done: true, skipped: false, partial: false }); s.refresh(); } }, icon('check'), 'Mark done') : null) : h('button', { class: 'btn secondary', type: 'button', onclick: act(() => { se.done = false; if (se.runId) { const r = get().runs.find(x => x.id === se.runId); if (r) r.sessionId = null; } se.runId = null; }) }, 'Undo done'),
@@ -209,15 +223,21 @@ export function openSession(id) {
         !se.done && !se.skipped && !se.noRun ? h('button', { class: 'btn plain', type: 'button', onclick: () => { s.close(); illSheet(se.date); } }, 'I\u2019m ill') : null,
         ...runChoices(se, () => s.close()).map(([label, , fn]) => h('button', { class: 'btn plain', type: 'button', onclick: fn }, label)),
         se.skipped ? h('button', { class: 'btn plain', type: 'button', onclick: () => { markSession(se.id, { skipped: false }); s.refresh(); } }, 'Unskip') : null),
-      !se.done ? section('Move to another day this week', h('div', { class: 'list' }, inputRow('Date', h('input', { type: 'date', value: se.date, min: week.monday, max: addDays(week.monday, 6), onchange: e => {
-        const v = e.target.value;
-        if (!v || v < week.monday || v > addDays(week.monday, 6)) return;
-        update(x => { se.date = v; week.sessions.sort((a, b) => a.date.localeCompare(b.date)); logChange(x, `${se.title} moved to ${fmtDate(v, { day: true })}`); });
-        toast('Moved to ' + fmtDate(v, { day: true }));
-        s.refresh();
-      } })))) : null,
+      !se.done && !se.skipped && !se.noRun && se.type !== 'race' && addDays(week.monday, 6) >= ymd() ? list(row({ left: tile('today', 'green'), title: 'Move to another day', meta: 'Or swap it with another run this week', onclick: () => s.then(() => import('./plan.js').then(m => m.moveSheet(se.id))) })) : null,
     );
   });
+}
+
+// Time in each zone as five even rows: the zone, its limits, a bar and the time.
+const ZONE_NAMES = ['Recovery', 'Easy', 'Steady', 'Threshold', 'Hard'];
+function zoneRows(zs, z, r) {
+  const at = z.apple && r.apz?.at?.length === 4 ? r.apz.at : z.slice(1).map(q => q.lo), max = Math.max(...zs, 1);
+  const clock = s => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
+  return h('div', { class: 'z-rows' }, ...zs.map((v, i) => h('div', { class: 'z-row' },
+    h('span', { class: `zpill z${i + 1}` }, `Z${i + 1}`),
+    h('span', { class: 'zr-name' }, ZONE_NAMES[i], h('small', {}, i === 0 ? `under ${at[0]}` : i === 4 ? `${at[3]}+` : `${at[i - 1]}\u2013${at[i] - 1}`)),
+    h('span', { class: 'zr-bar', 'aria-hidden': 'true' }, h('i', { class: 'z' + (i + 1), style: { width: Math.round(100 * v / max) + '%' } })),
+    h('b', {}, clock(Math.round(v))))));
 }
 
 // ---------- the run sheet ----------
@@ -229,7 +249,7 @@ export function openRun(id) {
     s.setTitle(fmtDate(r.date, { day: true, year: true }));
     const z = hrZones(st.profile);
     const pace = r.distance ? r.duration / (r.distance / 1000) : null;
-    const zs = zoneSeconds(r.samples, z);
+    const zs = runZones(r, z);
     const pa = pacingAnalysis(r);
     const sp = spikeFor(r, st.runs);
     const spl = spikeLabel(sp?.ratio);
@@ -281,7 +301,8 @@ export function openRun(id) {
 
     if (zs) {
       kids.push(section('Time in each heart-rate zone', h('div', { class: 'card' }, zoneBar(zs),
-        h('div', { class: 'legend' }, ...zs.map((v, i) => h('span', {}, h('i', { class: 'z' + (i + 1) }), `Z${i + 1} ${fmtMins(v / 60)}`))))));
+        zoneRows(zs, z, r)),
+        h('div', { class: 'foot' }, z.apple && r.apz ? 'Read from Apple Health: the same zones and times as the Fitness app.' : 'Worked out from this run\u2019s heart-rate readings.')));
     } else if (r.avgHR && z) {
       kids.push(section('Heart rate', h('div', { class: 'card small' }, `Average ${r.avgHR} bpm is zone ${zoneOf(r.avgHR, z)} (${z[zoneOf(r.avgHR, z) - 1].lo}–${z[zoneOf(r.avgHR, z) - 1].hi}).${native ? '' : ' Import the run from Apple Health with heart-rate detail to see time in each zone.'}`)));
     }
@@ -631,6 +652,8 @@ export function syncHealth({ quiet = false, onProgress, background = false } = {
     try {
       const res = await healthSync({ since, metricsSince: lastMetric ? addDays(lastMetric, -3) : null, onProgress });
       const about = await call('health.profile').catch(() => ({}));
+      // Apple Fitness's zone limits and its time in each zone (iOS 27+): every run once, then the new ones.
+      const az = await call('health.zones', { since: st.sync?.zonesV1 ? since : null }).catch(() => null);
       const strengthTicked = await tickStrengthFromHealth();
       const runs = res.workouts.map(runFromHealthKit);
       let added = [], m = 0, linked = 0, pb = null;
@@ -638,6 +661,7 @@ export function syncHealth({ quiet = false, onProgress, background = false } = {
         if (refetch) { x.metrics = x.metrics.filter(q => q.kind !== 'sleep'); x.sync.sleepV3 = true; }
         else if (!x.sync?.sleepV3) x.sync = { ...(x.sync || {}), sleepV3: true };
         added = addRuns(runs); m = addMetrics(res.metrics);
+        applyAppleZones(x, az);
         for (const r of added) { if (!r.sessionId && autoLink(x.plan, r)) linked++; const m = afterNewRun(x, r); if (/^Paces updated/.test(m || '')) pb = { m, date: r.date }; }
         x.health = { ...(x.health || {}), ...about };
         refreshProfile(x, x.health);

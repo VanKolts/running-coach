@@ -585,6 +585,12 @@ export function findSession(plan, id) {
   return null;
 }
 
+/** Does this session count towards what you were meant to do? Rest for an injury or an
+ *  illness isn't a missed run, so those minutes come off the total instead of showing as
+ *  not done. One you did anyway always counts. */
+export const counts = s => !s.noRun && (!!s.done || (s.skipped !== 'ill' && s.skipped !== 'injured'));
+export const plannedMins = w => w.sessions.filter(counts).reduce((a, s) => a + (s.mins || 0), 0);
+
 export function sessionsOn(plan, date) {
   return (plan?.weeks || []).flatMap(w => w.sessions.filter(s => s.date === date));
 }

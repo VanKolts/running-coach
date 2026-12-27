@@ -125,6 +125,9 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
             return ["result": try await HealthSync.shared.setEffort(workoutID: id, score: n)]
         case "health.inspect":
             return ["runs": try await HealthSync.shared.inspect()]
+        case "health.zones":
+            let since = (d["since"] as? NSNumber).map { Date(timeIntervalSince1970: $0.doubleValue / 1000) }
+            return await HealthSync.shared.zones(since: since)
         case "health.profile":
             return await HealthSync.shared.profile()
         case "health.metrics":
