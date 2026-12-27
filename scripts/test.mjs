@@ -1196,6 +1196,39 @@ test('fixes: the check-up belongs to the 1st of the month', async () => {
   eq(R.checkupReminder(st, new Date(2026, 11, 5, 9, 0)).length, 0, 'not weeks ahead');
   eq(R.checkupReminder({ ...st, prefs: { off: { energy: true } } }, new Date(2026, 11, 27)).length, 0, 'switched off');
 });
+test('judge: the last run like a planned one, and what to say about it', async () => {
+  const J = await import('../js/judge.js');
+  const prof = { maxHR: 200, restHR: 55, zonesMode: 'apple', appleZones: [137, 151, 166, 180] };
+  const run = (id, date, sec, o = {}) => ({ id, date, start: date + 'T16:00', distance: 4400, duration: 1548, avgHR: 146, apz: { sec }, splits: [350, 352, 356].map(x => ({ km: 1, sec: x })), ...o });
+  const ses = (id, date, type, mins, o = {}) => ({ id, date, type, mins, title: id, parts: [], ...o });
+  const st = { profile: prof, niggles: [], metrics: [], runs: [run('a', '2026-12-08', [100, 1300, 100, 0, 0]), run('b', '2026-12-10', [100, 500, 900, 48, 0]), run('c', '2026-12-13', [0, 1500, 0, 0, 0])],
+    plan: { start: '2026-12-07', weeks: [{ n: 1, monday: '2026-12-07', sessions: [ses('s1', '2026-12-08', 'easy', 25, { done: true, runId: 'a' }), ses('s2', '2026-12-10', 'easy_strides', 27, { done: true, runId: 'b' }), ses('s3', '2026-12-13', 'long', 26, { done: true, runId: 'c' })] },
+      { n: 2, monday: '2026-12-14', sessions: [ses('s4', '2026-12-15', 'easy', 25), ses('s5', '2026-12-17', 'easy', 60)] }] } };
+  eq(J.runsLike(st, st.plan.weeks[1].sessions[0]).map(x => x.run.id), ['b', 'a'], 'same kind and length, newest first, long runs apart');
+  eq(J.runsLike(st, st.plan.weeks[1].sessions[1]).length, 0, 'an hour is not like 25 minutes');
+  eq(J.sayRun(st.runs[0], 'easy', st).good.id, 'easy');
+  eq(J.sayRun(st.runs[1], 'easy', st).better.id, 'fast');
+  const j = J.judgements(st, '2026-12-11');
+  eq(j.last.id, 'fast'); eq(j.main, 'last'); eq(j.week.id, 'on');
+  st.niggles = [{ id: 'n', date: '2026-12-11', spot: 'achilles', pain: 4, kinds: [], whens: ['morning'], signs: [], log: [{ date: '2026-12-11', pain: 4 }] }];
+  const k = J.judgements(st, '2026-12-11');
+  eq([k.tip.id, k.main], ['pain', 'tip'], 'pain comes first'); assert(k.tip.text, 'and says what to do');
+  J.judgements({ profile: {}, niggles: [], metrics: [], runs: [], plan: null }, '2026-12-11');
+});
+test('judge: time off is one list and each entry can be taken back and put back', async () => {
+  const J = await import('../js/judge.js');
+  const ses = (id, date, skipped) => ({ id, date, type: 'easy', mins: 25, parts: [], skipped });
+  const st = { runs: [], niggles: [], illness: { date: '2026-12-08', level: 'rest' }, mild: { date: '2026-12-20', days: 3 }, plan: { start: '2026-12-07', weeks: [
+    { n: 1, monday: '2026-12-07', sessions: [ses('a', '2026-12-08', 'ill'), ses('b', '2026-12-10', 'ill'), ses('c', '2026-12-13', false)] }, { n: 2, monday: '2026-12-14', busy: true, sessions: [ses('d', '2026-12-19', 'injured')] }] } };
+  const before = JSON.stringify(st), list = J.interruptions(st);
+  eq(list.map(i => i.kind), ['mild', 'injured', 'busy', 'ill']);
+  const ill = list[3]; eq([ill.start, ill.end, ill.ids.length], ['2026-12-08', '2026-12-10', 2]);
+  const back = J.removeInterruption(st, ill);
+  assert(!J.interruptions(st).some(i => i.kind === 'ill') && !st.illness, 'gone');
+  back(st); eq(J.interruptions(st).length, 4); eq(st.illness.level, 'rest');
+  const b2 = J.removeInterruption(st, list[0]); assert(!st.mild); b2(st); eq(st.mild.days, 3);
+  eq(JSON.parse(before).plan, st.plan, 'the plan is exactly as it was');
+});
 test('importers: splits carry their climb when the GPS has elevation', () => {
   const pts = [];
   for (let i = 0; i <= 25; i++) pts.push({ lat: 51.5 + i * 0.0008, lon: -0.03, ele: i <= 12 ? i * 2 : 24 - (i - 12) * 2, time: Date.UTC(2026, 11, 1, 8) + i * 25000 });

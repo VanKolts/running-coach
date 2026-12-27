@@ -20,7 +20,8 @@ const open = new Set(); // expanded weeks, kept across re-renders
 const openGroups = new Set(); // expanded phase groups
 
 import { isOn } from '../features.js';
-import { skipSheet, weekModesSheet, reviewSheet, changesSection } from './review.js';
+import { skipSheet, weekModesSheet, reviewSheet, changesSection, busyWeek, travelWeek } from './review.js';
+import { interruptions, removeInterruption } from '../judge.js';
 import { seasonMap, racePackSheet } from './race.js';
 import { forecast } from '../weather.js';
 import { swapSessions, logChange } from './safety.js';
@@ -336,7 +337,29 @@ function cameUpSheet(st) {
       isOn('busy') || isOn('modes') ? row({ left: tile('timer', 'orange'), title: 'Busy, travelling or treadmill', meta: 'Shorter runs for exam weeks, any three runs when away', onclick: () => s.then(() => weekModesSheet()) }) : null,
       P.custom ? row({ left: tile('import', 'teal'), title: 'Load an updated plan', meta: 'Runs since it starts are ticked off again.', onclick: () => s.then(() => loadPlanSheet()) })
         : row({ left: tile('sync', 'blue'), title: 'Missed some runs', meta: 'Rebuild from this week. Past weeks stay.', onclick: () => s.then(() => rebuildSheet()) }),
-      row({ left: tile('today', 'green'), title: 'Move a run', meta: 'Pick the run, then its new day', onclick: () => s.then(() => moveSheet()) }))));
+      row({ left: tile('today', 'green'), title: 'Move a run', meta: 'Pick the run, then its new day', onclick: () => s.then(() => moveSheet()) }),
+      interruptions(st).length ? row({ left: tile('list', 'gray'), title: 'Time off you\u2019ve logged', meta: 'Illness, injury, busy and travel weeks: see or remove them', onclick: () => s.then(timeOffSheet) }) : null)));
+}
+
+// Everything that has taken runs off the plan, each one removable.
+export function timeOffSheet() {
+  sheet('Time off', s => {
+    const its = interruptions(get()), today = ymd();
+    const when = i => i.start === i.end ? fmtDate(i.start, { day: true }) : `${fmtDate(i.start)} to ${fmtDate(i.end)}`;
+    const take = i => {
+      if (i.week) {
+        const fn = i.kind === 'busy' ? busyWeek : travelWeek;
+        fn(i.week, false); s.refresh(); return;
+      }
+      let back; update(x => { back = removeInterruption(x, i); logChange(x, `${i.title}, ${when(i)}: removed`); });
+      haptic('light'); s.refresh();
+      toast(i.ids.length ? `Removed. ${i.ids.length === 1 ? 'Its session is' : `Its ${i.ids.length} sessions are`} back.` : 'Removed', { action: 'Undo', onAction: () => { update(x => back(x)); s.refresh(); } });
+    };
+    return h('div', {}, its.length ? list(...its.map(i => h('div', { class: 'row' }, h('div', { class: 'main' }, h('div', { class: 'title' }, i.title), h('div', { class: 'meta' }, when(i) + (i.ids.length ? ` \u00b7 ${i.ids.length} ${i.ids.length === 1 ? 'session' : 'sessions'}` : ''))),
+      h('button', { class: 'btn plain small danger', type: 'button', 'aria-label': `Remove ${i.title}, ${when(i)}`, onclick: () => take(i) }, 'Remove'))))
+      : h('p', { class: 'muted' }, 'Nothing logged.'),
+      its.some(i => i.ids.length && i.start < today) ? h('p', { class: 'small muted' }, 'If you remove days that have passed, their runs count as missed.') : null);
+  });
 }
 
 function changesSheet(st) {
