@@ -8,7 +8,7 @@ import { dial } from '../motion.js';
 import { haptic } from '../native.js';
 import { allSessions, planSessions } from '../plan.js';
 import { ymd, fmtDate, addDays, uuid, daysBetween } from '../util.js';
-import { FRONT, BACK, ELSEWHERE, PARTS, KINDS, WHENS, SIGNS, spotLabel, spotView, placeName, placeFromText, painAdvice, recordPain, restSessions } from '../pain.js';
+import { FRONT, BACK, ELSEWHERE, PARTS, KINDS, WHENS, SIGNS, spotLabel, spotView, placeName, placeFromText, painAdvice, recordPain, restSessions, SPOT_HELP, likelyInjuries, injuriesAt } from '../pain.js';
 import { logChange } from './safety.js';
 
 export const SC = 0.851; // the leg drawing: 200 × 470 shown at 170 × 400
@@ -28,6 +28,17 @@ export function restForNiggle(x, from, days, n) {
   if (ids.length) logChange(x, `Resting ${n.where}: ${ids.length} session${ids.length === 1 ? '' : 's'} from ${fmtDate(from)}`);
   return ids;
 }
+
+// What a pain at this spot usually is: the most likely names first. Not a diagnosis.
+function mightBe(p, max = 3, strict = false) {
+  const xs = likelyInjuries(p, max, { strict });
+  if (!xs.length) return null;
+  return h('div', { class: 'inj-list' }, ...xs.map(i => h('div', { class: 'inj' + (i.check ? ' check' : '') },
+    h('div', { class: 'inj-name' }, i.name, i.check ? h('span', { class: 'inj-flag' }, 'Get it checked') : null),
+    h('div', { class: 'small' }, i.what),
+    h('div', { class: 'small muted' }, h('b', {}, 'What helps: '), i.help))));
+}
+const spotName = k => (spotLabel(k) === 'Achilles' ? 'Achilles' : spotLabel(k).toLowerCase());
 
 // The body model: one leg, front or back, with a button on each spot.
 function legPicker(f, onPick) {
@@ -83,7 +94,11 @@ export function painSheet(opts = {}) {
           seg([['left', 'Left leg'], ['right', 'Right leg']], f.side, v => { f.side = v; s.refresh(); }, 'which leg'),
           seg([['front', 'Front'], ['back', 'Back']], f.view, v => { f.view = v; if (spotView(f.spot) !== v && !ELSEWHERE.some(e => e[0] === f.spot)) { f.spot = null; f.part = null; } s.refresh(); }, 'front or back')),
         legPicker(f, k => { haptic('selection'); f.spot = k; f.part = null; s.refresh(); }),
-        f.spot && PARTS[f.spot] ? section(`Which part of the ${spotLabel(f.spot) === 'Achilles' ? 'Achilles' : spotLabel(f.spot).toLowerCase()}?`, chips(PARTS[f.spot].map(p => [p, p]), f.part ? [f.part] : [], v => { f.part = v; }, { multi: false })) : null,
+        f.spot && SPOT_HELP[f.spot] ? h('p', { class: 'small pain-help' }, h('b', {}, `${spotLabel(f.spot)}: `), SPOT_HELP[f.spot]) : null,
+        f.spot && PARTS[f.spot] ? section(`Which part of the ${spotName(f.spot)}?`, chips(PARTS[f.spot].map(p => [p, p]), f.part ? [f.part] : [], v => { f.part = v; s.refresh(); }, { multi: false })) : null,
+        f.spot && f.spot !== 'other' ? (f.part || !PARTS[f.spot]
+          ? section('Common here', mightBe({ spot: f.spot, part: f.part }, 3), h('p', { class: 'small muted' }, 'Only a physio or GP can say for sure.'))
+          : h('p', { class: 'small muted' }, h('b', {}, 'Common here: '), injuriesAt(f.spot).map(q => q.name).join(', ') + '. Pick the part to narrow it down.')) : null,
         section('Not on the leg', chips(ELSEWHERE, ELSEWHERE.some(e => e[0] === f.spot) ? [f.spot] : [], v => { f.spot = v; f.part = null; s.refresh(); }, { multi: false })),
         nav(null, h('button', { class: 'btn block', type: 'button', disabled: !f.spot, onclick: () => { s.setTitle(`Your ${place()}`); go(s, 2); } }, f.spot ? 'Next' : 'Tap where it hurts')));
     }
@@ -122,6 +137,7 @@ export function painSheet(opts = {}) {
           h('div', { class: 'pain-adv-title' }, adv.title),
           ...adv.why.map(w => h('div', {}, '\u00b7 ' + w))),
         ach ? h('div', { class: 'card small' }, h('b', {}, 'Achilles tip. '), 'Stiff for the first steps in the morning is typical. Walk around for a few minutes before judging it, and skip hills and fast running until it has gone.') : null,
+        f.spot && f.spot !== 'other' ? section('What it might be', mightBe(f, 2, true), h('p', { class: 'small muted' }, 'From where it hurts and how it behaves. Not a diagnosis.')) : null,
         section('Rest it', seg(opts2, f.rest, v => { f.rest = v; s.refresh(); }, 'rest days')),
         list(...week),
         h('p', { class: 'small muted' }, 'Rest days keep your streak and show as Resting: injured. Not medical advice: pain that lasts over 10 days, or gets worse, needs a physio or GP.'),
@@ -169,6 +185,7 @@ function nigglePageBody(id, s) {
       n.whens?.length ? row({ title: 'Hurts', val: n.whens.map(k => label(WHENS, k).toLowerCase()).join(', ') }) : null,
       row({ title: 'Resting', val: resting.length ? `${resting.length} session${resting.length === 1 ? '' : 's'}, to ${fmtDate(resting[resting.length - 1].date)}` : 'No' }),
       daysBetween(n.date, today) > 10 ? row({ title: 'Over 10 days', meta: 'Get it looked at by a physio or GP.' }) : null),
+    n.spot && n.spot !== 'other' ? section('What it might be', mightBe(n, 2, true), h('p', { class: 'small muted' }, 'Not a diagnosis. Worth naming to a physio or GP.')) : null,
     n.resolved ? h('p', { class: 'small', style: { color: 'var(--good)' } }, `Marked as better on ${fmtDate(n.resolved)}.`) :
       h('div', { class: 'btn-row equal' },
         h('button', { class: 'btn secondary', type: 'button', onclick: () => { s.close(); painSheet({ niggleId: n.id, source: 'niggles' }); } }, 'Update today'),

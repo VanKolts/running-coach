@@ -1886,6 +1886,12 @@ button.cu { cursor: pointer; }
 .pain-num { font-size: 28px; font-variant-numeric: tabular-nums; }
 .pain-num.p0, .pain-num.p1 { color: var(--good); } .pain-num.p2 { color: var(--accent-ink); } .pain-num.p3 { color: var(--bad); }
 .pain-scale { display: flex; justify-content: space-between; margin-top: 4px; }
+.pain-help { margin: 4px 2px 12px; line-height: 1.45; }
+.inj-list { display: flex; flex-direction: column; gap: 10px; }
+.inj { background: var(--card); border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; border-left: 4px solid var(--sep); }
+.inj.check { border-left-color: var(--bad); }
+.inj-name { font-weight: 700; display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.inj-flag { font-size: 12px; font-weight: 700; color: var(--bad); }
 .pain-adv { border-radius: 18px; padding: 16px; color: #fff; display: flex; flex-direction: column; gap: 6px; font-size: 15px; line-height: 1.4; }
 .pain-adv.red { background: var(--bad); } .pain-adv.amber { background: var(--accent-ink); } .pain-adv.green { background: var(--good); }
 .pain-adv .small { opacity: .9; font-weight: 600; }

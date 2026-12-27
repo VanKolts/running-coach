@@ -580,6 +580,32 @@ test('sleep: whole nights from stage pieces; lie-ins kept, naps skipped, overlap
   // Up for two hours in the night: still one night.
   eq(hrs(U.sleepByNight([P('2026-12-21T22:00', '2026-12-22T01:00'), P('2026-12-22T03:00', '2026-12-22T07:00')]), '2026-12-22'), 7);
 });
+test('pain log: every spot and part has a likely injury, and bone signs put stress fractures first', async () => {
+  const P = await import('../js/pain.js');
+  const ok = (v, what) => eq(v ? 'yes' : `no: ${what}`, 'yes');
+  for (const [k] of [...P.FRONT, ...P.BACK, ...P.ELSEWHERE.filter(e => e[0] !== 'other')]) {
+    if (k !== 'back' && k !== 'side') ok(P.SPOT_HELP[k], `${k} has a description`);
+    for (const part of P.PARTS[k] || [null]) ok(P.likelyInjuries({ spot: k, part }).length > 0, `${k} ${part}`);
+  }
+  for (const i of P.INJURIES) for (const a of i.at) { const [sp, part] = a.split(':'); ok(!part || P.PARTS[sp]?.includes(part), `${i.id} ${a}`); }
+  eq(P.likelyInjuries({ spot: 'achilles', part: 'Middle', whens: ['morning'] })[0].id, 'achilles-mid');
+  eq(P.likelyInjuries({ spot: 'heel', part: 'Under the heel', whens: ['morning'] })[0].id, 'plantar');
+  eq(P.likelyInjuries({ spot: 'shin', part: 'Inside edge', whens: ['start'] })[0].id, 'mtss');
+  eq(P.likelyInjuries({ spot: 'shin', part: 'Inside edge', signs: ['bone'] })[0].id, 'tibia-stress');
+  eq(P.likelyInjuries({ spot: 'foot', part: 'Top', signs: ['bone'] })[0].check, true);
+  // Advice never names a serious injury for a mild niggle, and an "easy run is OK" never sits next to one.
+  const mild = { spot: 'achilles', part: 'Middle', pain: 2, kinds: ['tight'], whens: ['morning'] };
+  eq(P.likelyInjuries(mild, 3, { strict: true }).map(i => i.id).join(), 'achilles-mid');
+  eq(P.likelyInjuries({ ...mild, kinds: ['sharp'] }, 3, { strict: true }).some(i => i.id === 'achilles-tear'), true);
+  for (const [k] of [...P.FRONT, ...P.BACK]) for (const part of P.PARTS[k]) for (const w of P.WHENS) for (const kind of P.KINDS) {
+    const rep = { spot: k, part, pain: 1, kinds: [kind[0]], whens: [w[0]] };
+    if (P.painAdvice(rep).level === 'green') ok(!P.likelyInjuries(rep, 2, { strict: true }).some(i => i.check && /Don.t run|Stop/.test(i.help)), `${k} ${part} ${w[0]}`);
+  }
+  eq(P.painAdvice({ spot: 'shin', part: 'Front, on the bone', pain: 1, kinds: ['ache'] }).level, 'amber');
+  eq(P.painAdvice({ spot: 'shin', part: 'Inside edge', pain: 1, kinds: ['ache'] }).level, 'green');
+  eq(P.likelyInjuries({ spot: 'other' }).length, 0); eq(P.likelyInjuries({}).length, 0);
+});
+
 test('pain log: advice levels, one niggle per pain with a daily log, typed places', async () => {
   const P = await import('../js/pain.js');
   eq(P.painAdvice({ pain: 2, kinds: ['tight'] }).level, 'green');
