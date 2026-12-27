@@ -6,7 +6,7 @@ import { get, update } from './store.js';
 export const FEATURES = [
   // Safety and training science
   ['guards', 'Safety', 'Load guardrails', 'Warns when a week jumps more than 20% (30% over two weeks), a run is over 10% longer than your longest in 30 days, or a week goes past about 48 km.'],
-  ['bone', 'Safety', 'Bone-pain rule', 'The niggle log separates muscle soreness from pain in one spot on a bone. Bone pain that lasts 3 days says stop and see a GP or physio.'],
+  ['bone', 'Safety', 'Bone-pain rule', 'The pain log separates muscle soreness from pain in one spot on a bone. Bone pain that lasts 3 days says stop and see a GP or physio.'],
   ['neck', 'Safety', 'Neck check when ill', 'Three questions when you pause for illness decide between easy running and rest, and when you can come back.'],
   ['ladder', 'Safety', 'Return ladder', 'After time away, the app says how to come back: carry on, repeat a week, step back or rebuild.'],
   ['split', 'Safety', 'Two-part readiness', 'Readiness answers two questions: OK to run? OK to go hard? It says "calibrating" until it has 14 nights of data.'],
@@ -23,7 +23,7 @@ export const FEATURES = [
   ['double', 'Safety', 'Double-day guard', 'If you have already run today and another run is planned, it says so.'],
   // Review and structure
   ['loop', 'Plan', 'Monday review loop', 'Last week\u2019s goal, one line of feedback, a new small goal and how the week felt, every Monday.'],
-  ['reasons', 'Plan', 'Skip reasons', 'Skipping asks why in one tap: busy, tired or sore, ill, or not feeling it. The plan reacts to each differently.'],
+  ['reasons', 'Plan', 'Skip reasons', 'Skipping asks why in one tap: busy, tired, ill, in pain or not feeling it. The plan reacts to each differently; pain opens the pain log.'],
   ['ifthen', 'Plan', 'If-then backups', 'Pick a backup for a bad day ("if it rains, 30 min treadmill"). It shows on Today when the run is still not done late in the day.'],
   ['busy', 'Plan', 'Busy-week mode', 'One tap shortens every run this week to about two thirds, for exams or a hectic week.'],
   ['modes', 'Plan', 'Travel and treadmill', 'Travel week: any 3 runs. Treadmill: paces as km/h.'],
