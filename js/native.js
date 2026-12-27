@@ -8,7 +8,7 @@
 import { hrZones, paces, predictTime } from './science.js';
 import { allSessions, GOALS, HARD_TYPES, findSession } from './plan.js';
 import { runsOn } from './routes.js';
-import { checkpointLegs, safeTexts } from './ideas.js';
+import { checkpointLegs, safeTexts, watchRoute } from './ideas.js';
 import { isOn } from './features.js';
 import { ymd, addDays, parseYmd, DAY_NAMES, fmtPace, fmtTime } from './util.js';
 import { usualHour } from './fromhealth.js';
@@ -89,9 +89,30 @@ function alertFor(code, st) {
 }
 
 export function workoutSpec(s, st) {
-  if (s.noRun) return null;
+  const plain = plainSpec(s, st);
+  if (!plain) return null;
+  const route = recorderRoute(s, st);
   const cp = checkpointSpec(s, st);
-  if (cp) return cp;
+  // The Workout app gets the checkpoint legs; Run Coach's own recorder follows the
+  // session's own steps (`plain`) and calls out the checkpoints from `route`.
+  if (cp) return { ...cp, plain: { warmup: plain.warmup, blocks: plain.blocks, cooldown: plain.cooldown }, route };
+  return route ? { ...plain, route } : plain;
+}
+
+const hardRunOf = st => r => r.kind === 'race' || r.kind === 'time trial' || HARD_TYPES.has(findSession(st.plan, r.sessionId)?.session?.type);
+
+// Checkpoint places and ghost times for the Watch recorder (see watchRoute).
+function recorderRoute(s, st) {
+  if (!s.routeId || !isOn('checkpoints', st)) return null;
+  const rt = st.routes?.find(r => r.id === s.routeId);
+  if (!rt) return null;
+  const hard = HARD_TYPES.has(s.type), isHard = hardRunOf(st);
+  const runs = runsOn(st, rt).filter(r => r.date < s.date && isHard(r) === hard);
+  return watchRoute(rt, runs, { hard, bubble: st.prefs?.bubble?.r ? st.prefs.bubble : null });
+}
+
+function plainSpec(s, st) {
+  if (s.noRun) return null;
   const steps = [];
   for (const part of s.parts || []) {
     const alert = alertFor(part.pace, st);
@@ -120,7 +141,7 @@ function checkpointSpec(s, st) {
   if (!s.routeId || !isOn('checkpoints', st)) return null;
   const rt = st.routes?.find(r => r.id === s.routeId);
   if (!rt) return null;
-  const hardRun = r => r.kind === 'race' || r.kind === 'time trial' || HARD_TYPES.has(findSession(st.plan, r.sessionId)?.session?.type);
+  const hardRun = hardRunOf(st);
   const easyRuns = runsOn(st, rt).filter(r => r.date < s.date && !hardRun(r));
   const p = st.profile?.vdot ? paces(st.profile.vdot) : null;
   const L = checkpointLegs(s, rt, easyRuns, p ? { easyPace: (p.E[0] + p.E[1]) / 2 } : {});

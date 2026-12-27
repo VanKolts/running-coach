@@ -633,7 +633,9 @@ export function completes(run, s) {
 // Link a logged run to its planned run (see matchSession). A run that falls short is
 // linked but marked partly done, not ticked.
 export function autoLink(plan, run) {
-  const s = matchSession(plan, run);
+  // A run recorded by Run Coach on the Watch says which session it was for.
+  const named = run.planned ? findSession(plan, run.planned)?.session : null;
+  const s = named && !named.noRun && (!named.runId || named.runId === run.id) ? named : matchSession(plan, run);
   if (!s) return null;
   const ok = completes(run, s);
   s.done = ok || !!s.done; s.partial = !s.done; s.runId = run.id; run.sessionId = s.id;

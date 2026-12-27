@@ -65,6 +65,8 @@ final class HealthSync {
         if let k = w.statistics(for: HKQuantityType(.activeEnergyBurned))?.sumQuantity()?.doubleValue(for: .kilocalorie()) { d["kcal"] = k }
         if let e = (w.metadata?[HKMetadataKeyElevationAscended] as? HKQuantity)?.doubleValue(for: .meter()) { d["elevGain"] = e }
         if let indoor = w.metadata?[HKMetadataKeyIndoorWorkout] as? Bool { d["indoor"] = indoor }
+        // Recorded by Run Coach on the Watch: the planned session it was for.
+        if let planned = w.metadata?["RCSession"] as? String, planned.count < 80 { d["planned"] = planned }
 
         let during = HKQuery.predicateForSamples(withStart: w.startDate, end: w.endDate, options: [])
         // Heart rate through the run.

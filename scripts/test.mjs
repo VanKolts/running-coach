@@ -994,6 +994,24 @@ test('ideas: checkpoint legs for the Watch', () => {
   const hand = { date: '2026-12-21', distance: 5000, duration: 1500, samples: [] };
   eq(ID.checkpointLegs(easy, rt, [hand]).legs[0].name, 'The bridge · usually 10:24', 'hand-logged runs have no times along the way: easy pace');
 });
+test('ideas: checkpoints for the Watch recorder', () => {
+  const rt = { id: 'a', name: 'Canal', m: 1390, pts: [[51.5, -0.03], [51.5, -0.02], [51.5, -0.01]], cps: [{ name: 'Gate', m: 1043 }, { name: 'Lock', m: 347 }] };
+  const p = ID.pointAt(rt.pts, 695, rt.m);
+  assert(Math.abs(p[1] + 0.02) < 0.0002, 'halfway is the middle point');
+  const run = (dur, id) => ({ id, distance: 1390, duration: dur, samples: [{ t: 0, d: 0 }, { t: dur / 2, d: 695 }, { t: dur, d: 1390 }] });
+  const W = ID.watchRoute(rt, [run(600, 'a'), run(500, 'b'), run(700, 'c')], { hard: true });
+  eq(W.cps.map(c => c.name), ['Lock', 'Gate'], 'in order along the route');
+  eq(W.cps[0].t, 125, 'your best hard run reached the lock at 2:05'); eq(W.ghost, 'your best'); eq(W.lapT, 500);
+  eq(ID.watchRoute(rt, [run(600, 'a'), run(500, 'b'), run(700, 'c')]).cps[0].t, 150, 'easy: the typical run');
+  const near = ID.watchRoute(rt, [], { bubble: { lat: 51.5, lon: -0.03, r: 400 } });
+  eq(near.cps.map(c => c.name), ['Gate'], 'the lock is inside the home bubble'); eq(near.ghost, null);
+});
+test('plan: a run recorded for a session links to it, even on another day', async () => {
+  const P = await import('../js/plan.js');
+  const plan = { weeks: [{ monday: '2026-12-28', sessions: [{ id: 'a', date: '2026-12-29', type: 'easy', title: 'Easy', mins: 30 }, { id: 'b', date: '2026-12-31', type: 'threshold', title: 'Tempo', mins: 40 }] }] };
+  const run = { id: 'r', date: '2026-12-29', duration: 2400, distance: 8000, kind: 'run', planned: 'b' };
+  eq(P.autoLink(plan, run).id, 'b'); eq(run.sessionId, 'b');
+});
 test('ideas: tune-up races avoid the taper and replace a hard session', () => {
   const wk = (monday, phase, extra = {}) => ({ monday, phase, ...extra, sessions: [{ id: monday + 'i', date: U.addDays(monday, 2), type: 'interval', title: 'Intervals', mins: 40 }, { id: monday + 'l', date: U.addDays(monday, 6), type: 'long', title: 'Long run 60 min', mins: 60 }] });
   const weeks = [wk('2027-01-04', 'base'), wk('2027-01-11', 'build'), wk('2027-01-18', 'build', { recovery: true }), wk('2027-01-25', 'build'), wk('2027-02-01', 'taper')];

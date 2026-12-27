@@ -282,6 +282,7 @@ export function runFromHealthKit(w) {
     avgHR: w.avgHR ? Math.round(w.avgHR) : null, maxHR: w.maxHR ? Math.round(w.maxHR) : null,
     elevGain: w.elevGain != null ? Math.round(w.elevGain) : null, kcal: w.kcal != null ? Math.round(w.kcal) : null,
     splits: [], samples: [], route: null, rpe: null, notes: '', sessionId: null,
+    ...(typeof w.planned === 'string' ? { planned: w.planned } : {}),
   };
   const hr = (w.hr || []).map(([time, bpm]) => ({ time, hr: Math.round(bpm) }));
   if (w.route?.length > 5) {

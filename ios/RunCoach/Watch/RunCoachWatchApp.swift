@@ -9,6 +9,7 @@ import SwiftUI
 import WorkoutKit
 import UserNotifications
 import WatchKit
+import HealthKit
 
 @main
 struct RunCoachWatchApp: App {
@@ -25,6 +26,13 @@ final class WatchDelegate: NSObject, WKApplicationDelegate {
         for task in tasks {
             if let t = task as? WKWatchConnectivityRefreshBackgroundTask { WatchLink.shared.hold(t) }
             else { task.setTaskCompletedWithSnapshot(false) }
+        }
+    }
+    /// The app was restarted mid-run: hand the run back to the recorder.
+    func handleActiveWorkoutRecovery() {
+        HKHealthStore().recoverActiveWorkoutSession { session, _ in
+            guard let session else { return }
+            DispatchQueue.main.async { RunRecorder.shared.recover(session) }
         }
     }
 }
@@ -97,12 +105,19 @@ private let soft = Color(red: 0xa9 / 255, green: 0xbe / 255, blue: 0xdd / 255)
 
 struct HomeView: View {
     @StateObject private var model = Model()
+    @ObservedObject private var rec = RunRecorder.shared
     @State private var error: String?
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
+                    if rec.inRun {
+                        NavigationLink { RunRecorderView(plan: nil) } label: {
+                            Label("Run in progress · \(RunRecorder.clock(rec.elapsed))", systemImage: "figure.run").font(.headline)
+                        }
+                        .tint(accent).buttonStyle(.borderedProminent)
+                    }
                     if let snap = model.snap {
                         if let safe = snap.safe, !SafeHome.dismissed(safe) { SafeHomeCard(safe: safe) }
                         today(snap)
@@ -233,11 +248,35 @@ struct StartButton: View {
             }
             .tint(accent)
             .buttonStyle(.borderedProminent)
+        } else if let spec = Snapshot.workoutSpec(for: run.id) {
+            // Two ways to run it: Run Coach's own recorder (first when the route has
+            // checkpoints to call out) or Apple's Workout app.
+            let plan = RunPlan(spec: spec, sessionId: run.id, title: run.title)
+            VStack(spacing: 6) {
+                if plan.checkpoints.isEmpty {
+                    workoutAppButton(prominent: true)
+                    recorderLink(plan, prominent: false)
+                } else {
+                    recorderLink(plan, prominent: true)
+                    workoutAppButton(prominent: false)
+                }
+            }
         } else {
-            workoutAppButton
+            workoutAppButton(prominent: true)
         }
     }
-    private var workoutAppButton: some View {
+    @ViewBuilder private func recorderLink(_ plan: RunPlan, prominent: Bool) -> some View {
+        let link = NavigationLink { RunRecorderView(plan: plan) } label: {
+            Label(prominent ? "Start" : "Record in Run Coach", systemImage: prominent ? "figure.run" : "record.circle")
+                .font(prominent ? .headline : .footnote).frame(maxWidth: .infinity)
+        }
+        if prominent { link.tint(accent).buttonStyle(.borderedProminent) } else { link.buttonStyle(.bordered) }
+    }
+    @ViewBuilder private func workoutAppButton(prominent: Bool) -> some View {
+        if prominent { workoutAppCore(label: "Start").tint(accent).buttonStyle(.borderedProminent) }
+        else { workoutAppCore(label: "Workout app").buttonStyle(.bordered) }
+    }
+    private func workoutAppCore(label: String) -> some View {
         Button {
             Task {
                 guard let spec = Snapshot.workoutSpec(for: run.id) else {
@@ -252,10 +291,8 @@ struct StartButton: View {
                 catch { self.error = "Couldn't open the Workout app." }
             }
         } label: {
-            Label("Start", systemImage: run.kind == "strength" ? "dumbbell.fill" : "figure.run")
-                .font(.headline).frame(maxWidth: .infinity)
+            Label(label, systemImage: run.kind == "strength" ? "dumbbell.fill" : "figure.run")
+                .font(label == "Start" ? .headline : .footnote).frame(maxWidth: .infinity)
         }
-        .tint(accent)
-        .buttonStyle(.borderedProminent)
     }
 }

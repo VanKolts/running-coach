@@ -335,6 +335,38 @@ export function checkpointLegs(se, rt, easyRuns, { easyPace = 390 } = {}) {
   return { legs, laps, extra: extra >= 180 ? extra : 0, ref: ref ? ref.date : null };
 }
 
+/** The point `m` metres along a saved route (its points scaled to its length). */
+export function pointAt(pts, m, routeM) {
+  const cum = [0];
+  for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + metres(pts[i - 1], pts[i]));
+  const want = Math.max(0, Math.min(1, m / (routeM || cum[cum.length - 1] || 1))) * cum[cum.length - 1];
+  for (let i = 1; i < pts.length; i++) if (cum[i] >= want) {
+    const f = cum[i] > cum[i - 1] ? (want - cum[i - 1]) / (cum[i] - cum[i - 1]) : 0;
+    return [pts[i - 1][0] + f * (pts[i][0] - pts[i - 1][0]), pts[i - 1][1] + f * (pts[i][1] - pts[i - 1][1])];
+  }
+  return pts[pts.length - 1];
+}
+
+/** Today's checkpoints for the Watch's own run recorder: where each one is, and when your
+ *  ghost reached it (hard sessions: your best hard run here; easy ones: your typical easy
+ *  run, as easy days aren't races). The Watch calls out the gap as you pass. Checkpoints
+ *  inside the home bubble are left out, so your front door never goes to the Watch.
+ *  `runsHere` are earlier runs on the route of the same kind (hard or easy). */
+export function watchRoute(rt, runsHere, { hard = false, bubble = null } = {}) {
+  if (!rt?.cps?.length || !(rt.pts?.length > 1) || !rt.m) return null;
+  const pool = runsHere.filter(r => r.duration && r.distance && timeAt(r, r.distance / 2) != null).sort((a, b) => a.duration - b.duration);
+  const ref = pool.length ? (hard ? pool[0] : pool[Math.floor(pool.length / 2)]) : null;
+  const cps = [...rt.cps].sort((a, b) => a.m - b.m).map(c => {
+    const p = pointAt(rt.pts, c.m, rt.m);
+    if (bubble?.r && bubble.lat != null && metres(p, [bubble.lat, bubble.lon]) < bubble.r) return null;
+    const t = ref ? timeAt(ref, c.m / rt.m * ref.distance) : null;
+    return { name: String(c.name).slice(0, 30), lat: +p[0].toFixed(5), lon: +p[1].toFixed(5), t: t != null ? Math.round(t) : null };
+  }).filter(Boolean);
+  if (!cps.length) return null;
+  return { name: String(rt.name).slice(0, 30), ghost: ref ? (hard ? 'your best' : 'usual') : null,
+    lapT: ref ? Math.round(ref.duration * rt.m / ref.distance) : null, cps };
+}
+
 // ---------------------------------------------------------------- a route for a session
 /** Saved routes ranked by how well their usual easy time fits `mins`. Routes you have
  *  never timed use your easy pace. A route far too short or long becomes an out-and-back
