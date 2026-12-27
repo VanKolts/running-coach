@@ -20,8 +20,14 @@ struct RunCoachWatchApp: App {
     }
 }
 
-/// Lets the system wake the app in the background to hand over a new plan summary.
-final class WatchDelegate: NSObject, WKApplicationDelegate {
+/// Lets the system wake the app in the background to hand over a new plan summary, and
+/// shows the "Back yet?" reminder even while Run Coach is open (during a run, say).
+final class WatchDelegate: NSObject, WKApplicationDelegate, UNUserNotificationCenterDelegate {
+    func applicationDidFinishLaunching() { UNUserNotificationCenter.current().delegate = self }
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+                                withCompletionHandler done: @escaping (UNNotificationPresentationOptions) -> Void) {
+        done([.banner, .list, .sound])
+    }
     func handle(_ tasks: Set<WKRefreshBackgroundTask>) {
         for task in tasks {
             if let t = task as? WKWatchConnectivityRefreshBackgroundTask { WatchLink.shared.hold(t) }
@@ -94,6 +100,8 @@ struct SafeHomeCard: View {
 final class Model: ObservableObject {
     @Published var snap: Snapshot? = Snapshot.load()
     init() {
+        // Set (or clear) the "Back yet?" reminder from the plan already on the Watch, too.
+        SafeHome.schedule(snap?.safe)
         NotificationCenter.default.addObserver(forName: .snapshotChanged, object: nil, queue: .main) { [weak self] _ in
             self?.snap = Snapshot.load()
         }
@@ -119,8 +127,13 @@ struct HomeView: View {
                         .tint(accent).buttonStyle(.borderedProminent)
                     }
                     if let snap = model.snap {
-                        if let safe = snap.safe, !SafeHome.dismissed(safe) { SafeHomeCard(safe: safe) }
+                        // Safe home: on top once you're late; before that, under today's run so
+                        // Start stays on the first screen.
+                        let safe = snap.safe.flatMap { SafeHome.dismissed($0) ? nil : $0 }
+                        let late = safe.flatMap { SafeHome.date($0.back) }.map { Date() > $0 } ?? false
+                        if let safe, late { SafeHomeCard(safe: safe) }
                         today(snap)
+                        if let safe, !late { SafeHomeCard(safe: safe) }
                         if let w = snap.week { weekRow(w) }
                         if let p = snap.paces { pacesCard(p) }
                         let upcoming = snap.next.filter { $0.date != Snapshot.dayString(Date()) }

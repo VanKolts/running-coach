@@ -77,7 +77,7 @@ TARGETS = [
             'INFOPLIST_KEY_WKRunsIndependentlyOfCompanionApp': 'NO',
             'CODE_SIGN_ENTITLEMENTS': 'RunCoachWatch.entitlements', 'INFOPLIST_FILE': 'Watch-Info.plist',
             'INFOPLIST_KEY_NSHealthShareUsageDescription': '"Run Coach reads your heart rate during a workout to show it live."',
-            'INFOPLIST_KEY_NSHealthUpdateUsageDescription': '"Run Coach saves the workouts you do in it on your Watch (strength sessions and test runs) to Apple Health, so they show in the Fitness app."',
+            'INFOPLIST_KEY_NSHealthUpdateUsageDescription': '"Run Coach saves the workouts you do in it on your Watch (runs and strength sessions) to Apple Health, so they show in the Fitness app."',
             'INFOPLIST_KEY_UISupportedInterfaceOrientations': 'UIInterfaceOrientationPortrait',
             'ASSETCATALOG_COMPILER_APPICON_NAME': 'AppIcon',
             'SKIP_INSTALL': 'YES',

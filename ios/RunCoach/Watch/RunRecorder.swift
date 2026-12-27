@@ -116,6 +116,7 @@ final class RunRecorder: NSObject, ObservableObject, HKWorkoutSessionDelegate, H
     private var offSince: TimeInterval?
     private var lastNudge: TimeInterval = -999
     private var passes = 0
+    private var justPassed: Int?
     private var kms = 0
     private var lastKmAt = Date()
     private var lastKmT: TimeInterval = 0
@@ -212,7 +213,7 @@ final class RunRecorder: NSObject, ObservableObject, HKWorkoutSessionDelegate, H
     }
 
     private func reset(at t: TimeInterval) {
-        stepIndex = 0; stepStartT = t; stepStartM = 0; passes = 0; kms = 0
+        stepIndex = 0; stepStartT = t; stepStartM = 0; passes = 0; justPassed = nil; kms = 0
         lastKmAt = Date(); lastKmT = t; trail = []; callouts = []; offSince = nil; lastNudge = -999; banner = nil
     }
 
@@ -279,14 +280,22 @@ final class RunRecorder: NSObject, ObservableObject, HKWorkoutSessionDelegate, H
         bannerUntil = elapsed + seconds
     }
 
-    /// Passing a checkpoint (within 30 m), in route order; one missed is skipped.
+    /// Passing a checkpoint (within 30 m), in route order. Nothing else counts until you
+    /// are 60 m past it, and with three or more checkpoints one missed can be skipped
+    /// (with two, a skip would land back on the one just passed).
     private func checkpoint(_ here: CLLocation) {
         guard let plan, !plan.checkpoints.isEmpty, phase == .running else { return }
         let n = plan.checkpoints.count
-        for ahead in 0..<min(2, n) {
-            let cp = plan.checkpoints[(passes + ahead) % n]
+        if let last = justPassed {
+            if here.distance(from: plan.checkpoints[last].location) < 60 { return }
+            justPassed = nil
+        }
+        for ahead in 0..<(n >= 3 ? 2 : 1) {
+            let index = (passes + ahead) % n
+            let cp = plan.checkpoints[index]
             guard here.distance(from: cp.location) <= 30 else { continue }
             passes += ahead + 1
+            justPassed = index
             let lap = (passes - 1) / n
             var gap: TimeInterval?
             if let t = cp.t, lap == 0 || plan.lapT != nil { gap = elapsed - (t + Double(lap) * (plan.lapT ?? 0)) }
