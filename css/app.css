@@ -1891,6 +1891,7 @@ button.cu { cursor: pointer; }
 .inj { background: var(--card); border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; border-left: 4px solid var(--sep); }
 .inj.check { border-left-color: var(--bad); }
 .inj-name { font-weight: 700; display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.inj-src { font-size: 14px; color: var(--link, var(--accent-ink)); padding: 6px 0; align-self: flex-start; }
 .inj-flag { font-size: 12px; font-weight: 700; color: var(--bad); }
 .pain-adv { border-radius: 18px; padding: 16px; color: #fff; display: flex; flex-direction: column; gap: 6px; font-size: 15px; line-height: 1.4; }
 .pain-adv.red { background: var(--bad); } .pain-adv.amber { background: var(--accent-ink); } .pain-adv.green { background: var(--good); }

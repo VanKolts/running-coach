@@ -34,10 +34,12 @@ function mightBe(p, max = 3, strict = false) {
   const xs = likelyInjuries(p, max, { strict });
   if (!xs.length) return null;
   return h('div', { class: 'inj-list' }, ...xs.map(i => h('div', { class: 'inj' + (i.check ? ' check' : '') },
-    h('div', { class: 'inj-name' }, i.name, i.check ? h('span', { class: 'inj-flag' }, 'Get it checked') : null),
+    h('div', { class: 'inj-name' }, i.name, i.check ? h('span', { class: 'inj-flag' }, i.today ? 'Get help today' : 'Get it checked') : null),
     h('div', { class: 'small' }, i.what),
-    h('div', { class: 'small muted' }, h('b', {}, 'What helps: '), i.help))));
+    h('div', { class: 'small muted' }, h('b', {}, i.check ? 'What to do: ' : 'What helps: '), i.help),
+    i.src ? h('a', { class: 'inj-src', href: i.src, target: '_blank', rel: 'noopener noreferrer' }, `Read more: ${srcName(i.src)}`) : null)));
 }
+const srcName = u => { const d = new URL(u).hostname.replace(/^www\./, ''); return /(^|\.)nhs\.(uk|scot)$|nhslanarkshire/.test(d) ? 'NHS' : { 'patient.info': 'Patient.info', 'aafp.org': 'American Family Physician', 'orthoinfo.aaos.org': 'OrthoInfo', 'medlineplus.gov': 'MedlinePlus', 'my.clevelandclinic.org': 'Cleveland Clinic', 'health.harvard.edu': 'Harvard Health' }[d] || 'medical research'; };
 const spotName = k => (spotLabel(k) === 'Achilles' ? 'Achilles' : spotLabel(k).toLowerCase());
 
 // The body model: one leg, front or back, with a button on each spot.
