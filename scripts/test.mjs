@@ -1194,6 +1194,8 @@ test('fixes: the check-up belongs to the 1st of the month', async () => {
   const r = R.checkupReminder(st, new Date(2026, 11, 27, 9, 0));
   eq(r[0].id, 'checkup-2027-01'); eq(new Date(r[0].at).getDate(), 1);
   eq(R.checkupReminder(st, new Date(2026, 11, 5, 9, 0)).length, 0, 'not weeks ahead');
+  eq(R.checkupReminder({ ...st, plan: { ...st.plan, start: '2026-12-21' } }, new Date(2026, 11, 27)).length, 1, 'a plan 11 days old on the 1st still gets it');
+  eq(R.checkupReminder({ ...st, plan: { ...st.plan, start: '2026-12-28' } }, new Date(2026, 11, 29)).length, 0, 'a plan of a few days does not');
   eq(R.checkupReminder({ ...st, prefs: { off: { energy: true } } }, new Date(2026, 11, 27)).length, 0, 'switched off');
 });
 test('judge: the last run like a planned one, and what to say about it', async () => {

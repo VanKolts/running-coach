@@ -170,8 +170,8 @@ export function energyResult(ans) {
   if (n === 1) return { n, level: 'watch', text: 'One sign on its own is common. If it\u2019s still there next month, mention it to your GP.' };
   return { n, level: 'ok', text: 'Nothing to flag this month.' };
 }
-/** The monthly check-up: from the 1st to the 14th, once the plan is two weeks old, until this month's is done. */
-export const checkupDue = (st, today = ymd()) => !!st.plan && daysBetween(st.plan.start, today) >= 14 && +today.slice(8) <= 14 && !(st.energy || []).some(e => e.date.slice(0, 7) === today.slice(0, 7));
+/** The monthly check-up: from the 1st to the 14th, once the plan is a week old, until this month's is done. */
+export const checkupDue = (st, today = ymd()) => !!st.plan && daysBetween(st.plan.start, today) >= 7 && +today.slice(8) <= 14 && !(st.energy || []).some(e => e.date.slice(0, 7) === today.slice(0, 7));
 
 // ---- vitamin D: October to early March ----
 export const vitDSeason = (today = ymd()) => { const m = +today.slice(5, 7), d = +today.slice(8); return m >= 10 || m <= 2 || (m === 3 && d <= 10); };
@@ -197,6 +197,6 @@ export function heatAdjust(a) {
 export function checkupReminder(st, now = new Date()) {
   if (!st.plan || st.prefs?.off?.energy) return [];
   const d = new Date(now.getFullYear(), now.getMonth() + 1, 1, 10, 0, 0, 0), day = ymd(d);
-  if ((d - now) / 864e5 > 14 || daysBetween(st.plan.start, day) < 14) return [];
+  if ((d - now) / 864e5 > 14 || daysBetween(st.plan.start, day) < 7) return [];
   return [{ id: 'checkup-' + day.slice(0, 7), at: +d, title: 'Your monthly check-up', body: 'Five quick questions about how the last month felt. Open Run Coach to answer.' }];
 }
